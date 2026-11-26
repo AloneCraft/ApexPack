@@ -170,6 +170,23 @@ public static class ApexSequence
     {
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
+        if (count != 0 && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>())
+        {
+            int bytes = checked(count * Unsafe.SizeOf<T>());
+            ref readonly byte source = ref reader.GetSpanRef(bytes);
+            if (count == 1)
+                return [Unsafe.ReadUnaligned<T>(in source)];
+#if NET11_0_OR_GREATER
+            if (bytes >= 64 * 1024)
+                return CopyLargeArray<T>(in source, count, bytes);
+#endif
+            // The compact header can leave the input unaligned. Copy bytes to aligned managed storage.
+            var result = GC.AllocateUninitializedArray<T>(count);
+            Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result)),
+                ref Unsafe.AsRef(in source), (uint)bytes);
+            return result;
+        }
         if (count == 1 && !typeof(T).IsValueType && TFormatter.FixedSize < 0)
         {
             var single = new T[1];
@@ -181,6 +198,18 @@ public static class ApexSequence
         ReadElements<TReader, TTracker, TGuard, T, TFormatter>(ref reader, array, ref tracker, ref guard);
         return array;
     }
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T[] CopyLargeArray<T>(ref readonly byte source, int count, int byteCount)
+    {
+        var result = GC.AllocateUninitializedArray<T>(count);
+        ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+        MemoryMarshal.CreateReadOnlySpan(in source, byteCount)
+            .CopyTo(MemoryMarshal.CreateSpan(ref destination, byteCount));
+        return result;
+    }
+#endif
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static List<T>? ReadList<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
@@ -203,6 +232,40 @@ public static class ApexSequence
     private struct SmallCollectionBuffer<T>
     {
         private T _first;
+    }
+
+    internal static LinkedList<T>? ReadLinkedList<TReader, TTracker, TGuard, T, TFormatter>(
+        ref TReader reader, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IApexBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        where TFormatter : IApexFormatter<T>
+    {
+        int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
+        if (count < 0) return null;
+        var result = new LinkedList<T>();
+        if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
+            && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && count >= SmallCollectionCapacity)
+        {
+            AppendNodes<T>(result, ref Unsafe.As<TReader, ApexSpanReader>(ref reader), ref count);
+        }
+        for (int i = 0; i < count; i++)
+            result.AddLast(TFormatter.Read(ref reader, ref tracker, ref guard));
+        return result;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AppendNodes<T>(LinkedList<T> result, ref ApexSpanReader reader, ref int remaining)
+    {
+        T item = default!;
+        Span<T> slot = MemoryMarshal.CreateSpan(ref item, 1);
+        var formatter = ApexFormatterCache<T>.Instance;
+        while (remaining > 0 && formatter.TryReadElements(ref reader, slot))
+        {
+            result.AddLast(item);
+            remaining--;
+        }
     }
 
     // 大きな構造体の読み取り経路に、一時領域のスタック確保を持ち込まない。

@@ -117,10 +117,37 @@ public static class ApexPackSerializer
     }
 
     /// <summary>ArrayFormatter と同じ形式(CompactUInt(件数 + 1) + 要素、null は 0)を一度に書く。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static byte[] SerializeRawArray(Array? array, int elementSize)
     {
         if (array is null) return new byte[] { 0 };
         int length = array.Length;
+        if (length == 1)
+        {
+            ref byte source = ref MemoryMarshal.GetArrayDataReference(array);
+#if !NET11_0_OR_GREATER
+            if (elementSize == 16)
+            {
+                var single = new byte[17];
+                single[0] = 2;
+                Unsafe.CopyBlockUnaligned(ref single[1], ref source, 16);
+                return single;
+            }
+#endif
+            if (elementSize == 128)
+            {
+                var single = new byte[129];
+                single[0] = 2;
+                Unsafe.CopyBlockUnaligned(ref single[1], ref source, 128);
+                return single;
+            }
+        }
+        return SerializeRawArrayBody(array, length, elementSize);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte[] SerializeRawArrayBody(Array array, int length, int elementSize)
+    {
         uint header = (uint)length + 1;
         int headerSize = ApexWire.CompactSize(header);
         int body = checked(length * elementSize);
@@ -133,6 +160,18 @@ public static class ApexPackSerializer
         }
         return result;
     }
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static byte[] SerializeRaw16Single(Array array)
+    {
+        var bytes = new byte[17];
+        ref byte destination = ref MemoryMarshal.GetArrayDataReference(bytes);
+        destination = 2;
+        Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, 1), ref MemoryMarshal.GetArrayDataReference(array), 16);
+        return bytes;
+    }
+#endif
 
     /// <summary>[ApexPackable] 型を <paramref name="destination"/> へ書き、書いたバイト数を返す(ヒープ割り当てなし)。</summary>
     [OverloadResolutionPriority(1)]

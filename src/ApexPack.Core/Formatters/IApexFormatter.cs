@@ -321,11 +321,26 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
     {
         if (_preserveReferences) return SerializeWithReferences(in value);
 
+        if (BitConverter.IsLittleEndian && typeof(TFormatter) == typeof(SortedDictionaryFormatter<int, int, ScalarFormatter<int>, ScalarFormatter<int>>))
+            return SortedIntDictionaryWire.Write(Unsafe.As<T, System.Collections.Generic.SortedDictionary<int, int>?>(ref Unsafe.AsRef(in value)));
+
         // 要素をメモリからそのまま書ける 1 次元配列(int[] など)は、件数ヘッダー + 一括コピーで直接書く
+#if NET11_0_OR_GREATER
+        int elementSize = TFormatter.RawElementSize;
+        if (elementSize > 0 && BitConverter.IsLittleEndian)
+        {
+            var array = Unsafe.As<Array>((object?)value);
+            if (elementSize == 16 && array is { Length: 1 })
+                return ApexPackSerializer.SerializeRaw16Single(array);
+
+            return ApexPackSerializer.SerializeRawArray(array, elementSize);
+        }
+#else
         if (TFormatter.RawElementSize > 0 && BitConverter.IsLittleEndian)
         {
             return ApexPackSerializer.SerializeRawArray(Unsafe.As<Array>((object?)value), TFormatter.RawElementSize);
         }
+#endif
 
         int fixedSize = TFormatter.FixedSize;
         if (fixedSize >= 0)
@@ -346,6 +361,8 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             var direct = new ApexSpanWriter(result);
             var directTracker = new NullReferenceTracker();
             TFormatter.Write(ref direct, in value, ref directTracker);
+            if (direct.BytesWritten != exact)
+                throw new InvalidOperationException("The value changed while it was being serialized.");
             return result;
         }
 
@@ -589,4 +606,29 @@ internal static class ApexThreadBuffer
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Return(byte[] buffer) => t_buffer = buffer;
+}
+
+
+internal static class SortedIntDictionaryWire
+{
+    internal static byte[] Write(System.Collections.Generic.SortedDictionary<int, int>? value)
+    {
+        if (value is null) return [0];
+        int count = value.Count;
+        uint header = (uint)count + 1;
+        int headerSize = ApexWire.CompactSize(header);
+        var bytes = GC.AllocateUninitializedArray<byte>(checked(count * sizeof(ulong) + headerSize));
+        ref byte first = ref MemoryMarshal.GetArrayDataReference(bytes);
+        ApexWire.WriteCompact(ref first, header, le: true);
+        int offset = headerSize;
+        foreach (var entry in value)
+        {
+            if (offset == bytes.Length) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+            ulong pair = (uint)entry.Key | ((ulong)(uint)entry.Value << 32);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref first, offset), pair);
+            offset += sizeof(ulong);
+        }
+        if (offset != bytes.Length) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+        return bytes;
+    }
 }

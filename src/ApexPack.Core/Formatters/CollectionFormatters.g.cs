@@ -7,6 +7,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack.Buffers;
 
@@ -169,11 +170,7 @@ public readonly struct LinkedListFormatter<T, TF> : IApexFormatter<LinkedList<T>
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
-        if (count < 0) return null;
-        var collection = new LinkedList<T>();
-        for (int i = 0; i < count; i++) { collection.AddLast(TF.Read(ref reader, ref tracker, ref guard)); }
-        return collection;
+        return ApexSequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
@@ -906,7 +903,28 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        writer.WriteCollectionHeader(value.Count);
+        int count = value.Count;
+        writer.WriteCollectionHeader(count);
+        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            const int pairSize = 2 * sizeof(int);
+            int body = checked(count * pairSize);
+            ref byte reserved = ref writer.Reserve(body);
+            int offset = 0;
+            foreach (var pair in value)
+            {
+                if (offset == body) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+                TKey key = pair.Key;
+                TValue item = pair.Value;
+                uint low = (uint)Unsafe.As<TKey, int>(ref key);
+                ulong high = (uint)Unsafe.As<TValue, int>(ref item);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref reserved, offset), low | (high << 32));
+                offset += pairSize;
+            }
+            if (offset != body) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+            writer.Advance(body);
+            return;
+        }
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
@@ -917,6 +935,18 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
         var dictionary = new Dictionary<TKey, TValue>(count);
+        if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly byte source = ref reader.GetSpanRef(2 * sizeof(int));
+                ulong pair = Unsafe.ReadUnaligned<ulong>(in source);
+                int key = unchecked((int)pair);
+                int item = unchecked((int)(pair >> 32));
+                dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
+            }
+            return dictionary;
+        }
         for (int i = 0; i < count; i++)
         {
             TKey key = FK.Read(ref reader, ref tracker, ref guard);
@@ -924,6 +954,18 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
             dictionary.Add(key, item);
         }
         return dictionary;
+    }
+
+    public static int ExactSize(scoped in Dictionary<TKey, TValue>? value)
+    {
+        if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
+        if (value is null) return 1;
+        int count = value.Count;
+        int header = ApexWire.CompactSize((uint)count + 1);
+        const int bytesPerPair = 2 * sizeof(int);
+        return count <= (Array.MaxLength - header) / bytesPerPair
+            ? header + count * bytesPerPair
+            : -1;
     }
 }
 
@@ -938,7 +980,28 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        writer.WriteCollectionHeader(value.Count);
+        int count = value.Count;
+        writer.WriteCollectionHeader(count);
+        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            const int pairSize = 2 * sizeof(int);
+            int body = checked(count * pairSize);
+            ref byte reserved = ref writer.Reserve(body);
+            int offset = 0;
+            foreach (var pair in value)
+            {
+                if (offset == body) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+                TKey key = pair.Key;
+                TValue item = pair.Value;
+                uint low = (uint)Unsafe.As<TKey, int>(ref key);
+                ulong high = (uint)Unsafe.As<TValue, int>(ref item);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref reserved, offset), low | (high << 32));
+                offset += pairSize;
+            }
+            if (offset != body) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+            writer.Advance(body);
+            return;
+        }
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
@@ -956,6 +1019,18 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
             dictionary.Add(key, item);
         }
         return dictionary;
+    }
+
+    public static int ExactSize(scoped in SortedDictionary<TKey, TValue>? value)
+    {
+        if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
+        if (value is null) return 1;
+        int count = value.Count;
+        int header = ApexWire.CompactSize((uint)count + 1);
+        const int bytesPerPair = 2 * sizeof(int);
+        return count <= (Array.MaxLength - header) / bytesPerPair
+            ? header + count * bytesPerPair
+            : -1;
     }
 }
 

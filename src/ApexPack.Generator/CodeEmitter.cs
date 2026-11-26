@@ -609,6 +609,11 @@ internal sealed class CodeEmitter
         if (HasExactSize)
         {
             int body = _m.MaskBytes + _m.FixedBytes;
+            if (IsClass && !_m.RootPreserveReferences && !HasAnyCallback && _m.Symbol.BaseType?.SpecialType == SpecialType.System_Object && _m.Symbol.GetMembers("__ApexNonNullWireSize").Length == 0)
+            {
+                L("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+                L($"internal const int __ApexNonNullWireSize = {body + (_m.HasMarkerBit ? 0 : 1)};");
+            }
             string exact = IsClass
                 ? $"value is null ? 1 : {body + (_m.HasMarkerBit ? 0 : 1)}"
                 : $"{body}";
@@ -880,6 +885,9 @@ internal sealed class CodeEmitter
     {
         if (_rawRuns is not null) return _rawRuns;
         _rawRuns = new List<RawRun>();
+        bool allowNested = IsClass && !_m.Symbol.IsAbstract && !_m.Symbol.IsComImport
+            && _m.Symbol.BaseType?.SpecialType == SpecialType.System_Object
+            && !_m.Symbol.GetMembers().OfType<IMethodSymbol>().Any(method => method.MethodKind == MethodKind.Destructor);
         var fixedList = FixedMembers.ToList();
         for (int i = 0; i < fixedList.Count;)
         {
@@ -897,7 +905,9 @@ internal sealed class CodeEmitter
         }
         return _rawRuns;
 
-        static bool IsRawField(MemberModel m) => m.Symbol is IFieldSymbol && m.Fixed is { IsRaw: true, IsPackable: false };
+        bool IsRawField(MemberModel member) => member.Symbol is IFieldSymbol
+            && member.Fixed is { IsRaw: true } info
+            && (!info.IsPackable || allowNested && member.Type.IsUnmanagedType);
     }
 
     private void EmitRawRunChecks()
@@ -913,6 +923,8 @@ internal sealed class CodeEmitter
             L();
             Open($"private static bool Check{run.Id}()");
             L("if (!global::System.BitConverter.IsLittleEndian) return false;");
+            foreach (var nested in run.Members.Where(m => m.Fixed!.IsPackable).Select(m => m.Fixed!.TypeName).Distinct())
+                L($"if (!{nested}.ApexIsRawLayout) return false;");
             L(IsClass
                 ? $"var __probe = ({t})global::System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof({t}));"
                 : $"var __probe = default({t});");
@@ -969,6 +981,30 @@ internal sealed class CodeEmitter
             ? "destination[i] = __ApexUnionRead(ref reader, ref tracker, ref guard);"
             : $"{t}.DeserializeGuarded(ref reader, out destination[i], ref tracker, ref guard);";
 
+        if (_m.Kind == PackKind.Object && IsClass && !_m.RootPreserveReferences && !_m.Symbol.IsGenericType
+            && _m.Symbol.GetMembers("__ApexCollectionElement").Length == 0)
+        {
+            L();
+            L("[global::System.Runtime.CompilerServices.CompilerGenerated]");
+            Open($"internal readonly struct __ApexCollectionElement : {Ns}IApexFormatter<{t}>");
+            string packable = $"{Ns}PackableFormatter<{t}>";
+            L($"public static int FixedSize => {packable}.FixedSize;");
+            L($"public static bool IsRawLayout => {packable}.IsRawLayout;");
+            L($"public static int RawPrefixSize => {packable}.RawPrefixSize;");
+            L($"public static int ExactSize(scoped in {t} value) => {packable}.ExactSize(in value);");
+            L($"public static void WriteFixed(ref byte destination, scoped in {t} value, bool littleEndian) => {packable}.WriteFixed(ref destination, in value, littleEndian);");
+            L($"public static {t} ReadFixed(ref readonly byte source, bool littleEndian) => {packable}.ReadFixed(in source, littleEndian);");
+            L("public static int MinWireSize => 1;");
+            L("public static bool ReadsLikeRoot => true;");
+            SignatureWrite("Write");
+            L($"    => {write};");
+            L($"public static {t} Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)");
+            Raw(Indent(ReaderConstraints));
+            Open("");
+            L(read);
+            Close();
+            Close();
+        }
         L();
         L("/// <summary>ルート用フォーマッタ(生成)。モジュール初期化子で登録する。</summary>");
         Open($"internal sealed class __ApexRootFormatter : {Ns}ApexFormatter<{t}>");

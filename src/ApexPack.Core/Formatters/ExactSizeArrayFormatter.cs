@@ -10,6 +10,10 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
     private static readonly bool s_canWriteDirect = T.ApexFixedSize < 0 && !T.ApexPreserveReferences;
     private static readonly FormatterAdapter<T[]?, ArrayFormatter<T, PackableFormatter<T>>> s_general = new();
 
+    private readonly int _nonNullSize;
+
+    public ExactSizeArrayFormatter(int nonNullSize) => _nonNullSize = nonNullSize;
+
     public override int RootRawArrayElementSize => s_general.RootRawArrayElementSize;
 
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[]? value, ref TTracker tracker)
@@ -36,6 +40,9 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
 
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
+        if (s_canWriteDirect && _nonNullSize > 0 && value is { Length: > 1 } many)
+            return SerializeFixedBodies(many);
+
         if (!s_canWriteDirect || value is not { Length: 1 } items)
             return s_general.SerializeToArray(in value);
 
@@ -52,4 +59,27 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
         T.SerializeWithTracker(ref writer, in item, ref tracker);
         return result;
     }
+
+    private byte[] SerializeFixedBodies(T[] values)
+    {
+        int header = ApexWire.CompactSize((uint)values.Length + 1);
+        if (values.Length > (Array.MaxLength - header) / _nonNullSize)
+            return s_general.SerializeToArray(in values);
+        foreach (var item in values)
+            if (item is null)
+                return s_general.SerializeToArray(in values);
+
+        var bytes = GC.AllocateUninitializedArray<byte>(header + values.Length * _nonNullSize);
+        var writer = new ApexSpanWriter(bytes);
+        var tracker = new NullReferenceTracker();
+        writer.WriteCollectionHeader(values.Length);
+        foreach (var item in values)
+            T.SerializeWithTracker(ref writer, in item, ref tracker);
+
+        // A slot can become null after the scan. The bounded writer then uses fewer bytes.
+        if (writer.BytesWritten != bytes.Length)
+            Array.Resize(ref bytes, writer.BytesWritten);
+        return bytes;
+    }
+
 }

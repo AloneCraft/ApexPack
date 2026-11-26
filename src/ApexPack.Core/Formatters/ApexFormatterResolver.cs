@@ -132,7 +132,10 @@ public static class ApexFormatterResolver
                     binder: null, types: [element.MakeByRefType()], modifiers: null) is { ReturnType: var sizeType }
                 && sizeType == typeof(int))
             {
-                return (ApexFormatter<T>)Activator.CreateInstance(typeof(ExactSizeArrayFormatter<>).MakeGenericType(element))!;
+                var field = element.GetField("__ApexNonNullWireSize", BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
+                int nonNullSize = field is { IsLiteral: true } && field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+                    && field.GetRawConstantValue() is int size ? size : 0;
+                return (ApexFormatter<T>)Activator.CreateInstance(typeof(ExactSizeArrayFormatter<>).MakeGenericType(element), new object[] { nonNullSize })!;
             }
         }
         var adapterType = typeof(FormatterAdapter<,>).MakeGenericType(typeof(T), formatterType);
@@ -180,6 +183,11 @@ public static class ApexFormatterResolver
     {
         if (IsPackable(type))
         {
+            if (!root && type.IsClass && !type.IsGenericType
+                && type.GetNestedType("__ApexCollectionElement", BindingFlags.NonPublic) is { IsValueType: true } generated
+                && generated.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+                && typeof(IApexFormatter<>).MakeGenericType(type).IsAssignableFrom(generated))
+                return generated;
             return typeof(PackableFormatter<>).MakeGenericType(type);
         }
 
