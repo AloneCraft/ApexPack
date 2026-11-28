@@ -238,6 +238,10 @@ public static class ApexBufferExtensions
     {
         byte first = reader.GetSpanRef(1);
         if (first <= ApexWire.CompactOneByteMax) return first;
+#if NET11_0_OR_GREATER
+        if (typeof(TReader) == typeof(ApexSpanReader) && first == 0xFD)
+            return ApexWire.ReadUInt16(in reader.GetSpanRef(2), TReader.IsHostLittleEndian);
+#endif
         return ReadCompactUIntSlow(ref reader, first);
     }
 
