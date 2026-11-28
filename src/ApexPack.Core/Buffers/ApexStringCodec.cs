@@ -2,6 +2,9 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+#if NET9_0_OR_GREATER
+using System.Runtime.Intrinsics.X86;
+#endif
 using System.Text;
 
 namespace ApexPack.Buffers;
@@ -78,11 +81,149 @@ public static class ApexStringCodec
     public static string? Read<TReader>(ref TReader reader)
         where TReader : struct, IApexBufferReader, allows ref struct
     {
+#if NET10_0_OR_GREATER
+        if (TReader.IsHostLittleEndian && typeof(TReader) == typeof(ApexSpanReader)
+            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadLatin1Body(out var body))
+        {
+            return DecodeLatin1(body);
+        }
+#endif
         uint header = reader.ReadCompactUInt();
         if (header == 0) return null;
         if (header == 1) return string.Empty;
         return ReadBody(ref reader, header - 1);
     }
+
+#if NET9_0_OR_GREATER
+#if NET9_0
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
+    private static string DecodeLatin1(ReadOnlySpan<byte> source)
+    {
+#if NET11_0_OR_GREATER
+        if (source.Length is >= 8 and <= 16 && Vector128.IsHardwareAccelerated)
+            return DecodeShortLatin1Vectorized(source);
+#endif
+        if (source.Length < 128 || !Avx2.IsSupported)
+            return Encoding.Latin1.GetString(source);
+
+#if NET11_0_OR_GREATER
+        return DecodeLatin1Vectorized(source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string DecodeLatin1Vectorized(ReadOnlySpan<byte> source)
+    {
+#endif
+#if NET10_0
+        return DecodeLatin1Vectorized(source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string DecodeLatin1Vectorized(ReadOnlySpan<byte> source)
+    {
+#endif
+        return string.Create(source.Length, source, static (destination, input) =>
+        {
+            ref byte first = ref MemoryMarshal.GetReference(input);
+            ref ushort output = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(destination));
+            int last = input.Length - Vector256<byte>.Count;
+            int offset = 0;
+            for (; offset <= last; offset += Vector256<byte>.Count)
+                WidenLatin1Block(ref first, ref output, (nuint)offset);
+
+            if (offset != input.Length)
+                WidenLatin1Block(ref first, ref output, (nuint)last);
+        });
+    }
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string DecodeShortLatin1Vectorized(ReadOnlySpan<byte> source)
+    {
+        return string.Create(source.Length, source, static (destination, input) =>
+        {
+            ref byte first = ref MemoryMarshal.GetReference(input);
+            ref ushort output = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(destination));
+            WidenShortLatin1Block(ref first, ref output, 0);
+            int tail = input.Length - 8;
+            if (tail != 0)
+                WidenShortLatin1Block(ref first, ref output, tail);
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WidenShortLatin1Block(ref byte input, ref ushort output, int offset)
+    {
+        ulong eight = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref input, offset));
+        var bytes = Vector128.CreateScalarUnsafe(eight).AsByte();
+        Vector128.WidenLower(bytes).StoreUnsafe(ref output, (nuint)offset);
+    }
+#endif
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WidenLatin1Block(ref byte input, ref ushort output, nuint offset)
+    {
+#if NET11_0_OR_GREATER
+        nuint upperOffset = offset + (nuint)Vector128<byte>.Count;
+        var lower = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref input, offset)).AsUInt16();
+        var upper = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref input, upperOffset)).AsUInt16();
+        lower.StoreUnsafe(ref output, offset);
+        upper.StoreUnsafe(ref output, upperOffset);
+#else
+        var bytes = Vector256.LoadUnsafe(ref input, offset);
+        var (lower, upper) = Vector256.Widen(bytes);
+        lower.StoreUnsafe(ref output, offset);
+        upper.StoreUnsafe(ref output, offset + (nuint)Vector256<ushort>.Count);
+#endif
+    }
+#endif
+
+#if NET11_0_OR_GREATER
+    internal static void ReadPairs(ref ApexSpanReader reader, scoped Span<(string?, string?)> destination)
+    {
+        var remaining = reader.RemainingSpan;
+        int offset = 0;
+        for (int i = 0; i < destination.Length; i++)
+        {
+            int pairStart = offset;
+            if (TryTakeShortString(remaining, ref offset, out byte firstHeader, out var first)
+                && TryTakeShortString(remaining, ref offset, out byte secondHeader, out var second))
+            {
+                destination[i] = (DecodeShortString(firstHeader, first), DecodeShortString(secondHeader, second));
+                continue;
+            }
+
+            reader.Advance(pairStart);
+            destination[i] = (Read(ref reader), Read(ref reader));
+            remaining = reader.RemainingSpan;
+            offset = 0;
+        }
+        reader.Advance(offset);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryTakeShortString(ReadOnlySpan<byte> source, ref int offset, out byte header, out ReadOnlySpan<byte> body)
+    {
+        header = 0;
+        body = default;
+        if (offset == source.Length) return false;
+        header = source[offset];
+        if (header != 0 && (header > ApexWire.CompactOneByteMax || (header & 1) == 0)) return false;
+
+        int length = header >> 1;
+        if (length >= source.Length - offset) return false;
+        body = source.Slice(offset + 1, length);
+        offset += 1 + length;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string? DecodeShortString(byte header, ReadOnlySpan<byte> body)
+        => header == 0 ? null : Encoding.Latin1.GetString(body);
+#endif
 
     private static string ReadBody<TReader>(ref TReader reader, uint payload)
         where TReader : struct, IApexBufferReader, allows ref struct
@@ -92,6 +233,10 @@ public static class ApexStringCodec
         {
             if (length > (uint)reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
             ref readonly byte src = ref reader.GetSpanRef((int)length);
+#if NET9_0
+            if (length >= 128 && TReader.IsHostLittleEndian && typeof(TReader) == typeof(ApexSpanReader))
+                return DecodeLatin1(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
+#endif
             return Encoding.Latin1.GetString(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
         }
 
@@ -169,6 +314,22 @@ public static class ApexStringCodec
     {
         int length = source.Length;
         ref ushort src = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(source));
+#if NET11_0_OR_GREATER
+        if (Vector128.IsHardwareAccelerated && (uint)(length - 8) < 8)
+        {
+            int tail = length - 8;
+            var first = Vector128.LoadUnsafe(ref src);
+            var last = Vector128.LoadUnsafe(ref src, (nuint)tail);
+            var highMask = Vector128.Create((ushort)0xFF00);
+            if (((first | last) & highMask) != Vector128<ushort>.Zero)
+                return false;
+
+            var packed = Vector128.Narrow(first, last).AsUInt64();
+            Unsafe.WriteUnaligned(ref dest, packed.GetElement(0));
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref dest, tail), packed.GetElement(1));
+            return true;
+        }
+#endif
         int i = 0;
 
         if (Vector256.IsHardwareAccelerated && length >= 32)

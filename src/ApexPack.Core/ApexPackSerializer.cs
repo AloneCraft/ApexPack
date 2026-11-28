@@ -3,6 +3,13 @@ using System.Buffers;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+#if NET9_0 || NET10_0_OR_GREATER
+using System.Runtime.Intrinsics;
+#endif
+#if NET11_0_OR_GREATER
+using System.Numerics;
+using System.Runtime.Intrinsics.X86;
+#endif
 using System.Threading;
 using System.Threading.Tasks;
 using ApexPack.Buffers;
@@ -75,12 +82,38 @@ public static class ApexPackSerializer
 
     /// <summary>任意の型(コレクション、文字列、BCL 型など)を byte 配列にする。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static byte[] Serialize<T>(T value) => SerializeByRef(in value);
+    public static byte[] Serialize<T>(T value)
+    {
+#if NET10_0_OR_GREATER
+        // 値渡しのまま書くと、配列確保を挟んでも JIT が値をレジスターへ保持できる。
+#if NET10_0
+        if (Unsafe.SizeOf<T>() > 16 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && ApexRootInfo<T>.CanCopyUnmanagedRoot)
+#else
+        if (!RuntimeHelpers.IsReferenceOrContainsReferences<T>() && ApexRootInfo<T>.CanCopyUnmanagedRoot)
+#endif
+        {
+            var bytes = GC.AllocateUninitializedArray<byte>(Unsafe.SizeOf<T>());
+            Unsafe.WriteUnaligned(ref MemoryMarshal.GetArrayDataReference(bytes), value);
+            return bytes;
+        }
+#endif
+        return SerializeByRef(in value);
+    }
 
     /// <summary>任意の型を参照で受け取り、<see cref="Serialize{T}(T)"/> と同じ形式の byte 配列にする。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static byte[] SerializeByRef<T>(scoped in T value)
     {
+#if NET10_0
+        if (Unsafe.SizeOf<T>() == 16 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && ApexRootInfo<T>.IsRawLayout && ApexRootInfo<T>.FixedSize == 16)
+        {
+            var bytes = new byte[16];
+            Unsafe.CopyBlockUnaligned(ref MemoryMarshal.GetArrayDataReference(bytes), ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), 16);
+            return bytes;
+        }
+#endif
         // 固定長型は仮想呼び出しを通さずに書く(条件は型ごとの static readonly で、Tier1 では定数になる)。
         // 参照型は固定長にならないので調べない(参照型の共有コードでは static の参照ごとに実行時の検索が要るため)
         int fixedSize = typeof(T).IsValueType ? ApexRootInfo<T>.FixedSize : -1;
@@ -100,8 +133,49 @@ public static class ApexPackSerializer
         {
             return SerializeRawArray(Unsafe.As<T, int[]?>(ref Unsafe.AsRef(in value)), sizeof(int));
         }
+#if NET11_0_OR_GREATER
+        if (BitConverter.IsLittleEndian && typeof(T) == typeof(BFloat16[]))
+        {
+            var array = Unsafe.As<T, BFloat16[]?>(ref Unsafe.AsRef(in value));
+            // In this interval the existing count header always takes three bytes.
+            const int firstMediumLength = (int)ApexWire.CompactOneByteMax;
+            const int lastMediumLength = ushort.MaxValue - 1;
+            if (array is { Length: >= firstMediumLength and <= lastMediumLength }
+                && BFloat16ArrayRoot.UsesDirectWriter)
+                return SerializeMediumBFloat16Array(array);
+        }
+#endif
         return ApexFormatterCache<T>.Instance.SerializeToArray(in value);
     }
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte[] SerializeMediumBFloat16Array(BFloat16[] array)
+    {
+        const int headerSize = 3;
+        int count = array.Length;
+        int bodySize = count * sizeof(ushort);
+        var result = GC.AllocateUninitializedArray<byte>(headerSize + bodySize);
+        ref byte destination = ref MemoryMarshal.GetArrayDataReference(result);
+        destination = 0xFD;
+        ApexWire.WriteUInt16(ref Unsafe.Add(ref destination, 1), (ushort)(count + 1), le: true);
+        ref byte source = ref Unsafe.As<BFloat16, byte>(ref MemoryMarshal.GetArrayDataReference(array));
+        Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref source, (uint)bodySize);
+        return result;
+    }
+
+    private static class BFloat16ArrayRoot
+    {
+        public static readonly bool UsesDirectWriter;
+
+        static BFloat16ArrayRoot()
+        {
+            UsesDirectWriter =
+                ApexFormatterCache<BFloat16[]?>.Instance is FormatterAdapter<BFloat16[]?, ArrayFormatter<BFloat16, ScalarFormatter<BFloat16>>>
+                    { PreserveReferences: false };
+        }
+    }
+#endif
 
     private static class Int32ArrayRoot
     {
@@ -122,6 +196,10 @@ public static class ApexPackSerializer
     {
         if (array is null) return new byte[] { 0 };
         int length = array.Length;
+#if NET10_0_OR_GREATER
+        if (length == 32 && elementSize == 16)
+            return SerializeRaw16Array32(array);
+#endif
         if (length == 1)
         {
             ref byte source = ref MemoryMarshal.GetArrayDataReference(array);
@@ -145,9 +223,82 @@ public static class ApexPackSerializer
         return SerializeRawArrayBody(array, length, elementSize);
     }
 
+#if NET9_0 || NET10_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static byte[] SerializeRaw16Array32(Array array)
+    {
+        var bytes = new byte[513];
+        ref byte output = ref MemoryMarshal.GetArrayDataReference(bytes);
+        output = 33;
+        ref byte source = ref MemoryMarshal.GetArrayDataReference(array);
+        if (Vector256.IsHardwareAccelerated)
+            Copy512(ref Unsafe.Add(ref output, 1), ref source);
+        else
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref output, 1), ref source, 512);
+        return bytes;
+    }
+#endif
+
+#if NET9_0
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static byte[] SerializeRaw16Array1024(Array array)
+    {
+        var bytes = GC.AllocateUninitializedArray<byte>(3 + 16384);
+        ref byte output = ref MemoryMarshal.GetArrayDataReference(bytes);
+        output = 0xFD;
+        ApexWire.WriteUInt16(ref Unsafe.Add(ref output, 1), 1025, le: true);
+        var source = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(array), 16384);
+        source.CopyTo(bytes.AsSpan(3));
+        return bytes;
+    }
+#endif
+
+#if NET9_0 || NET10_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Copy512(ref byte destination, ref byte source)
+    {
+        for (nuint offset = 0; offset < 512; offset += 128)
+        {
+            Vector256.LoadUnsafe(ref source, offset).StoreUnsafe(ref destination, offset);
+            Vector256.LoadUnsafe(ref source, offset + 32).StoreUnsafe(ref destination, offset + 32);
+            Vector256.LoadUnsafe(ref source, offset + 64).StoreUnsafe(ref destination, offset + 64);
+            Vector256.LoadUnsafe(ref source, offset + 96).StoreUnsafe(ref destination, offset + 96);
+        }
+    }
+#endif
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static byte[] SerializeRawArrayBody(Array array, int length, int elementSize)
     {
+#if NET9_0
+        if ((uint)length < ApexWire.CompactOneByteMax)
+        {
+            int bodyLength = checked(length * elementSize);
+            var compact = GC.AllocateUninitializedArray<byte>(checked(1 + bodyLength));
+            ref byte head = ref MemoryMarshal.GetArrayDataReference(compact);
+            head = (byte)(length + 1);
+            if (bodyLength != 0)
+                CopyRawArrayBodyForNet9(ref Unsafe.Add(ref head, 1), ref MemoryMarshal.GetArrayDataReference(array),
+                    bodyLength, elementSize);
+            return compact;
+        }
+#elif NET10_0
+        const int firstMediumLength = (int)ApexWire.CompactOneByteMax;
+        const int lastMediumLength = ushort.MaxValue - 1;
+        if (elementSize == sizeof(int) && length is >= firstMediumLength and <= lastMediumLength
+            && array.GetType() == typeof(int[]))
+        {
+            const int countHeaderSize = 3;
+            int bodySize = length * sizeof(int);
+            var medium = GC.AllocateUninitializedArray<byte>(countHeaderSize + bodySize);
+            ref byte head = ref MemoryMarshal.GetArrayDataReference(medium);
+            head = 0xFD;
+            ApexWire.WriteUInt16(ref Unsafe.Add(ref head, 1), (ushort)(length + 1), le: true);
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref head, countHeaderSize),
+                ref MemoryMarshal.GetArrayDataReference(array), (uint)bodySize);
+            return medium;
+        }
+#endif
         uint header = (uint)length + 1;
         int headerSize = ApexWire.CompactSize(header);
         int body = checked(length * elementSize);
@@ -156,10 +307,59 @@ public static class ApexPackSerializer
         ApexWire.WriteCompact(ref destination, header, le: true);
         if (body > 0)
         {
-            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref MemoryMarshal.GetArrayDataReference(array), (uint)body);
+            ref byte output = ref Unsafe.Add(ref destination, headerSize);
+            ref byte source = ref MemoryMarshal.GetArrayDataReference(array);
+#if NET11_0_OR_GREATER
+            if (body >= 128 * 1024 && Avx.IsSupported)
+            {
+                CopyLargeArrayBody(ref output, ref source, body);
+                return result;
+            }
+#endif
+#if NET9_0
+            CopyRawArrayBodyForNet9(ref output, ref source, body, elementSize);
+#else
+            Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
+#endif
         }
         return result;
     }
+
+#if NET9_0
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyRawArrayBodyForNet9(ref byte destination, ref byte source, int byteCount, int elementSize)
+    {
+        if (elementSize == 128 && byteCount >= 4 * 1024)
+        {
+            MemoryMarshal.CreateReadOnlySpan(ref source, byteCount)
+                .CopyTo(MemoryMarshal.CreateSpan(ref destination, byteCount));
+            return;
+        }
+        Unsafe.CopyBlockUnaligned(ref destination, ref source, (uint)byteCount);
+    }
+#endif
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static unsafe void CopyLargeArrayBody(ref byte destination, ref byte source, int length)
+    {
+        const int lineSize = 64;
+        fixed (byte* output = &destination, input = &source)
+        {
+            // Keep the header, prefix, and tail out of the cache lines written by streaming stores.
+            int prefix = (int)((0 - (nuint)output) & (lineSize - 1));
+            int end = length - (length - prefix) % lineSize;
+            Unsafe.CopyBlockUnaligned(output, input, (uint)prefix);
+            for (int offset = prefix; offset < end; offset += lineSize)
+            {
+                Avx.StoreAlignedNonTemporal(output + offset, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset));
+                Avx.StoreAlignedNonTemporal(output + offset + 32, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset + 32));
+            }
+            Unsafe.CopyBlockUnaligned(output + end, input + end, (uint)(length - end));
+            Sse.StoreFence();
+        }
+    }
+#endif
 
 #if NET11_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -386,25 +586,155 @@ public static class ApexPackSerializer
     {
         if (items is null) return new byte[] { 0 };
 
+#if NET9_0
+        const int firstMediumLength = (int)ApexWire.CompactOneByteMax;
+        const int lastMediumLength = ushort.MaxValue - 1;
+        if (BitConverter.IsLittleEndian && Unsafe.SizeOf<T>() == 12 && ApexWire.SizeOf<T>() == 12
+            && ScalarFormatter<T>.IsRawLayout && items.Length is >= firstMediumLength and <= lastMediumLength)
+            return SerializeMediumRaw12Array(items);
+#endif
+#if NET10_0_OR_GREATER
+        int elementSize = ApexWire.SizeOf<T>();
+        int body = checked(items.Length * elementSize);
+#else
         int body = checked(items.Length * ApexWire.SizeOf<T>());
+#endif
         uint header = (uint)items.Length + 1;
         int headerSize = ApexWire.CompactSize(header);
         var result = GC.AllocateUninitializedArray<byte>(headerSize + body);
         ref byte dest = ref MemoryMarshal.GetArrayDataReference(result);
         ApexWire.WriteCompact(ref dest, header, BitConverter.IsLittleEndian);
+#if NET10_0_OR_GREATER
+#if NET11_0_OR_GREATER
+        if (BitConverter.IsLittleEndian && ScalarFormatter<T>.IsRawLayout
+            && elementSize == 12
+            && elementSize == Unsafe.SizeOf<T>())
+#else
+        if (BitConverter.IsLittleEndian && ScalarFormatter<T>.IsRawLayout && elementSize == Unsafe.SizeOf<T>())
+#endif
+        {
+            if (body != 0)
+            {
+                ref byte output = ref Unsafe.Add(ref dest, headerSize);
+                ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+#if NET11_0_OR_GREATER
+                if (body >= 96 * 1024 && Avx.IsSupported)
+                {
+                    CopyArrayBodyWithCachedStores(ref output, ref source, body);
+                    return result;
+                }
+                Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
+#else
+                if (elementSize == 12 && body >= 64 * 1024)
+                {
+                    MemoryMarshal.CreateReadOnlySpan(ref source, body)
+                        .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
+                }
+                else
+                {
+                    Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
+                }
+#endif
+            }
+            return result;
+        }
+#endif
         var writer = new ApexSpanWriter(result.AsSpan(headerSize));
         var tracker = new NullReferenceTracker();
         ApexSequence.WriteElements<ApexSpanWriter, NullReferenceTracker, T, ScalarFormatter<T>>(ref writer, items, ref tracker);
         return result;
     }
 
+#if NET9_0
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte[] SerializeMediumRaw12Array(Array items)
+    {
+        const int headerSize = 3;
+        int count = items.Length;
+        int bodySize = count * 12;
+        var result = GC.AllocateUninitializedArray<byte>(headerSize + bodySize);
+        ref byte destination = ref MemoryMarshal.GetArrayDataReference(result);
+        destination = 0xFD;
+        ApexWire.WriteUInt16(ref Unsafe.Add(ref destination, 1), (ushort)(count + 1), le: true);
+        ref byte output = ref Unsafe.Add(ref destination, headerSize);
+        ref byte source = ref MemoryMarshal.GetArrayDataReference(items);
+        if (bodySize >= 64 * 1024)
+        {
+            MemoryMarshal.CreateReadOnlySpan(ref source, bodySize)
+                .CopyTo(MemoryMarshal.CreateSpan(ref output, bodySize));
+        }
+        else
+        {
+            Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)bodySize);
+        }
+        return result;
+    }
+#endif
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static unsafe void CopyArrayBodyWithCachedStores(ref byte destination, ref byte source, int length)
+    {
+        const int lineSize = 64;
+        fixed (byte* output = &destination, input = &source)
+        {
+            int prefix = (int)((0 - (nuint)output) & (lineSize - 1));
+            int end = length - (length - prefix) % lineSize;
+            Unsafe.CopyBlockUnaligned(output, input, (uint)prefix);
+            for (int offset = prefix; offset < end; offset += lineSize)
+            {
+                Avx.StoreAligned(output + offset, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset));
+                Avx.StoreAligned(output + offset + 32, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset + 32));
+            }
+            Unsafe.CopyBlockUnaligned(output + end, input + end, (uint)(length - end));
+        }
+    }
+#endif
+
     /// <summary><see cref="SerializeUnmanagedArray{T}(T[])"/> の出力を復元する。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T[]? DeserializeUnmanagedArray<T>(ReadOnlySpan<byte> bytes) where T : unmanaged
     {
         var reader = new ApexSpanReader(bytes);
+#if NET9_0 || NET10_0
+        if (BitConverter.IsLittleEndian && Unsafe.SizeOf<T>() == 12 && ScalarFormatter<T>.FixedSize == 12
+            && ScalarFormatter<T>.IsRawLayout)
+        {
+            if (!reader.TryReadMediumCollectionBody(12, out int count, out var body))
+                return ReadUnmanagedArrayFallback<T>(ref reader);
+
+            var result = GC.AllocateUninitializedArray<T>(count);
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+#if NET10_0
+            body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
+#else
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+#endif
+            return result;
+        }
+#elif NET11_0_OR_GREATER
+        if (bytes.Length >= 64 * 1024 + 3 && BitConverter.IsLittleEndian
+            && Unsafe.SizeOf<T>() == 12 && ScalarFormatter<T>.FixedSize == 12 && ScalarFormatter<T>.IsRawLayout
+            && reader.TryReadMediumCollectionBody(12, out int count, out var body))
+        {
+            if (body.Length >= 64 * 1024)
+                return ApexSequence.CopyLargeArray<T>(in MemoryMarshal.GetReference(body), count, body.Length);
+
+            reader = new ApexSpanReader(bytes);
+        }
+#endif
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         return ArrayFormatter<T, ScalarFormatter<T>>.Read(ref reader, ref tracker, ref guard);
     }
+
+#if NET9_0 || NET10_0
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T[]? ReadUnmanagedArrayFallback<T>(ref ApexSpanReader reader) where T : unmanaged
+    {
+        var tracker = new NullReferenceTracker();
+        var guard = new TrustedSecurityGuard();
+        return ArrayFormatter<T, ScalarFormatter<T>>.Read(ref reader, ref tracker, ref guard);
+    }
+#endif
 }

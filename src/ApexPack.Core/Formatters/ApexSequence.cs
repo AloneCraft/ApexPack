@@ -128,6 +128,17 @@ public static class ApexSequence
             return;
         }
 
+#if NET11_0_OR_GREATER
+        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+            && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && typeof(TFormatter) == typeof(ValueTupleFormatter<string?, string?, StringFormatter, StringFormatter>))
+        {
+            ref var first = ref Unsafe.As<T, (string?, string?)>(ref MemoryMarshal.GetReference(destination));
+            ApexStringCodec.ReadPairs(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), MemoryMarshal.CreateSpan(ref first, destination.Length));
+            return;
+        }
+#endif
+
         // 参照型の要素は共有ジェネリックコードになり、要素ごとの呼び出しに実行時の検索が入る。
         // よく使う組み合わせ(SpanReader・追跡なし・信頼済み)では、型を具体的に書いた生成コードにまとめて読ませる
         if (!typeof(T).IsValueType && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
@@ -168,6 +179,18 @@ public static class ApexSequence
         where TGuard : ISecurityGuard, allows ref struct
         where TFormatter : IApexFormatter<T>
     {
+#if NET10_0
+        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && TReader.IsHostLittleEndian && Unsafe.SizeOf<T>() == 128 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && TFormatter.FixedSize == 128 && TFormatter.IsRawLayout && (uint)TFormatter.MinWireSize <= 128
+            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadFixedBody(33, 4096, out var block))
+        {
+            var result = GC.AllocateUninitializedArray<T>(32);
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(block), 4096);
+            return result;
+        }
+#endif
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
         if (count != 0 && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
@@ -175,8 +198,25 @@ public static class ApexSequence
         {
             int bytes = checked(count * Unsafe.SizeOf<T>());
             ref readonly byte source = ref reader.GetSpanRef(bytes);
+#if NET10_0
+            if (Unsafe.SizeOf<T>() == 128)
+            {
+                if (count == 1)
+                {
+                    var single = new T[1];
+                    Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(single)), ref Unsafe.AsRef(in source), 128);
+                    return single;
+                }
+                if (bytes >= 64 * 1024)
+                    return CopyLargeArray<T>(in source, count, bytes);
+            }
+#endif
             if (count == 1)
+#if NET11_0_OR_GREATER
+                return ReadRawSingle<T>(in source);
+#else
                 return [Unsafe.ReadUnaligned<T>(in source)];
+#endif
 #if NET11_0_OR_GREATER
             if (bytes >= 64 * 1024)
                 return CopyLargeArray<T>(in source, count, bytes);
@@ -200,11 +240,35 @@ public static class ApexSequence
     }
 
 #if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static T[] ReadRawSingle<T>(ref readonly byte source)
+    {
+        int size = Unsafe.SizeOf<T>();
+        if (size is 16 or 128)
+        {
+            var result = new T[1];
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+            Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)size);
+            return result;
+        }
+        return [Unsafe.ReadUnaligned<T>(in source)];
+    }
+
+#endif
+
+#if NET10_0_OR_GREATER
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static T[] CopyLargeArray<T>(ref readonly byte source, int count, int byteCount)
+    internal static T[] CopyLargeArray<T>(ref readonly byte source, int count, int byteCount)
     {
         var result = GC.AllocateUninitializedArray<T>(count);
         ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+#if NET11_0_OR_GREATER
+        if (Unsafe.SizeOf<T>() == 128)
+        {
+            Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)byteCount);
+            return result;
+        }
+#endif
         MemoryMarshal.CreateReadOnlySpan(in source, byteCount)
             .CopyTo(MemoryMarshal.CreateSpan(ref destination, byteCount));
         return result;
@@ -218,6 +282,39 @@ public static class ApexSequence
         where TGuard : ISecurityGuard, allows ref struct
         where TFormatter : IApexFormatter<T>
     {
+#if NET10_0
+        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
+            && TFormatter.MinWireSize == TFormatter.FixedSize)
+        {
+            int rawCount = Unsafe.As<TReader, ApexSpanReader>(ref reader).ReadRawCollectionBody(Unsafe.SizeOf<T>(), out var body);
+            if (rawCount < 0) return null;
+
+            var rawList = new List<T>(rawCount);
+            CollectionsMarshal.SetCount(rawList, rawCount);
+            if (!body.IsEmpty)
+            {
+                ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
+                Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            }
+            return rawList;
+        }
+#endif
+#if NET11_0_OR_GREATER
+        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
+            && TFormatter.MinWireSize == TFormatter.FixedSize
+            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var body))
+        {
+            var rawList = new List<T>(rawCount);
+            CollectionsMarshal.SetCount(rawList, rawCount);
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            return rawList;
+        }
+#endif
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
         var list = new List<T>(count);

@@ -1,5 +1,8 @@
 using System;
 using System.Buffers;
+#if NET9_0 || NET10_0
+using System.Collections.Generic;
+#endif
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -325,13 +328,21 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             return SortedIntDictionaryWire.Write(Unsafe.As<T, System.Collections.Generic.SortedDictionary<int, int>?>(ref Unsafe.AsRef(in value)));
 
         // 要素をメモリからそのまま書ける 1 次元配列(int[] など)は、件数ヘッダー + 一括コピーで直接書く
-#if NET11_0_OR_GREATER
+#if NET9_0 || NET11_0_OR_GREATER
         int elementSize = TFormatter.RawElementSize;
         if (elementSize > 0 && BitConverter.IsLittleEndian)
         {
             var array = Unsafe.As<Array>((object?)value);
+#if NET9_0
+            if (elementSize == 16)
+            {
+                if (array is { Length: 32 }) return ApexPackSerializer.SerializeRaw16Array32(array);
+                if (array is { Length: 1024 }) return ApexPackSerializer.SerializeRaw16Array1024(array);
+            }
+#else
             if (elementSize == 16 && array is { Length: 1 })
                 return ApexPackSerializer.SerializeRaw16Single(array);
+#endif
 
             return ApexPackSerializer.SerializeRawArray(array, elementSize);
         }
@@ -415,6 +426,18 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         }
 
         var reader = new ApexSpanReader(source);
+#if NET10_0_OR_GREATER
+        if (typeof(TFormatter) == typeof(ArrayFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian
+            && reader.TryReadMediumCollectionBody(sizeof(int), out int count, out var body))
+        {
+            int[] values = GC.AllocateUninitializedArray<int>(count);
+            ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(values));
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            consumed = reader.Consumed;
+            // This formatter implements IApexFormatter<int[]?>, so T is int[].
+            return Unsafe.As<int[], T>(ref values);
+        }
+#endif
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         T value = TFormatter.Read(ref reader, ref tracker, ref guard);
@@ -472,6 +495,9 @@ internal static class ApexRootInfo<T>
     public static readonly bool IsRawLayout = ApexFormatterCache<T>.Instance.RootIsRawLayout;
     public static readonly int RawArrayElementSize = ApexFormatterCache<T>.Instance.RootRawArrayElementSize;
     public static readonly int RawPrefixSize = ApexFormatterCache<T>.Instance.RootRawPrefixSize;
+#if NET10_0_OR_GREATER
+    public static readonly bool CanCopyUnmanagedRoot = IsRawLayout && FixedSize == Unsafe.SizeOf<T>();
+#endif
 }
 
 /// <summary>
@@ -611,6 +637,33 @@ internal static class ApexThreadBuffer
 
 internal static class SortedIntDictionaryWire
 {
+#if NET9_0 || NET10_0
+    internal static SortedDictionary<int, int>? Read(ReadOnlySpan<byte> source, out int consumed)
+    {
+        var reader = new ApexSpanReader(source);
+        uint header = reader.ReadCompactUInt();
+        if (header == 0)
+        {
+            consumed = reader.Consumed;
+            return null;
+        }
+
+        var guard = new TrustedSecurityGuard();
+        int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, sizeof(ulong));
+        int byteCount = checked(count * sizeof(ulong));
+        ref readonly byte body = ref reader.GetSpanRef(byteCount);
+        var dictionary = new SortedDictionary<int, int>();
+        for (int offset = 0; offset < byteCount; offset += sizeof(ulong))
+        {
+            ulong pair = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref Unsafe.AsRef(in body), offset));
+            dictionary.Add(unchecked((int)pair), unchecked((int)(pair >> 32)));
+        }
+
+        consumed = reader.Consumed;
+        return dictionary;
+    }
+#endif
+
     internal static byte[] Write(System.Collections.Generic.SortedDictionary<int, int>? value)
     {
         if (value is null) return [0];
