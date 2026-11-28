@@ -65,6 +65,35 @@ public class Net11NumericsTests
         Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<Complex<BFloat16>[]>(bytes.AsSpan(0, bytes.Length - 1)));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(251)]
+    [InlineData(252)]
+    [InlineData(4096)]
+    [InlineData(65534)]
+    [InlineData(65535)]
+    public void BFloat16Array_CountBoundariesKeepTheSpanApiWireFormat(int length)
+    {
+        var values = new BFloat16[length];
+        if (length > 1)
+        {
+            values[0] = BitConverter.UInt16BitsToBFloat16(0x7FC3);
+            values[^1] = BitConverter.UInt16BitsToBFloat16(0x8000);
+        }
+
+        byte[] bytes = ApexPackSerializer.Serialize(values);
+        var spanOutput = new byte[bytes.Length];
+        Assert.Equal(bytes.Length, ApexPackSerializer.Serialize(spanOutput.AsSpan(), values));
+        Assert.Equal(spanOutput, bytes);
+        var copy = ApexPackSerializer.Deserialize<BFloat16[]>(bytes);
+        Assert.Equal(length, copy.Length);
+        Assert.Equal(bytes, ApexPackSerializer.Serialize(copy));
+        if (length == 0)
+            Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Deserialize<BFloat16[]>(ReadOnlySpan<byte>.Empty));
+        else
+            Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<BFloat16[]>(bytes.AsSpan(0, bytes.Length - 1)));
+    }
+
     private static void AssertScalar<T>(T value, string hex, int componentSize) where T : unmanaged
     {
         var expected = Convert.FromHexString(hex);
