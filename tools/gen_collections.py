@@ -140,7 +140,7 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False):
     return lines
 
 
-def dict_r(create, add, result="dictionary", read_int_pairs=False):
+def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False):
     lines = [
         DICT_COUNT_R,
         f"var dictionary = {create};",
@@ -159,6 +159,28 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False):
             "    }",
             "    return dictionary;",
             "}",
+        ])
+    if read_reference_values:
+        lines.extend([
+            "#if NET11_0_OR_GREATER",
+            "if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && count > 1",
+            "    && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)",
+            "    && typeof(TGuard) == typeof(TrustedSecurityGuard))",
+            "{",
+            "    var formatter = ApexFormatterCache<TValue>.Instance;",
+            "    TValue value = default!;",
+            "    Span<TValue> slot = MemoryMarshal.CreateSpan(ref value, 1);",
+            "    ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);",
+            "    for (int i = 0; i < count; i++)",
+            "    {",
+            "        TKey key = FK.Read(ref reader, ref tracker, ref guard);",
+            "        if (!formatter.TryReadElements(ref source, slot))",
+            "            value = FV.Read(ref reader, ref tracker, ref guard);",
+            "        dictionary.Add(key, value);",
+            "    }",
+            "    return dictionary;",
+            "}",
+            "#endif",
         ])
     lines.extend([
         "for (int i = 0; i < count; i++)",
@@ -235,7 +257,7 @@ SPECS = [
     # ---- dictionaries ----
     ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
     ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)")),
-    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)")),
+    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
       "foreach (var pair in snapshot) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }"],
