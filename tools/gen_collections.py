@@ -140,11 +140,22 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False):
     return lines
 
 
-def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False):
+def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False, read_ascending=False):
     lines = [
         DICT_COUNT_R,
-        f"var dictionary = {create};",
+
     ]
+    if read_ascending:
+        lines.extend([
+            "if (count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>)",
+            "    && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
+            "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
+            "{",
+            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));",
+            "    if (sorted is not null) return sorted;",
+            "}",
+        ])
+    lines.append(f"var dictionary = {create};")
     if read_int_pairs:
         lines.extend([
             "if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
@@ -256,7 +267,7 @@ SPECS = [
       "return FrozenSet.ToFrozenSet<T>(array);"]),
     # ---- dictionaries ----
     ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
-    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)")),
+    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)", read_ascending=True)),
     ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
@@ -362,3 +373,4 @@ def main(path):
 
 if __name__ == "__main__":
     main(sys.argv[1])
+
