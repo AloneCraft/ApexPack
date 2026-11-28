@@ -1055,6 +1055,12 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        if (count == SortedListAscendingInt.Count && typeof(TReader) == typeof(ApexSpanReader)
+            && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            var sorted = SortedListAscendingInt.TryRead(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            if (sorted is not null) return Unsafe.As<SortedList<int, int>, SortedList<TKey, TValue>>(ref sorted);
+        }
         var dictionary = new SortedList<TKey, TValue>(count);
         if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
