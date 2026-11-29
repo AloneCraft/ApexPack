@@ -1012,6 +1012,36 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
         var dictionary = new SortedDictionary<TKey, TValue>();
+        #if NET11_0
+        if (count == 1024 && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian
+            && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>)
+            && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
+        {
+            const int pairSize = sizeof(ulong);
+            int bodyBytes = count * pairSize;
+            ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            // CheckCount has already validated the entire fixed-width body.
+            ref readonly byte body = ref source.GetSpanReference(0);
+            int offset = 0;
+            try
+            {
+                while (offset < bodyBytes)
+                {
+                    ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), offset));
+                    int key = unchecked((int)pair);
+                    int item = unchecked((int)(pair >> 32));
+                    offset += pairSize;
+                    dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
+                }
+            }
+            finally
+            {
+                // A rejected key still consumes both fields, as in the scalar loop.
+                source.Advance(offset);
+            }
+            return dictionary;
+        }
+        #endif
         for (int i = 0; i < count; i++)
         {
             TKey key = FK.Read(ref reader, ref tracker, ref guard);

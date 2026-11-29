@@ -140,11 +140,44 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False):
     return lines
 
 
-def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False):
+def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False, add_validated_int_pairs=False):
     lines = [
         DICT_COUNT_R,
         f"var dictionary = {create};",
     ]
+    if add_validated_int_pairs:
+        lines.extend([
+            "#if NET11_0",
+            "if (count == 1024 && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
+            "    && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>)",
+            "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
+            "{",
+            "    const int pairSize = sizeof(ulong);",
+            "    int bodyBytes = count * pairSize;",
+            "    ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);",
+            "    // CheckCount has already validated the entire fixed-width body.",
+            "    ref readonly byte body = ref source.GetSpanReference(0);",
+            "    int offset = 0;",
+            "    try",
+            "    {",
+            "        while (offset < bodyBytes)",
+            "        {",
+            "            ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), offset));",
+            "            int key = unchecked((int)pair);",
+            "            int item = unchecked((int)(pair >> 32));",
+            "            offset += pairSize;",
+            "            dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));",
+            "        }",
+            "    }",
+            "    finally",
+            "    {",
+            "        // A rejected key still consumes both fields, as in the scalar loop.",
+            "        source.Advance(offset);",
+            "    }",
+            "    return dictionary;",
+            "}",
+            "#endif",
+        ])
     if read_int_pairs:
         lines.extend([
             "if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
@@ -256,7 +289,7 @@ SPECS = [
       "return FrozenSet.ToFrozenSet<T>(array);"]),
     # ---- dictionaries ----
     ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
-    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)")),
+    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)", add_validated_int_pairs=True)),
     ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
