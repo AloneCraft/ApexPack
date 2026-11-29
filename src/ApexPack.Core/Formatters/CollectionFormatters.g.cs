@@ -1011,7 +1011,8 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
-        if (count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>)
+        if (((count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>))
+            || (count == SortedDictionaryAscending.SignedCount && typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))
             && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {

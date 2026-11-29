@@ -6,6 +6,22 @@ namespace ApexPack.Tests;
 
 public class SortedDictionaryAscendingTests
 {
+    [Fact]
+    public void PublicSignedByteDictionaryRoundTripsEntireKeyRange()
+    {
+        var input = new SortedDictionary<sbyte, int>();
+        for (int i = sbyte.MinValue; i <= sbyte.MaxValue; i++)
+            input.Add((sbyte)i, i * 100003);
+
+        byte[] wire = ApexPackSerializer.Serialize(input);
+        Assert.Equal(3 + 256 * 5, wire.Length);
+        Assert.Equal(ApexPackSerializer.Serialize(new Dictionary<sbyte, int>(input)), wire);
+
+        var actual = ApexPackSerializer.Deserialize<SortedDictionary<sbyte, int>>([..wire, 0x42], out int consumed);
+        Assert.Equal(wire.Length, consumed);
+        Assert.Equal(input.ToArray(), actual.ToArray());
+    }
+
     private const int Count = 1024;
     private const int Header = 3;
 
