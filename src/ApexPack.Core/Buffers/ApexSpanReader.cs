@@ -177,6 +177,12 @@ public ref struct ApexSpanReader : IApexBufferReader
         _consumed += count;
     }
 
+#if NET11_0
+    // Only for callers that have already validated the complete fixed-width body.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AdvanceValidated(int count) => _consumed += count;
+#endif
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void ThrowUnexpectedEndOfBuffer()
     {

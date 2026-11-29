@@ -1023,24 +1023,16 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
             // CheckCount has already validated the entire fixed-width body.
             ref readonly byte body = ref source.GetSpanReference(0);
             int offset = 0;
-            try
+            while (offset < bodyBytes)
             {
-                while (offset < bodyBytes)
-                {
-                    ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), offset));
-                    int key = unchecked((int)pair);
-                    int item = unchecked((int)(pair >> 32));
-                    offset += pairSize;
-                    dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
-                }
+                ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), offset));
+                int key = unchecked((int)pair);
+                int item = unchecked((int)(pair >> 32));
+                offset += pairSize;
+                // Exception filters can observe the position immediately when Add throws.
+                source.AdvanceValidated(pairSize);
+                dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
             }
-            catch
-            {
-                // A rejected key still consumes both fields, as in the scalar loop.
-                source.Advance(offset);
-                throw;
-            }
-            source.Advance(offset);
             return dictionary;
         }
         #endif
