@@ -1034,11 +1034,13 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
                     dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
                 }
             }
-            finally
+            catch
             {
                 // A rejected key still consumes both fields, as in the scalar loop.
                 source.Advance(offset);
+                throw;
             }
+            source.Advance(offset);
             return dictionary;
         }
         #endif
