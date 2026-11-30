@@ -44,5 +44,3 @@ internal static class SortedListAscendingInt
         return list;
     }
 }
-
-

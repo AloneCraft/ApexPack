@@ -12,6 +12,7 @@ namespace ApexPack;
 internal static class SortedDictionaryAscending
 {
     internal const int TargetCount = 1024;
+    internal const int SignedCount = 256;
     private const int PairBytes = sizeof(ulong);
     private const int BodyBytes = TargetCount * PairBytes;
 
@@ -23,7 +24,18 @@ internal static class SortedDictionaryAscending
     {
         if (typeof(TValue) == typeof(int) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
-            if (IntTree.Create is null) return null;
+            if (typeof(TKey) == typeof(sbyte))
+            {
+                const int size = SignedCount * 5;
+                if (Tree<sbyte, int>.Create is not { } buildSigned) return null;
+                ref readonly byte bytes = ref reader.GetSpanReference(size);
+                var signedPairs = ReadSignedPairs(in bytes);
+                if (signedPairs is null) return null;
+                var result = buildSigned(signedPairs, signedPairs.Length);
+                reader.Advance(size);
+                return Unsafe.As<SortedDictionary<sbyte, int>, SortedDictionary<TKey, TValue>>(ref result);
+            }
+            if (Tree<int, int>.Create is null) return null;
             ref readonly byte body = ref reader.GetSpanReference(BodyBytes);
             var integers = TryBuildInt(in body);
             if (integers is null) return null;
@@ -65,7 +77,14 @@ internal static class SortedDictionaryAscending
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SortedDictionary<int, int>? TryBuildInt(ref readonly byte body)
     {
-        if (IntTree.Create is not { } build) return null;
+        if (Tree<int, int>.Create is not { } build) return null;
+        var pairs = ReadIntPairs(in body);
+        return pairs is null ? null : build(pairs, pairs.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static KeyValuePair<int, int>[]? ReadIntPairs(ref readonly byte body)
+    {
         var pairs = new KeyValuePair<int, int>[TargetCount];
         int previous = 0;
         for (int i = 0; i < pairs.Length; i++)
@@ -76,13 +95,24 @@ internal static class SortedDictionaryAscending
             pairs[i] = new(key, unchecked((int)(pair >> 32)));
             previous = key;
         }
-        return build(pairs, pairs.Length);
+        return pairs;
     }
 
-    private static class IntTree
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static KeyValuePair<sbyte, int>[]? ReadSignedPairs(ref readonly byte body)
     {
-        internal static readonly Func<KeyValuePair<int, int>[], int, SortedDictionary<int, int>>? Create =
-            Tree<int, int>.Create;
+        var pairs = new KeyValuePair<sbyte, int>[SignedCount];
+        sbyte previous = 0;
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            ref readonly byte first = ref Unsafe.Add(ref Unsafe.AsRef(in body), i * 5);
+            sbyte key = unchecked((sbyte)first);
+            if (i > 0 && key <= previous) return null;
+            int value = Unsafe.ReadUnaligned<int>(in Unsafe.Add(ref Unsafe.AsRef(in first), 1));
+            pairs[i] = new(key, value);
+            previous = key;
+        }
+        return pairs;
     }
 
     private static class Tree<TKey, TValue> where TKey : notnull

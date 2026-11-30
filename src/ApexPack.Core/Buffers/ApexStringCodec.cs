@@ -102,6 +102,10 @@ public static class ApexStringCodec
 #endif
     private static string DecodeLatin1(ReadOnlySpan<byte> source)
     {
+#if NET11_0_OR_GREATER
+        if (source.Length is >= 8 and <= 16 && Vector128.IsHardwareAccelerated)
+            return DecodeShortLatin1Vectorized(source);
+#endif
         if (source.Length < 128 || !Avx2.IsSupported)
             return Encoding.Latin1.GetString(source);
 
@@ -135,13 +139,45 @@ public static class ApexStringCodec
         });
     }
 
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string DecodeShortLatin1Vectorized(ReadOnlySpan<byte> source)
+    {
+        return string.Create(source.Length, source, static (destination, input) =>
+        {
+            ref byte first = ref MemoryMarshal.GetReference(input);
+            ref ushort output = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(destination));
+            WidenShortLatin1Block(ref first, ref output, 0);
+            int tail = input.Length - 8;
+            if (tail != 0)
+                WidenShortLatin1Block(ref first, ref output, tail);
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WidenShortLatin1Block(ref byte input, ref ushort output, int offset)
+    {
+        ulong eight = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref input, offset));
+        var bytes = Vector128.CreateScalarUnsafe(eight).AsByte();
+        Vector128.WidenLower(bytes).StoreUnsafe(ref output, (nuint)offset);
+    }
+#endif
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void WidenLatin1Block(ref byte input, ref ushort output, nuint offset)
     {
+#if NET11_0_OR_GREATER
+        nuint upperOffset = offset + (nuint)Vector128<byte>.Count;
+        var lower = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref input, offset)).AsUInt16();
+        var upper = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref input, upperOffset)).AsUInt16();
+        lower.StoreUnsafe(ref output, offset);
+        upper.StoreUnsafe(ref output, upperOffset);
+#else
         var bytes = Vector256.LoadUnsafe(ref input, offset);
         var (lower, upper) = Vector256.Widen(bytes);
         lower.StoreUnsafe(ref output, offset);
         upper.StoreUnsafe(ref output, offset + (nuint)Vector256<ushort>.Count);
+#endif
     }
 #endif
 
@@ -278,6 +314,22 @@ public static class ApexStringCodec
     {
         int length = source.Length;
         ref ushort src = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(source));
+#if NET11_0_OR_GREATER
+        if (Vector128.IsHardwareAccelerated && (uint)(length - 8) < 8)
+        {
+            int tail = length - 8;
+            var first = Vector128.LoadUnsafe(ref src);
+            var last = Vector128.LoadUnsafe(ref src, (nuint)tail);
+            var highMask = Vector128.Create((ushort)0xFF00);
+            if (((first | last) & highMask) != Vector128<ushort>.Zero)
+                return false;
+
+            var packed = Vector128.Narrow(first, last).AsUInt64();
+            Unsafe.WriteUnaligned(ref dest, packed.GetElement(0));
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref dest, tail), packed.GetElement(1));
+            return true;
+        }
+#endif
         int i = 0;
 
         if (Vector256.IsHardwareAccelerated && length >= 32)

@@ -262,7 +262,13 @@ public static class ApexSequence
     {
         var result = GC.AllocateUninitializedArray<T>(count);
         ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
-#if NET11_0_OR_GREATER
+#if NET10_0
+        if (Unsafe.SizeOf<T>() == 128 && count == 1024)
+        {
+            Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)byteCount);
+            return result;
+        }
+#elif NET11_0_OR_GREATER
         if (Unsafe.SizeOf<T>() == 128)
         {
             Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)byteCount);

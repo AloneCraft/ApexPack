@@ -147,7 +147,8 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
     ]
     if read_ascending:
         lines.extend([
-            "if (count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>)",
+            "if (((count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>))",
+            "    || (count == SortedDictionaryAscending.SignedCount && typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))",
             "    && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
             "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
             "{",

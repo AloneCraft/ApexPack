@@ -696,7 +696,7 @@ public static class ApexPackSerializer
     public static T[]? DeserializeUnmanagedArray<T>(ReadOnlySpan<byte> bytes) where T : unmanaged
     {
         var reader = new ApexSpanReader(bytes);
-#if NET9_0
+#if NET9_0 || NET10_0
         if (BitConverter.IsLittleEndian && Unsafe.SizeOf<T>() == 12 && ScalarFormatter<T>.FixedSize == 12
             && ScalarFormatter<T>.IsRawLayout)
         {
@@ -705,7 +705,11 @@ public static class ApexPackSerializer
 
             var result = GC.AllocateUninitializedArray<T>(count);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+#if NET10_0
+            body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
+#else
             Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+#endif
             return result;
         }
 #elif NET11_0_OR_GREATER
@@ -724,7 +728,7 @@ public static class ApexPackSerializer
         return ArrayFormatter<T, ScalarFormatter<T>>.Read(ref reader, ref tracker, ref guard);
     }
 
-#if NET9_0
+#if NET9_0 || NET10_0
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T[]? ReadUnmanagedArrayFallback<T>(ref ApexSpanReader reader) where T : unmanaged
     {

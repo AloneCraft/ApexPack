@@ -110,4 +110,3 @@ public class SortedListAscendingIntTests
         return null;
     }
 }
-

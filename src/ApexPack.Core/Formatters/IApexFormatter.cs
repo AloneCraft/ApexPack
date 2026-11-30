@@ -690,4 +690,3 @@ internal static class SortedIntDictionaryWire
         return bytes;
     }
 }
-
