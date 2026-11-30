@@ -140,11 +140,32 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False):
     return lines
 
 
-def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False):
+def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False, read_ascending=False, append_sorted_int=False):
     lines = [
         DICT_COUNT_R,
-        f"var dictionary = {create};",
+
     ]
+    if read_ascending:
+        lines.extend([
+            "if (((count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>))",
+            "    || (count == SortedDictionaryAscending.SignedCount && typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))",
+            "    && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
+            "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
+            "{",
+            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));",
+            "    if (sorted is not null) return sorted;",
+            "}",
+        ])
+    if append_sorted_int:
+        lines.extend([
+            "if (count == SortedListAscendingInt.Count && typeof(TReader) == typeof(ApexSpanReader)",
+            "    && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
+            "{",
+            "    var sorted = SortedListAscendingInt.TryRead(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));",
+            "    if (sorted is not null) return Unsafe.As<SortedList<int, int>, SortedList<TKey, TValue>>(ref sorted);",
+            "}",
+        ])
+    lines.append(f"var dictionary = {create};")
     if read_int_pairs:
         lines.extend([
             "if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
@@ -256,8 +277,8 @@ SPECS = [
       "return FrozenSet.ToFrozenSet<T>(array);"]),
     # ---- dictionaries ----
     ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
-    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)")),
-    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True)),
+    ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)", read_ascending=True)),
+    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True, append_sorted_int=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
       "foreach (var pair in snapshot) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }"],
