@@ -37,7 +37,6 @@ public class SingleRawArrayTests
         Check(block, 128, 252);
     }
 
-#if NET11_0_OR_GREATER
     [Theory]
     [InlineData(511)]
     [InlineData(512)]
@@ -59,12 +58,44 @@ public class SingleRawArrayTests
         };
         Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<ShortArrayBlock[]>(payload, in limits));
     }
-#endif
+
+    [Fact]
+    public void Fixed16RootReadsMediumArraysAndHonorsSafeLimit()
+    {
+        var pair = new ShortArrayPair { First = -11, Second = 3123456789L };
+        Check(pair, 16, 251);
+        Check(pair, 16, 252);
+        Check(pair, 16, 1024);
+
+        byte[] payload = ApexPackSerializer.Serialize(new ShortArrayPair[1024]);
+        var limits = new ApexSecurityOptions { MaxCollectionLength = 1023, MaxTotalElements = 4096, MaxDepth = 8 };
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<ShortArrayPair[]>(payload, in limits));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Fixed128RootDistinguishesNullAndEmpty(bool isNull)
+    {
+        ShortArrayBlock[]? values = isNull ? null : [];
+        byte header = isNull ? (byte)0 : (byte)1;
+        Assert.Equal(header, Assert.Single(ApexPackSerializer.Serialize(values)));
+        var restored = ApexPackSerializer.Deserialize<ShortArrayBlock[]?>([header, 42], out int consumed);
+        Assert.Equal(1, consumed);
+        if (isNull)
+            Assert.Null(restored);
+        else
+            Assert.Empty(restored!);
+    }
 
     [Theory]
     [InlineData(0)]
     [InlineData(251)]
     [InlineData(252)]
+#if NET9_0 || NET10_0
+    [InlineData(5461)]
+    [InlineData(5462)]
+#endif
 #if NET11_0_OR_GREATER
     [InlineData(8191)]
     [InlineData(8192)]
@@ -74,7 +105,9 @@ public class SingleRawArrayTests
     [InlineData(65535)]
     public void UnmanagedVectorArrayMatchesSpanSerialization(int count)
     {
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.SerializeUnmanagedArray<Vector3>(null));
+        byte[] nullPayload = ApexPackSerializer.SerializeUnmanagedArray<Vector3>(null);
+        Assert.Equal(new byte[] { 0 }, nullPayload);
+        Assert.Null(ApexPackSerializer.DeserializeUnmanagedArray<Vector3>(nullPayload));
         Vector3[] values = Enumerable.Range(0, count).Select(static i => new Vector3(i, -i, i + 0.5f)).ToArray();
         byte[] actual = ApexPackSerializer.SerializeUnmanagedArray(values);
         byte[] expected = new byte[actual.Length];
@@ -103,6 +136,17 @@ public class SingleRawArrayTests
             Assert.Null(restored);
         else
             Assert.Empty(restored!);
+    }
+
+    [Theory]
+    [InlineData(252)]
+    [InlineData(5462)]
+    [InlineData(10000)]
+    public void UnmanagedVectorArrayRejectsTruncatedMediumBody(int count)
+    {
+        byte[] payload = ApexPackSerializer.SerializeUnmanagedArray(new Vector3[count]);
+        Assert.Equal(0xFD, payload[0]);
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeUnmanagedArray<Vector3>(payload.AsSpan(0, payload.Length - 1)));
     }
 
     private static byte[] SerializeAsGeneric<T>(T value) => ApexPackSerializer.Serialize(value);

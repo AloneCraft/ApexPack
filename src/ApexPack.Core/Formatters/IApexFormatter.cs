@@ -426,7 +426,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         }
 
         var reader = new ApexSpanReader(source);
-#if NET10_0
+#if NET10_0_OR_GREATER
         if (typeof(TFormatter) == typeof(ArrayFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian
             && reader.TryReadMediumCollectionBody(sizeof(int), out int count, out var body))
         {

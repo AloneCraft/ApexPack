@@ -11,7 +11,7 @@ public class LargeArrayCopyTests
     [InlineData(32767)]
     [InlineData(32768)]
     [InlineData(32769)]
-#if NET10_0
+#if NET10_0_OR_GREATER
     [InlineData(251)]
     [InlineData(252)]
     [InlineData(65534)]
