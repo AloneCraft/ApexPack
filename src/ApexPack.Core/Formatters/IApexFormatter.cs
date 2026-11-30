@@ -652,6 +652,11 @@ internal static class SortedIntDictionaryWire
         int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, sizeof(ulong));
         int byteCount = checked(count * sizeof(ulong));
         ref readonly byte body = ref reader.GetSpanRef(byteCount);
+        if (count == SortedDictionaryAscending.TargetCount && SortedDictionaryAscending.TryBuildInt(in body) is { } sorted)
+        {
+            consumed = reader.Consumed;
+            return sorted;
+        }
         var dictionary = new SortedDictionary<int, int>();
         for (int offset = 0; offset < byteCount; offset += sizeof(ulong))
         {
@@ -685,3 +690,4 @@ internal static class SortedIntDictionaryWire
         return bytes;
     }
 }
+
