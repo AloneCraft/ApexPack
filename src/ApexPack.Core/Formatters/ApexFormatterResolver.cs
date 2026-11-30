@@ -124,9 +124,33 @@ public static class ApexFormatterResolver
         }
 
         bool preserveReferences = NeedsReferences(typeof(T), 0);
+#if NET9_0 || NET10_0
+        if (!preserveReferences && BitConverter.IsLittleEndian && typeof(T) == typeof(SortedDictionary<int, int>)
+            && formatterType == typeof(SortedDictionaryFormatter<int, int, ScalarFormatter<int>, ScalarFormatter<int>>))
+        {
+            return (ApexFormatter<T>)(object)new SortedIntDictionaryRootFormatter();
+        }
+#endif
         if (!preserveReferences && typeof(T).IsSZArray)
         {
             var element = typeof(T).GetElementType()!;
+#if NET9_0 || NET10_0_OR_GREATER
+            if (BitConverter.IsLittleEndian && element.IsValueType && IsPackable(element)
+                && formatterType.IsGenericType && formatterType.GetGenericTypeDefinition() == typeof(ArrayFormatter<,>))
+            {
+                var elementFormatter = formatterType.GetGenericArguments()[1];
+                if (elementFormatter.IsGenericType && elementFormatter.GetGenericTypeDefinition() == typeof(PackableFormatter<>))
+                {
+                    var rawType = typeof(RawPackableArrayRootFormatter<>).MakeGenericType(element);
+                    var raw = (ApexFormatter<T>)Activator.CreateInstance(rawType)!;
+#if NET10_0
+                    if (raw.RootRawArrayElementSize is 16 or 128) return raw;
+#else
+                    if (raw.RootRawArrayElementSize > 0) return raw;
+#endif
+                }
+            }
+#endif
             if (element.IsClass && IsPackable(element)
                 && element.GetMethod("ApexExactSize", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
                     binder: null, types: [element.MakeByRefType()], modifiers: null) is { ReturnType: var sizeType }

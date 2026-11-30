@@ -1011,6 +1011,13 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        if (count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>)
+            && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian
+            && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
+        {
+            var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            if (sorted is not null) return sorted;
+        }
         var dictionary = new SortedDictionary<TKey, TValue>();
         for (int i = 0; i < count; i++)
         {
@@ -1055,7 +1062,44 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        if (count == SortedListAscendingInt.Count && typeof(TReader) == typeof(ApexSpanReader)
+            && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            var sorted = SortedListAscendingInt.TryRead(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            if (sorted is not null) return Unsafe.As<SortedList<int, int>, SortedList<TKey, TValue>>(ref sorted);
+        }
         var dictionary = new SortedList<TKey, TValue>(count);
+        if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        {
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly byte source = ref reader.GetSpanRef(2 * sizeof(int));
+                ulong pair = Unsafe.ReadUnaligned<ulong>(in source);
+                int key = unchecked((int)pair);
+                int item = unchecked((int)(pair >> 32));
+                dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
+            }
+            return dictionary;
+        }
+        #if NET11_0_OR_GREATER
+        if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && count > 1
+            && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+            && typeof(TGuard) == typeof(TrustedSecurityGuard))
+        {
+            var formatter = ApexFormatterCache<TValue>.Instance;
+            TValue value = default!;
+            Span<TValue> slot = MemoryMarshal.CreateSpan(ref value, 1);
+            ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            for (int i = 0; i < count; i++)
+            {
+                TKey key = FK.Read(ref reader, ref tracker, ref guard);
+                if (!formatter.TryReadElements(ref source, slot))
+                    value = FV.Read(ref reader, ref tracker, ref guard);
+                dictionary.Add(key, value);
+            }
+            return dictionary;
+        }
+        #endif
         for (int i = 0; i < count; i++)
         {
             TKey key = FK.Read(ref reader, ref tracker, ref guard);

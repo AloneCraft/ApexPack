@@ -58,6 +58,38 @@ public class WireFormatTests
     }
 
     [Fact]
+    public void CompactUInt_MediumHeaderConsumesExactlyThreeBytes()
+    {
+        var reader = new ApexSpanReader(new byte[] { 0xFD, 0x34, 0x12, 0x7B });
+
+        Assert.Equal(0x1234u, reader.ReadCompactUInt());
+        Assert.Equal(3, reader.Consumed);
+        Assert.Equal(0x7Bu, reader.ReadCompactUInt());
+        Assert.Equal(0, reader.Remaining);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFD })]
+    [InlineData(new byte[] { 0xFD, 0x34 })]
+    public void CompactUInt_TruncatedMediumHeaderConsumesOnlyTheMarker(byte[] bytes)
+    {
+        var reader = new ApexSpanReader(bytes);
+        InvalidOperationException? error = null;
+        try
+        {
+            _ = reader.ReadCompactUInt();
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex;
+        }
+
+        Assert.NotNull(error);
+        Assert.Equal(1, reader.Consumed);
+        Assert.Equal(bytes.Length - 1, reader.Remaining);
+    }
+
+    [Fact]
     public void String_NullEmptyNarrowWide()
     {
         Assert.Equal(new byte[] { 0 }, Write(w => w.String(null)));
@@ -230,6 +262,28 @@ public class WireFormatTests
         var restored = ApexPackSerializer.DeserializeWithReferences<SharedLeafHolder>(ApexPackSerializer.SerializeWithReferences(holder));
         Assert.Same(restored.Items[0], restored.Items[3]);
         Assert.Equal(7, restored.Items[3].Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(251)]
+    [InlineData(252)]
+    [InlineData(1024)]
+    [InlineData(65534)]
+    [InlineData(65535)]
+    public void FixedList_ReadsOnlyThePayloadAndRejectsTruncation(int count)
+    {
+        var values = Enumerable.Range(-count, count).ToList();
+        byte[] payload = ApexPackSerializer.Serialize(values);
+        byte[] withSuffix = [.. payload, 0x7B];
+        Assert.Equal(values, ApexPackSerializer.Deserialize<List<int>>(withSuffix, out int consumed));
+        Assert.Equal(payload.Length, consumed);
+
+        if (count == 0) return;
+
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
+        var limit = new ApexSecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<List<int>>(payload, in limit));
     }
 
     [Fact]
