@@ -1,14 +1,14 @@
-# Benchmark results by scenario
+# シナリオ別の測定結果
 
-Positive percentages mean ApexPack takes less time or produces fewer bytes than MemoryPack.
-Negative percentages mean ApexPack takes more time or produces more bytes. 0% means no change at the displayed precision.
-Write time means serialization. Read time means deserialization.
+正の値は、MemoryPack と比べて ApexPack の処理時間が短い、または出力が小さいことを示します。
+負の値は、ApexPack の処理時間が長い、または出力が大きいことを示します。0% は表示精度で差がないことを示します。
+書き込みはシリアライズ、読み込みはデシリアライズの時間です。シナリオ名はグラフや実測値と照合できるように英語で表示しています。N/A の欄は該当ランタイムの測定値がありません。
 
-[Raw measurements and memory allocations (CSV)](data/runtime-benchmarks.csv)
+[実測値とメモリ割り当て（CSV）](data/runtime-benchmarks.csv)
 
-## Basic types and strings
+## 基本型と文字列
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Basic Primitives (int, long, double, guid) | +2.2% | +81.2% | +12.5% | -0.1% | +75.8% | +12.5% | +0.4% | +75.9% | +12.5% |
 | Unmanaged Struct Array (10,000 items) | -17.3% | +64.5% | 0% | +15.4% | +6.3% | 0% | +12.5% | +1.5% | 0% |
@@ -16,18 +16,18 @@ Write time means serialization. Read time means deserialization.
 | Strings (ASCII / Japanese / Mixed) | +51.8% | +55.4% | +16.2% | +55.6% | +59.8% | +16.2% | +53.6% | +59.1% | +16.2% |
 | Unmanaged Struct with Padding | +20.3% | +62.1% | +37.5% | -0.1% | +5.1% | +37.5% | +5.3% | +3.7% | +37.5% |
 
-## Inheritance and nested objects
+## 継承と入れ子のオブジェクト
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Abstract Class Polymorphism (Circle/Rect) | +45.4% | +37.7% | +24.1% | +44.5% | +25.3% | +24.1% | +39.6% | +24.3% | +24.1% |
 | Arrays, Lists, Dictionaries &amp; Shapes | +58.4% | -0.3% | +41.3% | +53.9% | +6.9% | +41.3% | +58.4% | +4.0% | +41.3% |
 | Nested Objects (Order &gt; Customer &gt; Address) | +54.4% | +21.4% | +23.0% | +25.1% | +24.5% | +23.0% | +26.4% | +30.1% | +23.0% |
 | List of Objects (100 items) | +21.7% | +31.3% | +23.7% | +19.1% | +34.5% | +23.7% | +20.5% | +36.5% | +23.7% |
 
-## Large payloads and .NET 11 features
+## 大きな入力と .NET 11 の機能
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Sparse Nullable &amp; Bool DTO | +36.1% | +23.4% | +78.2% | +36.7% | +18.1% | +78.2% | +39.6% | +19.2% | +78.2% |
 | 16 Bool Flags DTO | +43.1% | +48.8% | +66.7% | +43.0% | +49.8% | +66.7% | +48.1% | +47.5% | +66.7% |
@@ -38,9 +38,9 @@ Write time means serialization. Read time means deserialization.
 | BFloat16[] (.NET 11, 4,096 items) | N/A | N/A | N/A | N/A | N/A | N/A | -1.5% | +4.6% | 0% |
 | Complex&lt;Decimal128&gt;[] (1,024 items) | N/A | N/A | N/A | N/A | N/A | N/A | -12.6% | -6.0% | 0% |
 
-## Value types and reference types
+## 値型と参照型
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 16-byte struct | +17.8% | +73.8% | 0% | -3.4% | +2.0% | 0% | -6.2% | +0.5% | 0% |
 | 16-byte struct array (1) | +0.9% | +19.0% | +15.0% | +13.0% | +10.1% | +15.0% | -7.8% | +5.2% | +15.0% |
@@ -75,9 +75,9 @@ Write time means serialization. Read time means deserialization.
 | Class with a long string array (32) | +9.1% | +3.4% | +1.9% | -1.0% | -0.3% | +1.9% | +8.7% | +9.4% | +1.9% |
 | Class with a long string array (1,024) | +10.4% | +4.1% | +1.9% | +4.1% | -4.1% | +1.9% | +7.1% | -23.6% | +1.9% |
 
-## Arrays, lists, and dictionaries
+## 配列・リスト・辞書
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | int[] (32) | +13.8% | +19.4% | +2.3% | +18.7% | -12.6% | +2.3% | +18.8% | +4.3% | +2.3% |
 | List&lt;int&gt; (32) | +25.2% | +15.5% | +2.3% | +33.8% | -11.8% | +2.3% | +24.1% | +3.9% | +2.3% |
@@ -104,9 +104,9 @@ Write time means serialization. Read time means deserialization.
 | SortedDictionary&lt;int, 16-byte class&gt; (1,024) | +45.0% | -6.9% | 0% | +41.8% | -7.4% | 0% | +48.3% | +1.1% | 0% |
 | SortedList&lt;int, 16-byte class&gt; (1,024) | +49.0% | +10.8% | 0% | +54.8% | -0.4% | 0% | +52.7% | +15.4% | 0% |
 
-## Trees, shared references, and cycles
+## 木構造・共有参照・循環参照
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Chain (100 nodes) | +89.2% | +37.5% | +55.8% | +87.6% | +44.4% | +55.8% | +88.7% | +43.7% | +55.8% |
 | Binary tree (100 nodes) | +84.4% | +42.1% | +53.1% | +80.9% | +43.7% | +53.1% | +83.6% | +50.6% | +53.1% |
@@ -117,9 +117,9 @@ Write time means serialization. Read time means deserialization.
 | Shared references (1,000 nodes) | +99.7% | +44.2% | +54.2% | +99.6% | +38.3% | +54.2% | +99.7% | -4.5% | +54.2% |
 | Cycle (1,000 nodes) | +99.7% | +40.4% | +58.9% | +99.8% | +42.7% | +58.9% | +99.7% | +3.3% | +58.9% |
 
-## Nullable references
+## null を許容する参照
 
-| Scenario | .NET 9.0.23 write time | .NET 9.0.23 read time | .NET 9.0.23 output size | .NET 10.0.15 write time | .NET 10.0.15 read time | .NET 10.0.15 output size | .NET 11.0.0 write time | .NET 11.0.0 read time | .NET 11.0.0 output size |
+| シナリオ | .NET 9.0.23 書き込み時間 | .NET 9.0.23 読み込み時間 | .NET 9.0.23 出力サイズ | .NET 10.0.15 書き込み時間 | .NET 10.0.15 読み込み時間 | .NET 10.0.15 出力サイズ | .NET 11.0.0 書き込み時間 | .NET 11.0.0 読み込み時間 | .NET 11.0.0 出力サイズ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Required string, all values present | +32.1% | +34.8% | +41.2% | +29.7% | +32.9% | +41.2% | +31.9% | +31.9% | +41.2% |
 | Nullable string, all values present | +24.5% | +32.0% | +41.2% | +25.1% | +41.8% | +41.2% | +28.1% | +39.0% | +41.2% |

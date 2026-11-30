@@ -170,15 +170,17 @@ def draw_panel(path, title, cases, versions, fonts):
 
 def write_text_results(path, panels, versions):
     lines = [
-        "# Benchmark results by scenario", "",
-        "Positive percentages mean ApexPack takes less time or produces fewer bytes than MemoryPack.",
-        "Negative percentages mean ApexPack takes more time or produces more bytes. 0% means no change at the displayed precision.",
-        "Write time means serialization. Read time means deserialization.", "",
-        "[Raw measurements and memory allocations (CSV)](data/runtime-benchmarks.csv)", "",
+        "# シナリオ別の測定結果", "",
+        "正の値は、MemoryPack と比べて ApexPack の処理時間が短い、または出力が小さいことを示します。",
+        "負の値は、ApexPack の処理時間が長い、または出力が大きいことを示します。0% は表示精度で差がないことを示します。",
+        "書き込みはシリアライズ、読み込みはデシリアライズの時間です。シナリオ名はグラフや実測値と照合できるように英語で表示しています。N/A の欄は該当ランタイムの測定値がありません。", "",
+        "[実測値とメモリ割り当て（CSV）](data/runtime-benchmarks.csv)", "",
     ]
-    columns = ["Scenario", *(f".NET {versions[major]} {metric.lower()}"
-                              for major in RUNTIMES for metric, _, _ in METRICS)]
-    for category, (_, title) in PANELS.items():
+    metrics = ("書き込み時間", "読み込み時間", "出力サイズ")
+    columns = ["シナリオ", *(f".NET {versions[major]} {metric}"
+                              for major in RUNTIMES for metric in metrics)]
+    titles = {'Tier 1': '基本型と文字列', 'Tier 2': '継承と入れ子のオブジェクト', 'Tier 3': '大きな入力と .NET 11 の機能', 'Shape': '値型と参照型', 'Collection': '配列・リスト・辞書', 'Graph': '木構造・共有参照・循環参照', 'Nullability': 'null を許容する参照'}
+    for category, title in titles.items():
         lines.extend((f"## {title}", "", "| " + " | ".join(columns) + " |",
                       "| " + " | ".join(["---", *["---:"] * (len(columns) - 1)]) + " |"))
         for case_id, (name, values) in panels[category].items():

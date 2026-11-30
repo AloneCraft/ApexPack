@@ -3,6 +3,8 @@ bin/
 obj/
 artifacts/
 /docs/_site/
+/docs/api/*.yml
+/docs/api/.manifest
 
 ## IDE and OS
 .vs/

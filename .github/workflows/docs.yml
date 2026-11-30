@@ -27,6 +27,7 @@ jobs:
       - name: Build documentation
         run: |
           dotnet tool install docfx --version 2.81.0 --tool-path "$RUNNER_TEMP/docfx"
+          "$RUNNER_TEMP/docfx/docfx" metadata docs/docfx.json
           "$RUNNER_TEMP/docfx/docfx" build docs/docfx.json --warningsAsErrors
       - uses: actions/upload-pages-artifact@v4
         with:

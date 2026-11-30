@@ -1,68 +1,68 @@
-# Performance and data size charts
+# 性能とデータサイズ
 
-These charts compare ApexPack with MemoryPack across 87 scenarios on .NET 9, 10, and 11. Each row shows one scenario. Each runtime has three columns: write time, read time, and output size.
+ApexPack と MemoryPack の実測値を、.NET 9、10、11 の最大87シナリオで比較します。グラフの各行が1つのシナリオです。ランタイムごとに、書き込み時間（シリアライズ）、読み込み時間（デシリアライズ）、出力サイズの順に並びます。
 
-- **Positive:** ApexPack takes less time or produces fewer bytes.
-- **Negative:** ApexPack takes more time or produces more bytes.
-- **Zero:** The values are equal at the displayed precision.
+- **正の値**は ApexPack の処理時間が短い、または出力が小さいことを示します。書き込み時間の +25% は、同じ入力を25%短い時間で保存できたことを表します。
+- **負の値**は ApexPack の処理時間が長い、または出力が大きいことを示します。
+- **0%** は表示精度で差がないことを示します。棒の長さは100%で止まり、数値ラベルには実際の比率が表示されます。
 
-For example, **+25%** in write time means ApexPack takes 25% less time to serialize the same input. Write time means serialization. Read time means deserialization. Bars stop at 100%. The labels show the full percentage.
+[シナリオ別の数値表](benchmark-results.md) · [実測値とメモリ割り当て（CSV）](data/runtime-benchmarks.csv)
 
-[All charts as text tables](benchmark-results.md) · [Raw measurements and memory allocations (CSV)](data/runtime-benchmarks.csv)
-
-## Basic types and strings
+## 基本型と文字列
 
 [![Changes in write time, read time, and output size for basic types and strings](images/runtime-benchmarks-basics.png)](images/runtime-benchmarks-basics.png)
 
-## Inheritance and nested objects
+## 継承と入れ子のオブジェクト
 
 [![Changes for inheritance and nested objects](images/runtime-benchmarks-models.png)](images/runtime-benchmarks-models.png)
 
-## Large payloads and .NET 11 features
+## 大きな入力と .NET 11 の機能
 
 [![Changes for large payloads and .NET 11 features](images/runtime-benchmarks-large.png)](images/runtime-benchmarks-large.png)
 
-## Value types and reference types
+## 値型と参照型
 
 [![Changes for single values and arrays of value types and reference types](images/runtime-benchmarks-shapes.png)](images/runtime-benchmarks-shapes.png)
 
-## Arrays, lists, and dictionaries
+## 配列・リスト・辞書
 
 [![Changes for arrays, lists, and dictionaries](images/runtime-benchmarks-collections.png)](images/runtime-benchmarks-collections.png)
 
-## Trees, shared references, and cycles
+## 木構造・共有参照・循環参照
 
 [![Changes for trees, shared references, and cycles](images/runtime-benchmarks-graphs.png)](images/runtime-benchmarks-graphs.png)
 
-## Nullable references
+## null を許容する参照
 
 [![Changes for required and nullable references](images/runtime-benchmarks-nullability.png)](images/runtime-benchmarks-nullability.png)
 
-## How the benchmarks were run
+<a id="how-the-benchmarks-were-run"></a>
 
-The measurements are from November 25, 2026. All runs used the same Windows x64 host, a Release build, and MemoryPack 1.21.4. The study covers 84 scenarios on .NET 9.0.23, 84 on .NET 10.0.15, and 87 on .NET 11.0.0. Each reported time is the median of 11 rounds. The run order alternates between the libraries.
+## 測定条件と再計測
 
-Most processes measured up to eight scenarios and used a 384 MiB GC heap limit. Each graph with 1,000 nodes ran in its own process with a 1 GiB heap limit and `DOTNET_GCConserveMemory=9`. Both libraries used the same settings for each scenario on all three runtimes. Memory allocation is the average over 64 operations on the measuring thread after warm-up.
+2026年11月25日に、同じ Windows x64 マシンと Release ビルドを使い、MemoryPack 1.21.4 と比較しました。.NET 9.0.23 と 10.0.15 はそれぞれ84件、.NET 11.0.0 は87件です。処理時間は11ラウンドの中央値です。測定順は両ライブラリを交互に先にしました。
 
-To run the benchmarks, select `net9.0`, `net10.0`, or `net11.0`. For example, from the repository root:
+通常は1プロセスあたり最大8件を測定し、GC ヒープ上限を384 MiBに設定しました。1,000ノードのオブジェクトグラフは個別のプロセスで、ヒープ上限を1 GiB、`DOTNET_GCConserveMemory=9` として測定しました。各ランタイムとシナリオで両ライブラリの条件をそろえています。割り当て量は、ウォームアップ後に測定スレッドで実行した64回の平均です。
+
+再計測では、リポジトリのルートで `net9.0`、`net10.0`、`net11.0` のいずれかを指定します。
 
 ```sh
 dotnet run --project benchmarks/ApexPack.Benchmarks -c Release -f net11.0 -- --json benchmark-net11.json
 ```
 
-Use `--verify benchmark-payload-net11.json` to check round trips and save output sizes and memory allocations without timing the operations.
+`--verify benchmark-payload-net11.json` を指定すると、復元結果を検証し、処理時間の計測を省いて出力サイズと割り当て量を保存します。
 
-To update the README table and raw data, pass the new comparison CSV to `tools/UpdateBenchmarkReadme.ps1`. On Windows with Pillow installed, run `python tools/generate_benchmark_infographics.py` to update the seven charts and the text tables.
+README の表と実測値を更新するには、新しい比較 CSV を `tools/UpdateBenchmarkReadme.ps1` に渡します。Pillow を入れた Windows で `python tools/generate_benchmark_infographics.py` を実行すると、7枚のグラフと数値表を更新できます。
 
-## Nullable array study
+## null を含む配列の追加測定
 
-For arrays of fixed-size nullable values, ApexPack stores a bitmap and the values that are present. MemoryPack copies the memory layout for every element, including null elements. This study varies the element size and the share of null values to show how those choices affect time and output size. [ApexPack wire format](WireFormat.md)
+固定長の nullable 値の配列では、ApexPack はビットマップと存在する値だけを保存します。MemoryPack は null を含む全要素のメモリレイアウトをコピーします。要素のサイズと null の割合を変え、時間と出力サイズへの影響を測定しました。[ApexPack の保存形式](WireFormat.md)
 
 [![Output size savings and speed ratios for nullable arrays with different element sizes and shares of null values](images/nullable-array-tradeoff.png)](images/nullable-array-tradeoff.png)
 
-The speed ratio in this chart is **MemoryPack time divided by ApexPack time**. Above 1.00 means ApexPack is faster. Below 1.00 means MemoryPack is faster. A dot marks a case where the faster library changed between the two runs.
+速度比は **MemoryPack の時間 ÷ ApexPack の時間**です。1.00を超えると ApexPack、1.00を下回ると MemoryPack のほうが短時間です。点は、2回の実行で速いライブラリが入れ替わった条件を示します。
 
-| Items | Element size | Null values | Output size reduction | Write speed ratio | Read speed ratio |
+| 要素数 | 要素サイズ | null の割合 | 出力サイズの削減率 | 書き込み速度比 | 読み込み速度比 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1,000 | 1 B | 33% | 60% | 0.11 | 0.19 |
 | 10,000 | 16 B | 67% | 77% | 2.51 | 0.78 |
@@ -70,6 +70,6 @@ The speed ratio in this chart is **MemoryPack time divided by ApexPack time**. A
 
 [![Output size and time per array at a 33% null rate](images/nullable-array-absolute.png)](images/nullable-array-absolute.png)
 
-The horizontal axis shows the size of one value in bytes. Each step doubles that size. The vertical axis uses a logarithmic scale and shows output size in KiB or time in microseconds per array. The times include allocating the array returned by the API.
+横軸は1要素あたりのバイト数で、目盛りごとに2倍になります。縦軸は対数目盛りで、出力サイズ（KiB）または配列1個あたりの処理時間（µs）を示します。時間には、API が返す配列の割り当ても含まれます。
 
-This separate study used .NET 11.0.0 and MemoryPack 1.21.4 on Windows x64 with an Intel Core i7-14700F on November 16, 2026. It tested 1,000 and 10,000 items, eight value sizes from 1 to 128 bytes, and five percentages of null values from 0% to 90%. Each of the 80 conditions ran five rounds in each of two processes. The study verified the output sizes and decoded values for every condition. [All 80 conditions (CSV)](data/nullable-array-benchmarks.csv)
+追加測定は2026年11月16日に、Windows x64、Intel Core i7-14700F、.NET 11.0.0、MemoryPack 1.21.4 で実施しました。要素数は1,000と10,000、要素サイズは1〜128バイトの8段階、null の割合は0〜90%の5段階です。全80条件を2プロセスで各5ラウンド実行し、各条件で出力サイズと復元値を検証しました。[全80条件の実測値（CSV）](data/nullable-array-benchmarks.csv)
