@@ -175,6 +175,32 @@ public class TypeCoverageTests
     }
 
     [Fact]
+    public void LookupRoundTripPreservesNullableKeys()
+    {
+        var lookup = new (string? Key, int Value)[]
+        {
+            (null, 1), ("", 2), (null, 3), ("x", 4), ("x", 5),
+        }.ToLookup(item => item.Key, item => item.Value);
+
+        var restored = Apex(lookup)!;
+
+        Assert.Equal(new string?[] { null, "", "x" }, restored.Select(group => group.Key));
+        Assert.True(restored.Contains(null));
+        Assert.Equal(new[] { 1, 3 }, restored[null]);
+        Assert.Equal(new[] { 2 }, restored[""]);
+        Assert.Equal(new[] { 4, 5 }, restored["x"]);
+        Assert.False(restored.Contains("missing"));
+        Assert.Empty(restored["missing"]);
+
+        var nullableValues = new int?[] { 0, null, 2, null }.ToLookup(value => value);
+        var restoredValues = Apex(nullableValues)!;
+
+        Assert.Equal(new int?[] { 0, null, 2 }, restoredValues.Select(group => group.Key));
+        Assert.Equal(new int?[] { null, null }, restoredValues[null]);
+        Assert.Equal(new int?[] { 0 }, restoredValues[0]);
+    }
+
+    [Fact]
     public void Immutables()
     {
         Seq(ImmutableArray.Create(1, 2)); Seq(ImmutableList.Create(1, 2)); Seq(ImmutableQueue.Create(1, 2)); Seq(ImmutableStack.Create(1, 2));

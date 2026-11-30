@@ -430,18 +430,19 @@ public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IApexFormatter<IL
 internal sealed class ApexLookup<TKey, TValue> : ILookup<TKey, TValue>
 {
     private readonly List<Grouping> _groups;
-    private readonly Dictionary<TKey, Grouping> _map;
+    // ILookup のキー型は null を許容する。辞書には値型で包んだ非 null のキーを渡す。
+    private readonly Dictionary<ValueTuple<TKey>, Grouping> _map;
     private Grouping? _nullGroup;
 
     public ApexLookup(int capacity)
     {
         _groups = new List<Grouping>(capacity);
-        _map = new Dictionary<TKey, Grouping>(capacity);
+        _map = new Dictionary<ValueTuple<TKey>, Grouping>(capacity);
     }
 
     public void Add(TKey key, TValue[] elements)
     {
-        Grouping? existing = key is null ? _nullGroup : _map.GetValueOrDefault(key);
+        Grouping? existing = FindGroup(key);
         if (existing is not null)
         {
             existing.Append(elements);
@@ -449,16 +450,19 @@ internal sealed class ApexLookup<TKey, TValue> : ILookup<TKey, TValue>
         }
         var group = new Grouping(key, elements);
         if (key is null) _nullGroup = group;
-        else _map.Add(key, group);
+        else _map.Add(ValueTuple.Create(key), group);
         _groups.Add(group);
     }
 
     public int Count => _groups.Count;
 
     public IEnumerable<TValue> this[TKey key]
-        => (key is null ? _nullGroup : _map.GetValueOrDefault(key)) ?? (IEnumerable<TValue>)Array.Empty<TValue>();
+        => FindGroup(key) ?? (IEnumerable<TValue>)Array.Empty<TValue>();
 
-    public bool Contains(TKey key) => key is null ? _nullGroup is not null : _map.ContainsKey(key);
+    public bool Contains(TKey key) => FindGroup(key) is not null;
+
+    private Grouping? FindGroup(TKey key)
+        => key is null ? _nullGroup : _map.GetValueOrDefault(ValueTuple.Create(key));
 
     public IEnumerator<IGrouping<TKey, TValue>> GetEnumerator()
     {
