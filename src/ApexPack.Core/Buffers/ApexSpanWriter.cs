@@ -22,6 +22,7 @@ public ref struct ApexSpanWriter : IApexBufferWriter
     }
 
     public readonly int BytesWritten => _written;
+    internal readonly int Remaining => _span.Length - _written;
     public readonly ReadOnlySpan<byte> WrittenSpan => _span.Slice(0, _written);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

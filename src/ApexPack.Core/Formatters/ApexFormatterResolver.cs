@@ -22,67 +22,8 @@ namespace ApexPack;
 /// <remarks>
 /// NativeAOT では生成コードのモジュール初期化子による登録を使う。ここはその登録がない型のための経路。
 /// </remarks>
-public static class ApexFormatterResolver
+public static partial class ApexFormatterResolver
 {
-    private static readonly Dictionary<Type, Type> s_oneArg = new()
-    {
-        [typeof(List<>)] = typeof(ListFormatter<,>),
-        [typeof(Memory<>)] = typeof(MemoryFormatter<,>),
-        [typeof(ReadOnlyMemory<>)] = typeof(ReadOnlyMemoryFormatter<,>),
-        [typeof(ArraySegment<>)] = typeof(ArraySegmentFormatter<,>),
-        [typeof(ReadOnlySequence<>)] = typeof(ReadOnlySequenceFormatter<,>),
-        [typeof(LinkedList<>)] = typeof(LinkedListFormatter<,>),
-        [typeof(Queue<>)] = typeof(QueueFormatter<,>),
-        [typeof(Stack<>)] = typeof(StackFormatter<,>),
-        [typeof(HashSet<>)] = typeof(HashSetFormatter<,>),
-        [typeof(SortedSet<>)] = typeof(SortedSetFormatter<,>),
-        [typeof(Collection<>)] = typeof(CollectionFormatter<,>),
-        [typeof(ReadOnlyCollection<>)] = typeof(ReadOnlyCollectionFormatter<,>),
-        [typeof(ObservableCollection<>)] = typeof(ObservableCollectionFormatter<,>),
-        [typeof(ReadOnlyObservableCollection<>)] = typeof(ReadOnlyObservableCollectionFormatter<,>),
-        [typeof(ConcurrentQueue<>)] = typeof(ConcurrentQueueFormatter<,>),
-        [typeof(ConcurrentStack<>)] = typeof(ConcurrentStackFormatter<,>),
-        [typeof(ConcurrentBag<>)] = typeof(ConcurrentBagFormatter<,>),
-        [typeof(BlockingCollection<>)] = typeof(BlockingCollectionFormatter<,>),
-        [typeof(IEnumerable<>)] = typeof(EnumerableFormatter<,>),
-        [typeof(IReadOnlyCollection<>)] = typeof(ReadOnlyCollectionInterfaceFormatter<,>),
-        [typeof(IReadOnlyList<>)] = typeof(ReadOnlyListInterfaceFormatter<,>),
-        [typeof(ICollection<>)] = typeof(CollectionInterfaceFormatter<,>),
-        [typeof(IList<>)] = typeof(ListInterfaceFormatter<,>),
-        [typeof(ISet<>)] = typeof(SetInterfaceFormatter<,>),
-        [typeof(IReadOnlySet<>)] = typeof(ReadOnlySetInterfaceFormatter<,>),
-        [typeof(ImmutableArray<>)] = typeof(ImmutableArrayFormatter<,>),
-        [typeof(ImmutableList<>)] = typeof(ImmutableListFormatter<,>),
-        [typeof(ImmutableQueue<>)] = typeof(ImmutableQueueFormatter<,>),
-        [typeof(ImmutableStack<>)] = typeof(ImmutableStackFormatter<,>),
-        [typeof(ImmutableHashSet<>)] = typeof(ImmutableHashSetFormatter<,>),
-        [typeof(System.Collections.Frozen.FrozenSet<>)] = typeof(FrozenSetFormatter<,>),
-        [typeof(ImmutableSortedSet<>)] = typeof(ImmutableSortedSetFormatter<,>),
-        [typeof(IImmutableList<>)] = typeof(ImmutableListInterfaceFormatter<,>),
-        [typeof(IImmutableQueue<>)] = typeof(ImmutableQueueInterfaceFormatter<,>),
-        [typeof(IImmutableStack<>)] = typeof(ImmutableStackInterfaceFormatter<,>),
-        [typeof(IImmutableSet<>)] = typeof(ImmutableSetInterfaceFormatter<,>),
-        [typeof(Lazy<>)] = typeof(LazyFormatter<,>),
-    };
-
-    private static readonly Dictionary<Type, Type> s_twoArg = new()
-    {
-        [typeof(Dictionary<,>)] = typeof(DictionaryFormatter<,,,>),
-        [typeof(SortedDictionary<,>)] = typeof(SortedDictionaryFormatter<,,,>),
-        [typeof(SortedList<,>)] = typeof(SortedListFormatter<,,,>),
-        [typeof(ConcurrentDictionary<,>)] = typeof(ConcurrentDictionaryFormatter<,,,>),
-        [typeof(ReadOnlyDictionary<,>)] = typeof(ReadOnlyDictionaryFormatter<,,,>),
-        [typeof(IDictionary<,>)] = typeof(DictionaryInterfaceFormatter<,,,>),
-        [typeof(IReadOnlyDictionary<,>)] = typeof(ReadOnlyDictionaryInterfaceFormatter<,,,>),
-        [typeof(ImmutableDictionary<,>)] = typeof(ImmutableDictionaryFormatter<,,,>),
-        [typeof(System.Collections.Frozen.FrozenDictionary<,>)] = typeof(FrozenDictionaryFormatter<,,,>),
-        [typeof(ImmutableSortedDictionary<,>)] = typeof(ImmutableSortedDictionaryFormatter<,,,>),
-        [typeof(IImmutableDictionary<,>)] = typeof(ImmutableDictionaryInterfaceFormatter<,,,>),
-        [typeof(PriorityQueue<,>)] = typeof(PriorityQueueFormatter<,,,>),
-        [typeof(KeyValuePair<,>)] = typeof(KeyValuePairFormatter<,,,>),
-        [typeof(ILookup<,>)] = typeof(LookupFormatter<,,,>),
-        [typeof(IGrouping<,>)] = typeof(GroupingFormatter<,,,>),
-    };
 
     private static readonly Dictionary<Type, Type> s_simple = new()
     {
@@ -159,7 +100,8 @@ public static class ApexFormatterResolver
                 var field = element.GetField("__ApexNonNullWireSize", BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
                 int nonNullSize = field is { IsLiteral: true } && field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
                     && field.GetRawConstantValue() is int size ? size : 0;
-                return (ApexFormatter<T>)Activator.CreateInstance(typeof(ExactSizeArrayFormatter<>).MakeGenericType(element), new object[] { nonNullSize })!;
+                var exactType = typeof(ExactSizeArrayFormatter<,>).MakeGenericType(formatterType.GetGenericArguments());
+                return (ApexFormatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
             }
         }
         var adapterType = typeof(FormatterAdapter<,>).MakeGenericType(typeof(T), formatterType);

@@ -16,7 +16,31 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
 
 #if NET10_0
     public override byte[] SerializeToArray(scoped in T[]? value)
-        => ApexPackSerializer.SerializeRawArray(value, s_elementSize);
+    {
+        var items = value;
+        if (items is not null && (uint)items.Length < ApexWire.CompactOneByteMax)
+        {
+            int length = items.Length;
+            if (length == 1)
+            {
+                var single = new byte[1 + Unsafe.SizeOf<T>()];
+                single[0] = 2;
+                ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+                Unsafe.CopyBlockUnaligned(ref single[1], ref source, (uint)Unsafe.SizeOf<T>());
+                return single;
+            }
+            int bodyLength = length * Unsafe.SizeOf<T>();
+            var result = GC.AllocateUninitializedArray<byte>(1 + bodyLength);
+            result[0] = (byte)(length + 1);
+            if (length > 0)
+            {
+                ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+                MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(result.AsSpan(1));
+            }
+            return result;
+        }
+        return ApexPackSerializer.SerializeRawArray(items, s_elementSize);
+    }
 #else
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
@@ -87,6 +111,14 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
             reader = new ApexSpanReader(source);
         }
 #elif NET10_0
+        if (reader.TryReadFixedBody(2, Unsafe.SizeOf<T>(), out var singleBody))
+        {
+            var single = new T[1];
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(single));
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(singleBody), (uint)Unsafe.SizeOf<T>());
+            consumed = reader.Consumed;
+            return single;
+        }
         if (s_elementSize == 16 && reader.TryReadMediumCollectionBody(16, out int count, out var body))
         {
             var array = GC.AllocateUninitializedArray<T>(count);

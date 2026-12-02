@@ -86,21 +86,37 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
     public bool TryGetReferenceId(object obj, out uint id)
     {
         _writing = true;
-        if (_buckets == null || _entries == null)
+        return FindReference(obj, RuntimeHelpers.GetHashCode(obj), out id);
+    }
+
+    private readonly bool FindReference(object obj, int hashCode, out uint id)
+    {
+        if (_entries is not { } entries || _buckets is not { } buckets)
         {
             id = 0;
             return false;
         }
-        int hashCode = RuntimeHelpers.GetHashCode(obj);
-        for (int i = _buckets[hashCode & _bucketMask]; i >= 0; i = _entries[i].Next)
+        for (int i = buckets[hashCode & _bucketMask]; i >= 0;)
         {
-            if (_entries[i].HashCode == hashCode && ReferenceEquals(_entries[i].Target, obj))
+            ref readonly var entry = ref entries[i];
+            if (ReferenceEquals(entry.Target, obj))
             {
-                id = _entries[i].Id;
+                id = entry.Id;
                 return true;
             }
+            i = entry.Next;
         }
         id = 0;
+        return false;
+    }
+
+    internal bool TryGetOrRegisterForWrite(object obj, out uint id)
+    {
+        _writing = true;
+        int hashCode = RuntimeHelpers.GetHashCode(obj);
+        if (FindReference(obj, hashCode, out id)) return true;
+        id = NextId();
+        RegisterForWrite(obj, id, hashCode);
         return false;
     }
 
@@ -111,6 +127,11 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
             RegisterForRead(obj, id);
             return;
         }
+        RegisterForWrite(obj, id, RuntimeHelpers.GetHashCode(obj));
+    }
+
+    private void RegisterForWrite(object obj, uint id, int hashCode)
+    {
         if (_entries == null)
         {
             TrackerArrays.RentWrite(out _buckets, out _entries);
@@ -120,24 +141,33 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
         {
             Resize();
         }
-        int hashCode = RuntimeHelpers.GetHashCode(obj);
         int bucket = hashCode & _bucketMask;
-        _entries[_count].HashCode = hashCode;
-        _entries[_count].Next = _buckets![bucket];
-        _entries[_count].Target = obj;
-        _entries[_count].Id = id;
-        _buckets[bucket] = _count;
-        _count++;
+        ref int head = ref _buckets![bucket];
+        ref var entry = ref _entries[_count];
+        entry.HashCode = hashCode;
+        entry.Next = head;
+        entry.Target = obj;
+        entry.Id = id;
+        head = _count++;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RegisterForRead(object obj, uint id)
     {
-        // 単一インスタンスの復元では作業配列を借りず、最初の後方参照も解決できる。
         if (id == 0)
         {
             _firstReadObject = obj;
             return;
         }
+        var ids = _idToObject;
+        if (ids is null || id >= (uint)ids.Length) ids = EnsureReadCapacity(id);
+        ids[id] = obj;
+        _idLimit = Math.Max(_idLimit, id + 1);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private object?[] EnsureReadCapacity(uint id)
+    {
         _idToObject ??= TrackerArrays.RentIds();
         if (id >= _idToObject.Length)
         {
@@ -146,8 +176,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
             Array.Clear(_idToObject);
             _idToObject = newIdMap;
         }
-        _idToObject[id] = obj;
-        if (id >= _idLimit) _idLimit = id + 1;
+        return _idToObject;
     }
 
     public bool TryGetObject(uint id, out object? obj)
@@ -272,12 +301,22 @@ public static class ApexReferenceHeader
             writer.WriteByte(0);
             return false;
         }
-        if (tracker.TryGetReferenceId(value, out uint id))
+        bool known;
+        uint id;
+        if (typeof(TTracker) == typeof(ActiveReferenceTracker))
+        {
+            known = Unsafe.As<TTracker, ActiveReferenceTracker>(ref tracker).TryGetOrRegisterForWrite(value, out id);
+        }
+        else
+        {
+            known = tracker.TryGetReferenceId(value, out id);
+            if (!known) tracker.Register(value, tracker.NextId());
+        }
+        if (known)
         {
             writer.WriteCompactUInt(id + 2);
             return false;
         }
-        tracker.Register(value, tracker.NextId());
         writer.WriteByte(1);
         return true;
     }

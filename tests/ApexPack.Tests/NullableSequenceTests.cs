@@ -105,6 +105,44 @@ public class NullableSequenceTests
         => Check(Build(count, pattern, i => new Guid(i, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)), 16, g => g.ToByteArray());
 
     [Fact]
+    public void Int32_EveryBitmapByte_PreservesWireOrder()
+    {
+        // 全256通りのビットマップを連ね、任意の詰め位置から次の8要素へ進めるか調べる。
+        // 末尾にも8値を置き、最後のマスクまで32バイトの先読みを可能にする。
+        var values = new int?[256 * 8 + 8];
+        for (int mask = 0; mask < 256; mask++)
+        {
+            for (int lane = 0; lane < 8; lane++)
+            {
+                int index = mask * 8 + lane;
+                if ((mask & (1 << lane)) != 0) values[index] = int.MinValue + index;
+            }
+        }
+        Array.Fill<int?>(values, 1, 256 * 8, 8);
+        Check(values, 4, BitConverter.GetBytes);
+    }
+
+    [Fact]
+    public void Int32_SpanLeavesBytesAfterPackedValuesUntouched()
+    {
+        const byte guard = 0xCC;
+        var values = new int?[16];
+        for (int i = 0; i < 8; i++) values[i] = i;
+        for (int present = 0; present <= 8; present++)
+        {
+            if (present > 0) values[16 - present] = present;
+            byte[] expected = Expected(values, sizeof(int), BitConverter.GetBytes);
+            byte[] destination = new byte[128];
+            Array.Fill(destination, guard);
+
+            int written = ApexPackSerializer.Serialize(destination.AsSpan(), values);
+
+            Assert.Equal(expected, destination.AsSpan(0, written).ToArray());
+            Assert.True(destination.AsSpan(written).IndexOfAnyExcept(guard) < 0);
+        }
+    }
+
+    [Fact]
     public void NonCanonicalPadding_IsIgnored()
     {
         // Nullable<int> の詰め物バイトに値が入っていても、HasValue は先頭バイトだけで判定する

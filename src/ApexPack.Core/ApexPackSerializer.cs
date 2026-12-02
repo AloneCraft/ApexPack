@@ -457,6 +457,13 @@ public static class ApexPackSerializer
         }
 
         int length = checked((int)bytes.Length);
+        if (typeof(T) == typeof(int[]) && ApexFormatterCache<T>.Instance is FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>> ints
+            && ints.RootRawArrayElementSize == sizeof(int))
+            return (T)(object)ReadSegmentedArray<int>(bytes, length)!;
+        if (typeof(T) == typeof(byte[]) && ApexFormatterCache<T>.Instance is FormatterAdapter<byte[]?, ArrayFormatter<byte, ScalarFormatter<byte>>> octets
+            && octets.RootRawArrayElementSize == sizeof(byte))
+            return (T)(object)ReadSegmentedArray<byte>(bytes, length)!;
+
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
         try
         {
@@ -467,6 +474,34 @@ public static class ApexPackSerializer
         {
             ArrayPool<byte>.Shared.Return(rented);
         }
+    }
+
+    private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length)
+        where TElement : unmanaged
+    {
+        // A CompactUInt occupies at most five bytes, including its discriminator.
+        Span<byte> scratch = stackalloc byte[5];
+        scoped ReadOnlySpan<byte> prefix = bytes.FirstSpan;
+        if (prefix.IsEmpty || (prefix.Length < 5 && prefix[0] > ApexWire.CompactOneByteMax))
+        {
+            int available = Math.Min(length, scratch.Length);
+            bytes.Slice(0, available).CopyTo(scratch);
+            prefix = scratch[..available];
+        }
+        var reader = new ApexSpanReader(prefix);
+        uint header = reader.ReadCompactUInt();
+        if (header == 0) return null;
+        uint count = header - 1;
+        if ((ulong)count * (uint)Unsafe.SizeOf<TElement>() > (uint)(length - reader.Consumed))
+            ApexThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
+        if (count == 0) return Array.Empty<TElement>();
+
+        var result = GC.AllocateUninitializedArray<TElement>((int)count);
+        var destination = MemoryMarshal.AsBytes(result.AsSpan());
+        var body = bytes.Slice(reader.Consumed);
+        if (body.Length != destination.Length) body = body.Slice(0, destination.Length);
+        body.CopyTo(destination);
+        return result;
     }
 
     /// <summary>ストリームの残りすべてを読んで復元する。</summary>

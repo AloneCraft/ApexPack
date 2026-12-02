@@ -5,10 +5,12 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>サイズを取得できるクラス要素を持つ、参照追跡なしのルート配列。</summary>
-internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T : class, ISerializePackable<T>
+internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : ApexFormatter<T[]?>
+    where T : class, ISerializePackable<T>
+    where TElementFormatter : struct, IApexFormatter<T>
 {
     private static readonly bool s_canWriteDirect = T.ApexFixedSize < 0 && !T.ApexPreserveReferences;
-    private static readonly FormatterAdapter<T[]?, ArrayFormatter<T, PackableFormatter<T>>> s_general = new();
+    private static readonly FormatterAdapter<T[]?, ArrayFormatter<T, TElementFormatter>> s_general = new();
 
     private readonly int _nonNullSize;
 
@@ -17,17 +19,17 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
     public override int RootRawArrayElementSize => s_general.RootRawArrayElementSize;
 
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[]? value, ref TTracker tracker)
-        => ArrayFormatter<T, PackableFormatter<T>>.Write(ref writer, in value, ref tracker);
+        => ArrayFormatter<T, TElementFormatter>.Write(ref writer, in value, ref tracker);
 
     public override T[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        => ArrayFormatter<T, PackableFormatter<T>>.Read(ref reader, ref tracker, ref guard);
+        => ArrayFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override T[]? ReadFrom(ref ApexSpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
-        return ArrayFormatter<T, PackableFormatter<T>>.Read(ref reader, ref tracker, ref guard);
+        return ArrayFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
     }
 
     public override T[]? Deserialize(ReadOnlySpan<byte> source, out int consumed)
@@ -56,7 +58,7 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
         var writer = new ApexSpanWriter(result);
         var tracker = new NullReferenceTracker();
         writer.WriteCollectionHeader(1);
-        T.SerializeWithTracker(ref writer, in item, ref tracker);
+        TElementFormatter.Write(ref writer, in item, ref tracker);
         return result;
     }
 
@@ -74,7 +76,7 @@ internal sealed class ExactSizeArrayFormatter<T> : ApexFormatter<T[]?> where T :
         var tracker = new NullReferenceTracker();
         writer.WriteCollectionHeader(values.Length);
         foreach (var item in values)
-            T.SerializeWithTracker(ref writer, in item, ref tracker);
+            TElementFormatter.Write(ref writer, in item, ref tracker);
 
         // A slot can become null after the scan. The bounded writer then uses fewer bytes.
         if (writer.BytesWritten != bytes.Length)

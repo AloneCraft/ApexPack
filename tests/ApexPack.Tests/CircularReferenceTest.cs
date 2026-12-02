@@ -1,6 +1,7 @@
 using System;
 using Xunit;
 using ApexPack;
+using ApexPack.Buffers;
 
 namespace ApexPack.Tests;
 
@@ -75,5 +76,96 @@ public class CircularReferenceTest
     {
         byte[] bytes = [header];
         Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.DeserializeWithReferences<Node>(bytes));
+    }
+
+    [Fact]
+    public void ReferenceHeaders_DistinguishEqualObjectsAndKeepPublicIds()
+    {
+        var first = new string('a', 1);
+        var second = new string('a', 1);
+        var tracker = new ActiveReferenceTracker();
+        try
+        {
+            Assert.False(tracker.TryGetReferenceId(first, out _));
+            tracker.Register(first, 42);
+            Span<byte> bytes = stackalloc byte[4];
+            var writer = new ApexSpanWriter(bytes);
+            Assert.False(ApexReferenceHeader.Write(ref writer, first, ref tracker));
+            Assert.True(ApexReferenceHeader.Write(ref writer, second, ref tracker));
+            Assert.False(ApexReferenceHeader.Write(ref writer, second, ref tracker));
+            Assert.False(ApexReferenceHeader.Write(ref writer, null, ref tracker));
+            Assert.Equal(new byte[] { 44, 1, 2, 0 }, bytes.ToArray());
+        }
+        finally
+        {
+            tracker.Dispose();
+        }
+    }
+
+    [Fact]
+    public void DisposedReadTracker_ClearsOutOfOrderRegistrations()
+    {
+        var restored = new object();
+        var tracker = new ActiveReferenceTracker();
+        try
+        {
+            tracker.Register(restored, 63);
+            tracker.Register(new object(), 1);
+            Assert.True(tracker.TryGetObject(63, out var last));
+            Assert.Same(restored, last);
+        }
+        finally
+        {
+            tracker.Dispose();
+        }
+
+        var next = new ActiveReferenceTracker();
+        try
+        {
+            next.Register(new object(), 1);
+            Assert.False(next.TryGetObject(63, out _));
+        }
+        finally
+        {
+            next.Dispose();
+        }
+    }
+
+    [Fact]
+    public void ReferenceHeaders_UseCustomTrackersAssignedId()
+    {
+        var tracker = new CustomTracker();
+        var value = new object();
+        Span<byte> bytes = stackalloc byte[3];
+        var writer = new ApexSpanWriter(bytes);
+        Assert.True(ApexReferenceHeader.Write(ref writer, value, ref tracker));
+        Assert.False(ApexReferenceHeader.Write(ref writer, value, ref tracker));
+        Assert.False(ApexReferenceHeader.Write(ref writer, null, ref tracker));
+        Assert.Equal(new byte[] { 1, 33, 0 }, bytes.ToArray());
+        Assert.Equal(2, tracker.Lookups);
+        Assert.Equal(1, tracker.Reservations);
+    }
+
+    private struct CustomTracker : IReferenceTracker
+    {
+        public static bool IsTrackingEnabled => true;
+        public int Lookups;
+        public int Reservations;
+        private object? _target;
+        private uint _id;
+
+        public uint NextId() => (uint)(30 + ++Reservations);
+        public void Register(object obj, uint id) => (_target, _id) = (obj, id);
+        public bool TryGetReferenceId(object obj, out uint id)
+        {
+            Lookups++;
+            id = _id;
+            return ReferenceEquals(obj, _target);
+        }
+        public bool TryGetObject(uint id, out object? obj)
+        {
+            obj = id == _id ? _target : null;
+            return obj != null;
+        }
     }
 }

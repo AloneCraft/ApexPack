@@ -10,6 +10,24 @@ namespace ApexPack.Tests;
 public class NonGenericApiTests
 {
     [Fact]
+    public void CollectionMappingsAgreeForGeneratedMembersAndRuntimeTypes()
+    {
+        var value = new CollectionMappingFixture
+        {
+            Numbers = [1, 2, 3],
+            Scores = new() { ["A"] = 17 },
+        };
+        var members = ApexPackSerializer.Serialize(value);
+        byte[] numbers = ApexPackSerializer.Serialize(typeof(List<int>), value.Numbers);
+        byte[] scores = ApexPackSerializer.Serialize(typeof(Dictionary<string, int>), value.Scores);
+        Assert.True(members.AsSpan().EndsWith(numbers.Concat(scores).ToArray()));
+        var restored = ApexPackSerializer.Deserialize<CollectionMappingFixture>(members);
+        Assert.Equal(value.Numbers, restored.Numbers);
+        Assert.Equal(value.Scores, restored.Scores);
+        Assert.Equal(value.Scores, (Dictionary<string, int>?)ApexPackSerializer.Deserialize(typeof(Dictionary<string, int>), scores));
+    }
+
+    [Fact]
     public void SameBytesAsGeneric()
     {
         Assert.Equal(ApexPackSerializer.Serialize(42), ApexPackSerializer.Serialize(typeof(int), 42));
@@ -53,4 +71,11 @@ public class NonGenericApiTests
         Assert.Throws<ArgumentNullException>(() => ApexPackSerializer.Deserialize((Type)null!, new byte[4]));
         Assert.Throws<InvalidCastException>(() => ApexPackSerializer.Serialize(typeof(int), "not int"));
     }
+}
+
+[ApexPackable]
+internal partial struct CollectionMappingFixture
+{
+    public List<int> Numbers;
+    public Dictionary<string, int> Scores;
 }

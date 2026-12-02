@@ -107,29 +107,40 @@ DCN = ["where FK : IApexFormatter<TKey>", "where FV : IApexFormatter<TValue>"]
 DICT_COUNT_R = "uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);"
 
 
-def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False):
+def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False, indexed_pairs=False):
     lines = [NULL_W]
     if bulk_int_pairs:
         lines.extend([
             "int count = value.Count;",
             "writer.WriteCollectionHeader(count);",
-            "if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
+            "if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>)"
+            + (" && count <= Unsafe.As<TWriter, ApexSpanWriter>(ref writer).Remaining / (2 * sizeof(int))" if indexed_pairs else "") + ")",
             "{",
             "    const int pairSize = 2 * sizeof(int);",
             "    int body = checked(count * pairSize);",
             "    ref byte reserved = ref writer.Reserve(body);",
             "    int offset = 0;",
-            "    foreach (var pair in value)",
+            "    for (int i = 0; i < count; i++)" if indexed_pairs else "    foreach (var pair in value)",
             "    {",
-            "        if (offset == body) throw new InvalidOperationException(\"The dictionary changed while it was being serialized.\");",
-            "        TKey key = pair.Key;",
-            "        TValue item = pair.Value;",
+        ])
+        if indexed_pairs:
+            lines.extend([
+                "        TKey key = value.GetKeyAtIndex(i);",
+                "        TValue item = value.GetValueAtIndex(i);",
+            ])
+        else:
+            lines.extend([
+                "        if (offset == body) throw new InvalidOperationException(\"The dictionary changed while it was being serialized.\");",
+                "        TKey key = pair.Key;",
+                "        TValue item = pair.Value;",
+            ])
+        lines.extend([
             "        uint low = (uint)Unsafe.As<TKey, int>(ref key);",
             "        ulong high = (uint)Unsafe.As<TValue, int>(ref item);",
             "        Unsafe.WriteUnaligned(ref Unsafe.Add(ref reserved, offset), low | (high << 32));",
             "        offset += pairSize;",
             "    }",
-            "    if (offset != body) throw new InvalidOperationException(\"The dictionary changed while it was being serialized.\");",
+            f"    if ({'value.Count != count' if indexed_pairs else 'offset != body'}) throw new InvalidOperationException(\"The dictionary changed while it was being serialized.\");",
             "    writer.Advance(body);",
             "    return;",
             "}",
@@ -278,7 +289,7 @@ SPECS = [
     # ---- dictionaries ----
     ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
     ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)", read_ascending=True)),
-    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True, append_sorted_int=True)),
+    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True, indexed_pairs=True), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True, append_sorted_int=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
       "foreach (var pair in snapshot) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }"],
@@ -306,7 +317,7 @@ EXACT = {
     "ArrayFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Length + 1) + value.Length * TF.FixedSize : -1",
     "ListFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Count + 1) + value.Count * TF.FixedSize : -1",
 }
-EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter"}
+EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter", "SortedListFormatter"}
 
 
 def emit(spec, out):
@@ -351,6 +362,18 @@ def emit(spec, out):
             "        return count <= (Array.MaxLength - header) / bytesPerPair",
             "            ? header + count * bytesPerPair",
             "            : -1;",
+            "    }",
+        ])
+    if name == "LinkedListFormatter":
+        out.extend([
+            "",
+            f"    public static int ExactSize(scoped in {target} value)",
+            "    {",
+            "        if (value is null) return 1;",
+            "        if (TF.FixedSize < 0) return -1;",
+            "        int count = value.Count;",
+            "        long length = ApexWire.CompactSize((uint)count + 1) + (long)count * TF.FixedSize;",
+            "        return length <= Array.MaxLength ? (int)length : -1;",
             "    }",
         ])
     out.append("}")

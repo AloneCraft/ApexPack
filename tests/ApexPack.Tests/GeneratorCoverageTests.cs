@@ -15,6 +15,13 @@ public class GeneratorCoverageTests
         => ApexPackSerializer.Deserialize<T>(ApexPackSerializer.Serialize(value));
 
     [Fact]
+    public void VariableStructRoot_WithFormatterMemberOrTypeName_RoundTrips()
+    {
+        Assert.Equal("member", Roundtrip(new Read { Text = "member" }).Text);
+        Assert.Equal("type", Roundtrip(new __ApexRootFormatter { Text = "type" }).Text);
+    }
+
+    [Fact]
     public void NestedGenericCollections()
     {
         var value = new NestedCollections
@@ -299,4 +306,16 @@ public partial interface IGeneratorUnion<T>
 public sealed partial class GeneratorUnionCase<T> : IGeneratorUnion<T>
 {
     public T? Value { get; set; }
+}
+
+[ApexPackable]
+public partial struct Read
+{
+    public string? Text;
+}
+
+[ApexPackable]
+public partial struct __ApexRootFormatter
+{
+    public string? Text;
 }

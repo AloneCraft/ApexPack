@@ -19,5 +19,6 @@
     <Project Path="benchmarks/ApexPack.BenchmarkSuite/ApexPack.BenchmarkSuite.csproj" />
     <Project Path="benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj" />
     <Project Path="benchmarks/ApexPack.Benchmarks/ApexPack.Benchmarks.csproj" />
+    <Project Path="benchmarks/ApexPack.RefactoringBenchmarks/ApexPack.RefactoringBenchmarks.csproj" />
   </Folder>
 </Solution>

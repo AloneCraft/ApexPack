@@ -1,0 +1,80 @@
+<Project>
+  <!-- One declaration per collection; the group determines its type arity. -->
+  <ItemGroup>
+    <OneArg Include="System.Collections.Generic.List" Parameters="T" Formatter="ListFormatter" />
+    <OneArg Include="System.Memory" Parameters="T" Formatter="MemoryFormatter" />
+    <OneArg Include="System.ReadOnlyMemory" Parameters="T" Formatter="ReadOnlyMemoryFormatter" />
+    <OneArg Include="System.ArraySegment" Parameters="T" Formatter="ArraySegmentFormatter" />
+    <OneArg Include="System.Buffers.ReadOnlySequence" Parameters="T" Formatter="ReadOnlySequenceFormatter" />
+    <OneArg Include="System.Collections.Generic.LinkedList" Parameters="T" Formatter="LinkedListFormatter" />
+    <OneArg Include="System.Collections.Generic.Queue" Parameters="T" Formatter="QueueFormatter" />
+    <OneArg Include="System.Collections.Generic.Stack" Parameters="T" Formatter="StackFormatter" />
+    <OneArg Include="System.Collections.Generic.HashSet" Parameters="T" Formatter="HashSetFormatter" />
+    <OneArg Include="System.Collections.Generic.SortedSet" Parameters="T" Formatter="SortedSetFormatter" />
+    <OneArg Include="System.Collections.ObjectModel.Collection" Parameters="T" Formatter="CollectionFormatter" />
+    <OneArg Include="System.Collections.ObjectModel.ReadOnlyCollection" Parameters="T" Formatter="ReadOnlyCollectionFormatter" />
+    <OneArg Include="System.Collections.ObjectModel.ObservableCollection" Parameters="T" Formatter="ObservableCollectionFormatter" />
+    <OneArg Include="System.Collections.ObjectModel.ReadOnlyObservableCollection" Parameters="T" Formatter="ReadOnlyObservableCollectionFormatter" />
+    <OneArg Include="System.Collections.Concurrent.ConcurrentQueue" Parameters="T" Formatter="ConcurrentQueueFormatter" />
+    <OneArg Include="System.Collections.Concurrent.ConcurrentStack" Parameters="T" Formatter="ConcurrentStackFormatter" />
+    <OneArg Include="System.Collections.Concurrent.ConcurrentBag" Parameters="T" Formatter="ConcurrentBagFormatter" />
+    <OneArg Include="System.Collections.Concurrent.BlockingCollection" Parameters="T" Formatter="BlockingCollectionFormatter" />
+    <OneArg Include="System.Collections.Generic.IEnumerable" Parameters="out T" Formatter="EnumerableFormatter" />
+    <OneArg Include="System.Collections.Generic.IReadOnlyCollection" Parameters="out T" Formatter="ReadOnlyCollectionInterfaceFormatter" />
+    <OneArg Include="System.Collections.Generic.IReadOnlyList" Parameters="out T" Formatter="ReadOnlyListInterfaceFormatter" />
+    <OneArg Include="System.Collections.Generic.ICollection" Parameters="T" Formatter="CollectionInterfaceFormatter" />
+    <OneArg Include="System.Collections.Generic.IList" Parameters="T" Formatter="ListInterfaceFormatter" />
+    <OneArg Include="System.Collections.Generic.ISet" Parameters="T" Formatter="SetInterfaceFormatter" />
+    <OneArg Include="System.Collections.Generic.IReadOnlySet" Parameters="T" Formatter="ReadOnlySetInterfaceFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableArray" Parameters="T" Formatter="ImmutableArrayFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableList" Parameters="T" Formatter="ImmutableListFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableQueue" Parameters="T" Formatter="ImmutableQueueFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableStack" Parameters="T" Formatter="ImmutableStackFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableHashSet" Parameters="T" Formatter="ImmutableHashSetFormatter" />
+    <OneArg Include="System.Collections.Immutable.ImmutableSortedSet" Parameters="T" Formatter="ImmutableSortedSetFormatter" />
+    <OneArg Include="System.Collections.Immutable.IImmutableList" Parameters="T" Formatter="ImmutableListInterfaceFormatter" />
+    <OneArg Include="System.Collections.Immutable.IImmutableQueue" Parameters="T" Formatter="ImmutableQueueInterfaceFormatter" />
+    <OneArg Include="System.Collections.Immutable.IImmutableStack" Parameters="T" Formatter="ImmutableStackInterfaceFormatter" />
+    <OneArg Include="System.Collections.Immutable.IImmutableSet" Parameters="T" Formatter="ImmutableSetInterfaceFormatter" />
+    <OneArg Include="System.Lazy" Parameters="T" Formatter="LazyFormatter" />
+    <OneArg Include="System.Collections.Frozen.FrozenSet" Parameters="T" Formatter="FrozenSetFormatter" />
+    <TwoArg Include="System.Collections.Generic.Dictionary" Parameters="TKey, TValue" Formatter="DictionaryFormatter" />
+    <TwoArg Include="System.Collections.Generic.SortedDictionary" Parameters="TKey, TValue" Formatter="SortedDictionaryFormatter" />
+    <TwoArg Include="System.Collections.Generic.SortedList" Parameters="TKey, TValue" Formatter="SortedListFormatter" />
+    <TwoArg Include="System.Collections.Concurrent.ConcurrentDictionary" Parameters="TKey, TValue" Formatter="ConcurrentDictionaryFormatter" />
+    <TwoArg Include="System.Collections.ObjectModel.ReadOnlyDictionary" Parameters="TKey, TValue" Formatter="ReadOnlyDictionaryFormatter" />
+    <TwoArg Include="System.Collections.Generic.IDictionary" Parameters="TKey, TValue" Formatter="DictionaryInterfaceFormatter" />
+    <TwoArg Include="System.Collections.Generic.IReadOnlyDictionary" Parameters="TKey, TValue" Formatter="ReadOnlyDictionaryInterfaceFormatter" />
+    <TwoArg Include="System.Collections.Immutable.ImmutableDictionary" Parameters="TKey, TValue" Formatter="ImmutableDictionaryFormatter" />
+    <TwoArg Include="System.Collections.Immutable.ImmutableSortedDictionary" Parameters="TKey, TValue" Formatter="ImmutableSortedDictionaryFormatter" />
+    <TwoArg Include="System.Collections.Immutable.IImmutableDictionary" Parameters="TKey, TValue" Formatter="ImmutableDictionaryInterfaceFormatter" />
+    <TwoArg Include="System.Collections.Generic.PriorityQueue" Parameters="TElement, TPriority" Formatter="PriorityQueueFormatter" />
+    <TwoArg Include="System.Collections.Frozen.FrozenDictionary" Parameters="TKey, TValue" Formatter="FrozenDictionaryFormatter" />
+    <TwoArg Include="System.Collections.Generic.KeyValuePair" Parameters="TKey, TValue" Formatter="KeyValuePairFormatter" />
+    <TwoArg Include="System.Linq.ILookup" Parameters="TKey, TElement" Formatter="LookupFormatter" />
+    <TwoArg Include="System.Linq.IGrouping" Parameters="out TKey, out TElement" Formatter="GroupingFormatter" />
+  </ItemGroup>
+  <Target Name="GenerateCollectionMaps" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_MapLine Include="// &lt;auto-generated/&gt;" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="namespace ApexPack.Generator%3B internal sealed partial class TypeAnalyzer {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="namespace ApexPack%3B public static partial class ApexFormatterResolver {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="private static readonly System.Collections.Generic.Dictionary&lt;string, string&gt; OneArg = new() {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="@(OneArg-&gt;'[&quot;%(Identity)&lt;%(Parameters)&gt;&quot;] = &quot;%(Formatter)&quot;,')" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="}%3B" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="private static readonly System.Collections.Generic.Dictionary&lt;System.Type, System.Type&gt; s_oneArg = new() {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="@(OneArg-&gt;'[typeof(global::%(Identity)&lt;&gt;)] = typeof(%(Formatter)&lt;,&gt;),')" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="}%3B" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="private static readonly System.Collections.Generic.Dictionary&lt;string, string&gt; TwoArg = new() {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="@(TwoArg-&gt;'[&quot;%(Identity)&lt;%(Parameters)&gt;&quot;] = &quot;%(Formatter)&quot;,')" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="}%3B" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="private static readonly System.Collections.Generic.Dictionary&lt;System.Type, System.Type&gt; s_twoArg = new() {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="@(TwoArg-&gt;'[typeof(global::%(Identity)&lt;,&gt;)] = typeof(%(Formatter)&lt;,,,&gt;),')" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="}%3B" />
+      <_MapLine Include="}" />
+      <Compile Include="$(IntermediateOutputPath)CollectionMaps.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)CollectionMaps.g.cs" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)CollectionMaps.g.cs" Lines="@(_MapLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

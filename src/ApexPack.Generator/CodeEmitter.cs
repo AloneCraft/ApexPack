@@ -25,17 +25,31 @@ internal sealed class CodeEmitter
         "        where TTracker : global::ApexPack.IReferenceTracker, allows ref struct\n" +
         "        where TGuard : global::ApexPack.ISecurityGuard, allows ref struct";
 
-    private readonly StringBuilder _sb = new();
+    // Only the character buffer survives between emissions on this thread.
+    [ThreadStatic] private static StringBuilder? s_buffer;
+    private readonly StringBuilder _sb;
     private int _indent;
     private readonly TypeModel _m;
 
-    private CodeEmitter(TypeModel model) => _m = model;
+    private CodeEmitter(TypeModel model, StringBuilder buffer)
+    {
+        _m = model;
+        _sb = buffer;
+    }
 
     public static string Emit(TypeModel model)
     {
-        var emitter = new CodeEmitter(model);
-        emitter.EmitFile();
-        return emitter._sb.ToString();
+        var buffer = s_buffer ?? new StringBuilder();
+        s_buffer = null;
+        try
+        {
+            new CodeEmitter(model, buffer).EmitFile();
+            return buffer.ToString();
+        }
+        finally
+        {
+            if (buffer.Capacity <= 32 * 1024) s_buffer = buffer.Clear();
+        }
     }
 
     private void L(string line = "")
@@ -48,7 +62,6 @@ internal sealed class CodeEmitter
         _sb.Append(' ', _indent * 4).Append(line).Append('\n');
     }
 
-    private void Raw(string text) => _sb.Append(text).Append('\n');
 
     private void Open(string line)
     {
@@ -76,15 +89,11 @@ internal sealed class CodeEmitter
         L($"using {Un} = global::System.Runtime.CompilerServices.Unsafe;");
         L();
 
-        var symbol = _m.Symbol;
-        bool hasNamespace = !symbol.ContainingNamespace.IsGlobalNamespace;
-        if (hasNamespace) Open($"namespace {symbol.ContainingNamespace.ToDisplayString()}");
+        bool hasNamespace = _m.Namespace.Length != 0;
+        if (hasNamespace) Open($"namespace {_m.Namespace}");
+        foreach (var container in _m.Containers) Open($"partial {container}");
 
-        var containers = new List<INamedTypeSymbol>();
-        for (var c = symbol.ContainingType; c is not null; c = c.ContainingType) containers.Insert(0, c);
-        foreach (var c in containers) Open($"partial {Keyword(c)} {SelfName(c)}");
-
-        string header = $"partial {Keyword(symbol)} {_m.SelfName} : {Ns}ISerializePackable<{_m.SelfName}>";
+        string header = $"partial {_m.DeclarationKeyword} {_m.SelfName} : {Ns}ISerializePackable<{_m.SelfName}>";
         Open(header);
 
         switch (_m.Kind)
@@ -113,21 +122,11 @@ internal sealed class CodeEmitter
 
         if (_m.EmitRootFormatter) EmitRootFormatter();
         Close();
-        foreach (var _ in containers) Close();
+        foreach (var _ in _m.Containers) Close();
         if (hasNamespace) Close();
     }
 
-    private static string SelfName(INamedTypeSymbol symbol)
-        => symbol.TypeParameters.Length == 0
-            ? TypeAnalyzer.EscapeIdentifier(symbol.Name)
-            : $"{TypeAnalyzer.EscapeIdentifier(symbol.Name)}<{string.Join(", ", symbol.TypeParameters.Select(t => t.Name))}>";
 
-    private static string Keyword(INamedTypeSymbol symbol)
-    {
-        if (symbol.TypeKind == TypeKind.Interface) return "interface";
-        if (symbol.TypeKind == TypeKind.Struct) return symbol.IsRecord ? "record struct" : "struct";
-        return symbol.IsRecord ? "record" : "class";
-    }
 
 
     // ====================================================================
@@ -173,19 +172,26 @@ internal sealed class CodeEmitter
     private void SignatureWrite(string name, string valueModifier = "scoped in ", string access = "public static ", string extraParameters = "")
     {
         L($"{access}void {name}<TWriter, TTracker>(ref TWriter writer, {valueModifier}{_m.SelfName} value, ref TTracker tracker{extraParameters})");
-        Raw(Indent(WriterConstraints));
+        AppendConstraints(WriterConstraints);
     }
 
     private void SignatureRead(string name, string access = "public static ")
     {
         L($"{access}void {name}<TReader, TTracker, TGuard>(ref TReader reader, scoped out {_m.SelfName} value, ref TTracker tracker, ref TGuard guard)");
-        Raw(Indent(ReaderConstraints));
+        AppendConstraints(ReaderConstraints);
     }
 
-    private string Indent(string constraints)
+    private void AppendConstraints(string constraints)
     {
-        string pad = new string(' ', (_indent - 1) * 4);
-        return string.Join("\n", constraints.Split('\n').Select(l => pad + l));
+        int start = 0;
+        int end;
+        do
+        {
+            end = constraints.IndexOf('\n', start);
+            int length = (end < 0 ? constraints.Length : end) - start;
+            _sb.Append(' ', (_indent - 1) * 4).Append(constraints, start, length).Append('\n');
+            start = end + 1;
+        } while (end >= 0);
     }
 
     // ====================================================================
@@ -199,7 +205,7 @@ internal sealed class CodeEmitter
 
         // 実装本体(インターフェースでも private static なら制約を書ける)
         L($"private static void __ApexUnionWrite<TWriter, TTracker>(ref TWriter writer, {t} value, ref TTracker tracker, bool nonNull)");
-        Raw(Indent(WriterConstraints));
+        AppendConstraints(WriterConstraints);
         Open("");
         Open("switch (value)");
         L("case null:");
@@ -223,7 +229,7 @@ internal sealed class CodeEmitter
         L();
 
         L($"private static {t} __ApexUnionRead<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)");
-        Raw(Indent(ReaderConstraints));
+        AppendConstraints(ReaderConstraints);
         Open("");
         L($"uint __tag = {Ext}.ReadCompactUInt(ref reader);");
         Open("switch (__tag)");
@@ -493,7 +499,7 @@ internal sealed class CodeEmitter
         L();
         L($"public static int ApexMinBodySize => {n};");
         L();
-        bool prefixCandidate = _m.FixedRawEligible && n > 0 && _m.Members.All(m => m.Symbol is IFieldSymbol);
+        bool prefixCandidate = _m.FixedRawEligible && n > 0 && _m.Members.All(m => m.IsField);
         if (prefixCandidate)
         {
             // 後ろに詰め物がある構造体(例: long + int で 16 バイト、ワイヤは 12 バイト)でも、先頭がワイヤと同じなら写すだけでよい
@@ -525,7 +531,7 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && ApexIsRawLayout) {{ {Un}.WriteUnaligned(ref destination, value); return; }}");
         }
-        if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.Symbol is IFieldSymbol))
+        if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.IsField))
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) {{ global::ApexPack.Buffers.ApexWire.CopySmall(ref destination, ref {Un}.As<{t}, byte>(ref {Un}.AsRef(in value)), {n}); return; }}");
         }
@@ -544,7 +550,7 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && ApexIsRawLayout) return {Un}.ReadUnaligned<{t}>(in source);");
         }
-        if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.Symbol is IFieldSymbol))
+        if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.IsField))
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) return global::ApexPack.Buffers.ApexWire.ReadPrefix<{t}>(in source, {n});");
         }
@@ -589,7 +595,7 @@ internal sealed class CodeEmitter
             .ToList();
         string args = string.Join(", ", _m.ConstructorArguments.Select(m => m!.Local));
         string init = initializers.Count > 0 ? " { " + string.Join(", ", initializers) + " }" : "";
-        if (_m.Constructor is null && initializers.Count > 0) return $"new {t}{init}";
+        if (!_m.HasConstructor && initializers.Count > 0) return $"new {t}{init}";
         return $"new {t}({args}){init}";
     }
 
@@ -609,7 +615,7 @@ internal sealed class CodeEmitter
         if (HasExactSize)
         {
             int body = _m.MaskBytes + _m.FixedBytes;
-            if (IsClass && !_m.RootPreserveReferences && !HasAnyCallback && _m.Symbol.BaseType?.SpecialType == SpecialType.System_Object && _m.Symbol.GetMembers("__ApexNonNullWireSize").Length == 0)
+            if (IsClass && !_m.RootPreserveReferences && !HasAnyCallback && _m.CanDeclareNonNullWireSize)
             {
                 L("[global::System.Runtime.CompilerServices.CompilerGenerated]");
                 L($"internal const int __ApexNonNullWireSize = {body + (_m.HasMarkerBit ? 0 : 1)};");
@@ -751,7 +757,7 @@ internal sealed class CodeEmitter
         L();
 
         L($"private static {t} __ApexReadBody<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard, uint __refId, bool __register)");
-        Raw(Indent(ReaderConstraints));
+        AppendConstraints(ReaderConstraints);
         Open("");
         EmitReadBody();
         Close();
@@ -766,8 +772,8 @@ internal sealed class CodeEmitter
     private void EmitConditionalFixed()
     {
         string t = _m.SelfName;
-        var fixedMembers = FixedMembers.ToList();
-        var typed = VariableMembers.ToList();
+        var fixedMembers = FixedMembers;
+        var typed = VariableMembers;
         string Cache(MemberModel m) => $"{Ns}ApexFormatterCache<{m.TypeName}>.Instance";
         int fixedBytes = fixedMembers.Sum(m => m.Fixed!.Size);
 
@@ -830,7 +836,7 @@ internal sealed class CodeEmitter
         Open("private static bool ComputeRaw()");
         L($"if (Size < 0 || !global::System.BitConverter.IsLittleEndian || {Un}.SizeOf<{t}>() != Size) return false;");
         bool staticRaw = fixedMembers.All(m => m.Fixed!.IsRaw);
-        bool allFields = _m.Members.All(m => m.Symbol is IFieldSymbol);
+        bool allFields = _m.Members.All(m => m.IsField);
         if (!staticRaw || !allFields)
         {
             L("return false;");
@@ -885,10 +891,8 @@ internal sealed class CodeEmitter
     {
         if (_rawRuns is not null) return _rawRuns;
         _rawRuns = new List<RawRun>();
-        bool allowNested = IsClass && !_m.Symbol.IsAbstract && !_m.Symbol.IsComImport
-            && _m.Symbol.BaseType?.SpecialType == SpecialType.System_Object
-            && !_m.Symbol.GetMembers().OfType<IMethodSymbol>().Any(method => method.MethodKind == MethodKind.Destructor);
-        var fixedList = FixedMembers.ToList();
+        bool allowNested = IsClass && _m.AllowsNestedRawFields;
+        var fixedList = FixedMembers;
         for (int i = 0; i < fixedList.Count;)
         {
             if (!IsRawField(fixedList[i])) { i++; continue; }
@@ -905,9 +909,9 @@ internal sealed class CodeEmitter
         }
         return _rawRuns;
 
-        bool IsRawField(MemberModel member) => member.Symbol is IFieldSymbol
+        bool IsRawField(MemberModel member) => member.IsField
             && member.Fixed is { IsRaw: true } info
-            && (!info.IsPackable || allowNested && member.Type.IsUnmanagedType);
+            && (!info.IsPackable || allowNested && member.IsUnmanaged);
     }
 
     private void EmitRawRunChecks()
@@ -952,14 +956,10 @@ internal sealed class CodeEmitter
     {
         if (!IsClass || _m.PreserveReferences || HasAnyCallback || _m.Members.Count != 1) return null;
         var member = _m.Members[0];
-        if (member.Encoding != MemberEncoding.Variable || member.Type is not ITypeParameterSymbol
+        if (member.Encoding != MemberEncoding.Variable || !member.IsTypeParameter
             || member.Formatter != $"{Ns}CachedFormatter<{member.TypeName}>") return null;
         // ユーザー定義の getter がフォーマッタを初回登録する場合は、その前に解決しない。
-        return member.Symbol is IFieldSymbol
-            || member.Symbol is IPropertySymbol { IsVirtual: false, IsOverride: false }
-                && member.Symbol.ContainingType.GetMembers().OfType<IFieldSymbol>()
-                    .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, member.Symbol))
-            ? member : null;
+        return member.HasDirectStorage ? member : null;
     }
 
     /// <summary>
@@ -969,7 +969,7 @@ internal sealed class CodeEmitter
     /// </summary>
     private void EmitRootFormatter()
     {
-        string t = _m.SelfName;
+        string t = _m.RegisteredTypeName;
         bool iface = _m.Kind == PackKind.Union && _m.IsInterface;
         string write = iface
             ? "__ApexUnionWrite(ref writer, value, ref tracker, false)"
@@ -981,8 +981,7 @@ internal sealed class CodeEmitter
             ? "destination[i] = __ApexUnionRead(ref reader, ref tracker, ref guard);"
             : $"{t}.DeserializeGuarded(ref reader, out destination[i], ref tracker, ref guard);";
 
-        if (_m.Kind == PackKind.Object && IsClass && !_m.RootPreserveReferences && !_m.Symbol.IsGenericType
-            && _m.Symbol.GetMembers("__ApexCollectionElement").Length == 0)
+        if (_m.Kind == PackKind.Object && IsClass && !_m.RootPreserveReferences && _m.CanDeclareCollectionElement)
         {
             L();
             L("[global::System.Runtime.CompilerServices.CompilerGenerated]");
@@ -999,7 +998,7 @@ internal sealed class CodeEmitter
             SignatureWrite("Write");
             L($"    => {write};");
             L($"public static {t} Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)");
-            Raw(Indent(ReaderConstraints));
+            AppendConstraints(ReaderConstraints);
             Open("");
             L(read);
             Close();
@@ -1079,11 +1078,14 @@ internal sealed class CodeEmitter
     }
 
     private IEnumerable<MemberModel> BitMembers => _m.Members.Where(m => m.Bit >= 0);
-    private IEnumerable<MemberModel> FixedMembers => _m.Members.Where(m => m.Encoding == MemberEncoding.Fixed);
-    private IEnumerable<MemberModel> NullableFixedMembers => _m.Members.Where(m => m.Encoding == MemberEncoding.NullableFixed);
+    private List<MemberModel>? _fixedMembers;
+    private List<MemberModel> FixedMembers => _fixedMembers ??= _m.Members.Where(m => m.Encoding == MemberEncoding.Fixed).ToList();
+    private List<MemberModel>? _nullableFixedMembers;
+    private List<MemberModel> NullableFixedMembers => _nullableFixedMembers ??= _m.Members.Where(m => m.Encoding == MemberEncoding.NullableFixed).ToList();
 
-    private IEnumerable<MemberModel> VariableMembers => _m.Members.Where(m =>
-        m.Encoding is MemberEncoding.Variable or MemberEncoding.NullableVariable or MemberEncoding.InlineCollection);
+    private List<MemberModel>? _variableMembers;
+    private List<MemberModel> VariableMembers => _variableMembers ??= _m.Members.Where(m =>
+        m.Encoding is MemberEncoding.Variable or MemberEncoding.NullableVariable or MemberEncoding.InlineCollection).ToList();
 
     private static string BitTest(MemberModel m)
         => m.BitGuarded ? $"{m.Local} is not null"
@@ -1093,7 +1095,7 @@ internal sealed class CodeEmitter
     private void EmitWriteBody()
     {
         // 参照型のメンバーを持つクラスは循環し得る。参照保持なしの循環でスタックあふれ(プロセスが落ちる)にならないよう確かめる
-        if (IsClass && !_m.PreserveReferences && VariableMembers.Any(m => !m.Type.IsValueType && m.Type.SpecialType != SpecialType.System_String))
+        if (IsClass && !_m.PreserveReferences && VariableMembers.Any(m => m.IsNonStringReference))
         {
             L($"{Ns}ApexRecursionGuard.EnsureStack(typeof({_m.SelfName}));");
         }
@@ -1139,7 +1141,7 @@ internal sealed class CodeEmitter
             }
             int offset = _m.MaskBytes;
             var runs = RawRuns();
-            var fixedList = FixedMembers.ToList();
+            var fixedList = FixedMembers;
             for (int i = 0; i < fixedList.Count;)
             {
                 var run = runs.FirstOrDefault(r => r.Start == i);
@@ -1171,9 +1173,21 @@ internal sealed class CodeEmitter
                 L($"int __o = {offset};");
                 foreach (var m in NullableFixedMembers)
                 {
-                    // 値は常に現在位置へ書き、値があるときだけ位置を進める(分岐なし)
-                    L(WriteFixedValue(m.Fixed!, $"ref {Un}.Add(ref __p, __o)", $"{m.Local}.GetValueOrDefault()", "__le"));
-                    L($"__o += {m.Local}.HasValue ? {m.Fixed!.Size} : 0;");
+                    var fixedInfo = m.Fixed!;
+                    string write = WriteFixedValue(fixedInfo, $"ref {Un}.Add(ref __p, __o)", $"{m.Local}.GetValueOrDefault()", "__le");
+                    if (NullableFixedMembers.Count > 1 && !fixedInfo.IsPackable && fixedInfo.Size >= sizeof(long))
+                    {
+                        // 疎な DTO では、不在の大きいスカラーを同じ位置へ何度も上書きしない。
+                        Open($"if ({m.Local}.HasValue)");
+                        L(write);
+                        L($"__o += {fixedInfo.Size};");
+                        Close();
+                    }
+                    else
+                    {
+                        L(write);
+                        L($"__o += {m.Local}.HasValue ? {fixedInfo.Size} : 0;");
+                    }
                 }
                 L("writer.Advance(__o);");
             }
@@ -1254,7 +1268,7 @@ internal sealed class CodeEmitter
             if (_m.CreateEarly)
             {
                 var runs = RawRuns();
-                var fixedList = FixedMembers.ToList();
+                var fixedList = FixedMembers;
                 for (int i = 0; i < fixedList.Count;)
                 {
                     var run = runs.FirstOrDefault(r => r.Start == i);
@@ -1297,7 +1311,7 @@ internal sealed class CodeEmitter
             L($"bool {m.Local} = {MaskTest(m)};");
         }
 
-        var nullableFixed = NullableFixedMembers.ToList();
+        var nullableFixed = NullableFixedMembers;
         if (nullableFixed.Count > 0)
         {
             var sizes = nullableFixed.Select(m => $"(({MaskTest(m)}) ? {m.Fixed!.Size} : 0)");

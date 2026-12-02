@@ -59,13 +59,13 @@ internal static class NullableSequence
     {
         bool le = TWriter.IsHostLittleEndian;
         int count = span.Length;
-        int bitmapBytes = (count + 7) >> 3;
+        int bitmapBytes = (int)(((uint)count + 7) >> 3);
         int size = TF.FixedSize;
 
         if (size >= 0)
         {
-            bool vector = le && TF.IsRawLayout && NullableVector<T>.ValueSize == size;
-            // ベクトル経路は 16 バイト単位で書くので、末尾に余裕を取る
+            bool vector = size > 0 && le && TF.IsRawLayout && NullableVector<T>.ValueSize == size;
+            // 実際に存在する値の数は書きながら数える。ベクトルのストアに必要な最大幅を先に確保する。
             int max = checked(ApexWire.CompactMaxSize + bitmapBytes + count * size + 16);
             ref byte p = ref writer.Reserve(max);
             int header = ApexWire.WriteCompact(ref p, (uint)count + 1, le);
@@ -76,7 +76,7 @@ internal static class NullableSequence
             int start = 0;
             if (vector)
             {
-                offset = NullableVector<T>.Write(ref src, count, ref bitmap, ref values, out start);
+                offset = NullableVector<T>.Write<TWriter>(ref src, count, ref bitmap, ref values, out start);
             }
             for (int b = start >> 3, i = start; b < bitmapBytes; b++, i += 8)
             {
@@ -125,7 +125,7 @@ internal static class NullableSequence
         where TGuard : ISecurityGuard, allows ref struct
     {
         int count = reader.ReadCollectionHeader(ref guard, 0);
-        if (count > 0 && ((count + 7) >> 3) > reader.Remaining) ApexThrowHelper.ThrowInvalidLength(count);
+        if (count > 0 && ((int)(((uint)count + 7) >> 3)) > reader.Remaining) ApexThrowHelper.ThrowInvalidLength(count);
         return count;
     }
 
@@ -138,39 +138,15 @@ internal static class NullableSequence
     {
         bool le = TReader.IsHostLittleEndian;
         int count = destination.Length;
-        int bitmapBytes = (count + 7) >> 3;
+        int bitmapBytes = (int)(((uint)count + 7) >> 3);
         ref readonly byte bitmap = ref reader.GetSpanRef(bitmapBytes);
         int size = TF.FixedSize;
 
         if (size >= 0)
         {
             ref byte bits = ref Unsafe.AsRef(in bitmap);
-            int present = 0;
-            for (int i = 0; i < bitmapBytes; i++) present += BitOperations.PopCount(Unsafe.Add(ref bits, i));
-            // 最後のバイトの余りビットが立っていたら不正(存在数と値の領域が食い違う)
-            if ((count & 7) != 0 && (Unsafe.Add(ref bits, bitmapBytes - 1) >> (count & 7)) != 0) ApexThrowHelper.ThrowInvalidLength(count);
-            ref byte values = ref Unsafe.AsRef(in reader.GetSpanRef(checked(present * size)));
-            ref T? dst = ref MemoryMarshal.GetReference(destination);
-            int offset = 0;
-            int start = 0;
-            if (le && TF.IsRawLayout && NullableVector<T>.ValueSize == size)
-            {
-                // ベクトル経路は要素を丸ごと(null も)書く
-                offset = NullableVector<T>.Read(ref dst, count, ref bits, ref values, present * size, out start);
-            }
-            // 残りは null にしてから値のある要素だけ書く
-            destination.Slice(start).Clear();
-            for (int b = start >> 3, i = start; b < bitmapBytes; b++, i += 8)
-            {
-                uint presence = Unsafe.Add(ref bits, b);
-                while (presence != 0)
-                {
-                    int j = BitOperations.TrailingZeroCount(presence);
-                    Unsafe.Add(ref dst, i + j) = TF.ReadFixed(in Unsafe.Add(ref values, offset), le);
-                    offset += size;
-                    presence &= presence - 1;
-                }
-            }
+            ref readonly byte values = ref ReadFixedValues(ref reader, count, bitmapBytes, size, ref bits, out int bytes);
+            ReadFixedElements<T, TF>(destination, ref bits, in values, bytes, le);
             return;
         }
 
@@ -183,6 +159,56 @@ internal static class NullableSequence
             destination[i] = (copy[i >> 3] & (1 << (i & 7))) != 0 ? TF.Read(ref reader, ref tracker, ref guard) : null;
         }
         if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static ref readonly byte ReadFixedValues<TReader>(ref TReader reader, int count, int bitmapBytes, int size,
+        scoped ref byte bits, out int bytes)
+        where TReader : struct, IApexBufferReader, allows ref struct
+    {
+        int present = 0;
+        int wordEnd = bitmapBytes & ~7;
+        for (int i = 0; i < wordEnd; i += 8)
+            present += BitOperations.PopCount(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bits, i)));
+        for (int i = wordEnd; i < bitmapBytes; i++)
+            present += BitOperations.PopCount(Unsafe.Add(ref bits, i));
+
+        // 最後のバイトの余りビットが立っていたら不正(存在数と値の領域が食い違う)
+        if ((count & 7) != 0 && (Unsafe.Add(ref bits, bitmapBytes - 1) >> (count & 7)) != 0)
+            ApexThrowHelper.ThrowInvalidLength(count);
+        bytes = checked(present * size);
+        return ref reader.GetSpanRef(bytes);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void ReadFixedElements<T, TF>(Span<T?> destination, scoped ref byte bits,
+        scoped in byte source, int bytes, bool le)
+        where T : struct
+        where TF : IApexFormatter<T>
+    {
+        int count = destination.Length;
+        int bitmapBytes = (int)(((uint)count + 7) >> 3);
+        int size = TF.FixedSize;
+        ref byte values = ref Unsafe.AsRef(in source);
+        ref T? dst = ref MemoryMarshal.GetReference(destination);
+        int offset = 0;
+        int start = 0;
+        if (size > 0 && le && TF.IsRawLayout && NullableVector<T>.ValueSize == size)
+            offset = NullableVector<T>.Read(ref dst, count, ref bits, ref values, bytes, out start);
+
+        // ベクトル経路が書き終えた後の領域を null にして、値のある要素だけ上書きする。
+        destination.Slice(start).Clear();
+        for (int b = start >> 3, i = start; b < bitmapBytes; b++, i += 8)
+        {
+            uint presence = Unsafe.Add(ref bits, b);
+            while (presence != 0)
+            {
+                int j = BitOperations.TrailingZeroCount(presence);
+                Unsafe.Add(ref dst, i + j) = TF.ReadFixed(in Unsafe.Add(ref values, offset), le);
+                offset += size;
+                presence &= presence - 1;
+            }
+        }
     }
 }
 
@@ -207,6 +233,16 @@ public readonly struct NullableArrayFormatter<T, TF> : IApexFormatter<T?[]?>
         int count = NullableSequence.ReadCount(ref reader, ref guard);
         if (count < 0) return null;
         if (count == 0) return Array.Empty<T?>();
+        int size = TF.FixedSize;
+        if (size >= 0 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>())
+        {
+            int bitmapBytes = (int)(((uint)count + 7) >> 3);
+            ref byte bits = ref Unsafe.AsRef(in reader.GetSpanRef(bitmapBytes));
+            ref readonly byte values = ref NullableSequence.ReadFixedValues(ref reader, count, bitmapBytes, size, ref bits, out int bytes);
+            var result = GC.AllocateUninitializedArray<T?>(count);
+            NullableSequence.ReadFixedElements<T, TF>(result, ref bits, in values, bytes, TReader.IsHostLittleEndian);
+            return result;
+        }
         // 参照を含まない要素なら未初期化で確保してよい(ReadElements が全要素を書く)
         var array = RuntimeHelpers.IsReferenceOrContainsReferences<T>() ? new T?[count] : GC.AllocateUninitializedArray<T?>(count);
         NullableSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);

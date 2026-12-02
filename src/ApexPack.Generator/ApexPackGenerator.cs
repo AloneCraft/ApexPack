@@ -20,18 +20,18 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
         var types = context.SyntaxProvider.ForAttributeWithMetadataName(
             "ApexPack.ApexPackableAttribute",
             predicate: static (node, _) => node is TypeDeclarationSyntax,
-            transform: static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol);
+            transform: static (ctx, _) => AnalyzeCandidate(ctx));
 
         // MemoryPack 互換層(ApexPack.MemoryPackCompat)の属性。本物の MemoryPack の属性は TypeAnalyzer が除外する
         var compatTypes = context.SyntaxProvider.ForAttributeWithMetadataName(
             "MemoryPack.MemoryPackableAttribute",
             predicate: static (node, _) => node is TypeDeclarationSyntax,
-            transform: static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol);
+            transform: static (ctx, _) => AnalyzeCandidate(ctx));
 
         var externalUnions = context.SyntaxProvider.ForAttributeWithMetadataName(
             "MemoryPack.MemoryPackUnionFormatterAttribute",
             predicate: static (node, _) => node is TypeDeclarationSyntax,
-            transform: static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol);
+            transform: static (ctx, _) => EmitExternalRegistrations((INamedTypeSymbol)ctx.TargetSymbol));
 
         var invalidUnionTargets = context.SyntaxProvider.ForAttributeWithMetadataName(
             "ApexPack.ApexUnionAttribute",
@@ -55,47 +55,74 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
             if (diagnostic is not null) ctx.ReportDiagnostic(diagnostic);
         });
 
-        var all = types.Collect().Combine(compatTypes.Collect()).Combine(externalUnions.Collect());
-        var source = context.CompilationProvider.Combine(all);
-        context.RegisterSourceOutput(source, static (spc, input) =>
-            Execute(spc, input.Left, input.Right.Left.Left.AddRange(input.Right.Left.Right), input.Right.Right));
+        var native = RegisterTypes(context, types);
+        var compat = RegisterTypes(context, compatTypes);
+        var assembly = context.CompilationProvider.Select(static (c, _) => c.AssemblyName ?? "Assembly");
+        var registration = native.Collect().Combine(compat.Collect())
+            .Combine(externalUnions.Where(static text => text.Length != 0).Collect()).Combine(assembly);
+        context.RegisterSourceOutput(registration, static (ctx, input) =>
+        {
+            var ((classes, unions), assemblyName) = input;
+            if (classes.Left.IsEmpty && classes.Right.IsEmpty && unions.IsEmpty) return;
+            var text = EmitRegistration(assemblyName, classes.Left, classes.Right, unions);
+            ctx.AddSource("ApexPack.ModuleInitializer.g.cs", SourceText.From(text, Encoding.UTF8));
+        });
     }
 
-    private static void Execute(SourceProductionContext context, Compilation compilation, ImmutableArray<INamedTypeSymbol> symbols, ImmutableArray<INamedTypeSymbol> unionHolders)
+    private sealed class Candidate
     {
-        if (symbols.IsDefaultOrEmpty && unionHolders.IsDefaultOrEmpty) return;
+        public string Hint = "";
+        public TypeModel? Model;
+        public string Registration = "";
+        public readonly List<Diagnostic> Diagnostics = new();
+    }
 
-        var diagnostics = new List<Diagnostic>();
-        var analyzer = new TypeAnalyzer(compilation, diagnostics);
-        var registrations = new List<TypeModel>();
-        var seen = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+    private static Candidate? AnalyzeCandidate(GeneratorAttributeSyntaxContext ctx)
+    {
+        var symbol = (INamedTypeSymbol)ctx.TargetSymbol;
+        var attribute = TypeAnalyzer.GetPackableAttribute(symbol);
+        var site = attribute?.ApplicationSyntaxReference;
+        if (site is null || !ctx.Attributes.Any(a => a.ApplicationSyntaxReference is { } syntax
+            && syntax.SyntaxTree == site.SyntaxTree && syntax.Span == site.Span)) return null;
 
-        foreach (var symbol in symbols)
+        var result = new Candidate();
+        if (!CheckPartial(symbol, result.Diagnostics)) return result;
+        var analyzer = new TypeAnalyzer(ctx.SemanticModel.Compilation, result.Diagnostics);
+        var model = analyzer.Analyze(symbol);
+        if (model is null) return result;
+        bool register = CanRegister(symbol);
+        bool variableReferenceStruct = symbol.IsValueType && model.Kind == PackKind.Object
+            && !model.ConditionalFixed && !model.RootPreserveReferences
+            && symbol.Name != "__ApexRootFormatter"
+            && symbol.GetMembers("__ApexRootFormatter").IsEmpty
+            && model.Members.Any(static member => member.Type.IsReferenceType
+                && member.Encoding is MemberEncoding.Variable or MemberEncoding.InlineCollection);
+        model.EmitRootFormatter = register && (!symbol.IsValueType || variableReferenceStruct);
+
+        if (register)
         {
-            if (!seen.Add(symbol)) continue;
-            if (TypeAnalyzer.GetPackableAttribute(symbol) is null) continue; // 本物の MemoryPack の属性
-            if (!CheckPartial(symbol, diagnostics)) continue;
-
-            var model = analyzer.Analyze(symbol);
-            if (model is null) continue;
-            model.EmitRootFormatter = !symbol.IsValueType && CanRegister(symbol);
-
-            context.AddSource(HintName(symbol), SourceText.From(CodeEmitter.Emit(model), Encoding.UTF8));
-            if (CanRegister(symbol)) registrations.Add(model);
+            model.RegisteredTypeName = TypeAnalyzer.Name(symbol);
+            result.Registration = RegistrationLine(model);
         }
+        result.Hint = HintName(symbol);
+        model.FinishAnalysis();
+        result.Model = model;
+        return result;
+    }
 
-        foreach (var diagnostic in diagnostics) context.ReportDiagnostic(diagnostic);
+    private static IncrementalValuesProvider<string> RegisterTypes(
+        IncrementalGeneratorInitializationContext context, IncrementalValuesProvider<Candidate?> candidates)
+    {
+        var diagnostics = candidates.SelectMany(static (candidate, _) =>
+            candidate?.Diagnostics.ToImmutableArray() ?? ImmutableArray<Diagnostic>.Empty);
+        context.RegisterSourceOutput(diagnostics, static (ctx, diagnostic) => ctx.ReportDiagnostic(diagnostic));
 
-        var external = new List<ExternalUnionModel>();
-        foreach (var holder in unionHolders.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
-        {
-            external.AddRange(TypeAnalyzer.AnalyzeExternalUnions(holder));
-        }
-
-        if (registrations.Count > 0 || external.Count > 0)
-        {
-            context.AddSource("ApexPack.ModuleInitializer.g.cs", SourceText.From(EmitRegistration(compilation, registrations, external), Encoding.UTF8));
-        }
+        var models = candidates.Where(static c => c?.Model is not null)
+            .Select(static (c, _) => (c!.Hint, Model: c.Model!)).WithTrackingName("ApexPack.TypeModel");
+        context.RegisterSourceOutput(models, static (ctx, item) =>
+            ctx.AddSource(item.Hint, SourceText.From(CodeEmitter.Emit(item.Model), Encoding.UTF8)));
+        return candidates.Where(static c => c is { Registration.Length: > 0 })
+            .Select(static (c, _) => c!.Registration);
     }
 
     private static bool CheckPartial(INamedTypeSymbol symbol, List<Diagnostic> diagnostics)
@@ -143,28 +170,38 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
     /// 型ごとのフォーマッタをジェネリック static スロットへ登録する(NativeAOT でもリフレクションなしで解決するため)。
     /// 登録先は型ごとの <c>ApexFormatterCache&lt;T&gt;</c> だけで、この型がアンロードされれば一緒に解放される。
     /// </summary>
-    private static string EmitRegistration(Compilation compilation, List<TypeModel> models, List<ExternalUnionModel> externalUnions)
+    private static string EmitRegistration(string asm, ImmutableArray<string> native, ImmutableArray<string> compat, ImmutableArray<string> unions)
     {
         var sb = new StringBuilder();
         sb.Append("// <auto-generated> ApexPack.Generator </auto-generated>\n");
         sb.Append("#pragma warning disable CA2255, CS0612, CS0618\n");
-        var asm = compilation.AssemblyName ?? "Assembly";
         var id = new StringBuilder();
         foreach (char c in asm) id.Append(char.IsLetterOrDigit(c) ? c : '_');
         sb.Append("namespace ApexPack.Generated\n{\n");
         sb.Append($"    internal static class ApexPackModuleInitializer_{id}\n    {{\n");
         sb.Append("        [global::System.Runtime.CompilerServices.ModuleInitializer]\n");
         sb.Append("        internal static void Initialize()\n        {\n");
-        foreach (var model in models)
-        {
-            var name = TypeAnalyzer.Name(model.Symbol);
-            string preserve = model.RootPreserveReferences ? "true" : "false";
-            sb.Append(model.EmitRootFormatter
-                ? $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new {name}.__ApexRootFormatter({preserve}));\n"
-                : $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new global::ApexPack.FormatterAdapter<{name}, global::ApexPack.PackableFormatter<{name}>>({preserve}));\n");
-        }
+        foreach (var line in native) sb.Append(line);
+        foreach (var line in compat) sb.Append(line);
+        foreach (var line in unions) sb.Append(line);
+        sb.Append("        }\n    }\n}\n");
+        return sb.ToString();
+    }
+
+    private static string RegistrationLine(TypeModel model)
+    {
+        var name = model.RegisteredTypeName;
+        string preserve = model.RootPreserveReferences ? "true" : "false";
+        return model.EmitRootFormatter
+            ? $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new {name}.__ApexRootFormatter({preserve}));\n"
+            : $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new global::ApexPack.FormatterAdapter<{name}, global::ApexPack.PackableFormatter<{name}>>({preserve}));\n";
+    }
+
+    private static string EmitExternalRegistrations(INamedTypeSymbol holder)
+    {
+        var sb = new StringBuilder();
         // MemoryPack 互換の [MemoryPackUnionFormatter]: 実行時 Union として登録する(開いたジェネリックは閉じた型ごとに作る)
-        foreach (var union in externalUnions)
+        foreach (var union in TypeAnalyzer.AnalyzeExternalUnions(holder))
         {
             var cases = string.Join(", ", union.Cases.Select(c => $"((ushort){c.Tag}, typeof({c.TypeName}))"));
             if (union.IsOpenGeneric)
@@ -176,7 +213,6 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
                 sb.Append($"            global::ApexPack.ApexFormatterCache<{union.UnionTypeName}>.Register(new global::ApexPack.ApexDynamicUnionFormatter<{union.UnionTypeName}>({cases}));\n");
             }
         }
-        sb.Append("        }\n    }\n}\n");
         return sb.ToString();
     }
 }

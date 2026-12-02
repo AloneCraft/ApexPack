@@ -18,7 +18,8 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
     private int _written;
     private bool _rented;
 
-    /// <summary>書き終えたバッファ(先頭から順)。伸長したときだけ作る。</summary>
+    // One growth needs only this inline segment. Longer payloads keep the rest in order.
+    private Segment _first;
     private List<Segment>? _segments;
     private int _segmentBytes;
 
@@ -48,10 +49,10 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
     public readonly int BytesWritten => _segmentBytes + _written;
 
     /// <summary>書いた内容。伸長して複数のバッファにまたがる場合は、つなげた配列を作って返す。</summary>
-    public readonly ReadOnlySpan<byte> WrittenSpan => _segments is null ? _buffer.AsSpan(0, _written) : ToArray();
+    public readonly ReadOnlySpan<byte> WrittenSpan => _segmentBytes == 0 ? _buffer.AsSpan(0, _written) : ToArray();
 
     /// <summary>書いた内容。伸長して複数のバッファにまたがる場合は、つなげた配列を作って返す。</summary>
-    public readonly ReadOnlyMemory<byte> WrittenMemory => _segments is null ? _buffer.AsMemory(0, _written) : ToArray();
+    public readonly ReadOnlyMemory<byte> WrittenMemory => _segmentBytes == 0 ? _buffer.AsMemory(0, _written) : ToArray();
 
     public readonly byte[] ToArray()
     {
@@ -59,7 +60,13 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
         if (total == 0) return Array.Empty<byte>();
         var array = GC.AllocateUninitializedArray<byte>(total);
         ref byte destination = ref MemoryMarshal.GetArrayDataReference(array);
-        int offset = 0;
+        if (_segmentBytes == 0)
+        {
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)_written);
+            return array;
+        }
+        Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_first.Array), (uint)_first.Length);
+        int offset = _first.Length;
         if (_segments is not null)
         {
             foreach (var segment in _segments)
@@ -106,9 +113,15 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
         }
 
         // 今のバッファは書いた分だけ残し、次のバッファへ進む(それまでの内容は写さない)
+        int newCapacity = (int)Math.Min(Math.Max((long)_buffer.Length * 2, size), Array.MaxLength);
+        if (_written > 0 && _segmentBytes > 0)
+            (_segments ??= new List<Segment>()).EnsureCapacity(_segments.Count + 1);
+        var next = ArrayPool<byte>.Shared.Rent(newCapacity);
         if (_written > 0)
         {
-            (_segments ??= new List<Segment>()).Add(new Segment(_buffer, _written, _rented));
+            var segment = new Segment(_buffer, _written, _rented);
+            if (_segmentBytes == 0) _first = segment;
+            else _segments!.Add(segment);
             _segmentBytes += _written;
         }
         else if (_rented)
@@ -116,14 +129,19 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
             ArrayPool<byte>.Shared.Return(_buffer);
         }
 
-        int newCapacity = (int)Math.Min(Math.Max((long)_buffer.Length * 2, size), Array.MaxLength);
-        _buffer = ArrayPool<byte>.Shared.Rent(newCapacity);
+        _buffer = next;
         _written = 0;
         _rented = true;
     }
 
     public void Dispose()
     {
+        if (_segmentBytes != 0)
+        {
+            if (_first.Rented) ArrayPool<byte>.Shared.Return(_first.Array);
+            _first = default;
+            _segmentBytes = 0;
+        }
         if (_segments is not null)
         {
             foreach (var segment in _segments)
@@ -131,7 +149,6 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
                 if (segment.Rented) ArrayPool<byte>.Shared.Return(segment.Array);
             }
             _segments = null;
-            _segmentBytes = 0;
         }
         if (_rented && _buffer is not null)
         {

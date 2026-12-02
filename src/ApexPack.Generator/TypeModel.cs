@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace ApexPack.Generator;
@@ -48,7 +50,7 @@ internal enum MemberEncoding
 }
 
 /// <summary>固定長の型の情報。</summary>
-internal sealed class FixedInfo
+internal sealed record FixedInfo
 {
     public string TypeName = "";
     public int Size;
@@ -60,7 +62,7 @@ internal sealed class FixedInfo
     public bool IsRaw;
 }
 
-internal sealed class MemberModel
+internal sealed record MemberModel
 {
     public ISymbol Symbol = null!;
     public string Name = "";
@@ -91,17 +93,36 @@ internal sealed class MemberModel
     public bool IsRequired;
     public bool IsReadOnly;
 
+    public bool IsField;
+    public bool IsUnmanaged;
+    public bool IsTypeParameter;
+    public bool HasDirectStorage;
+    public bool IsNonStringReference;
+
+    internal void FinishAnalysis()
+    {
+        IsField = Symbol is IFieldSymbol;
+        IsUnmanaged = Type.IsUnmanagedType;
+        IsTypeParameter = Type is ITypeParameterSymbol;
+        IsNonStringReference = !Type.IsValueType && Type.SpecialType != SpecialType.System_String;
+        HasDirectStorage = IsField || IsTypeParameter && Symbol is IPropertySymbol { IsVirtual: false, IsOverride: false }
+            && Symbol.ContainingType.GetMembers().OfType<IFieldSymbol>()
+                .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, Symbol));
+        Symbol = null!;
+        Type = null!;
+    }
+
     public string Local => "__m" + Order;
 }
 
-internal sealed class UnionCase
+internal sealed record UnionCase
 {
     public ushort Tag;
     public string TypeName = "";
     public int Depth;
 }
 
-internal sealed class CallbackModel
+internal sealed record CallbackModel
 {
     public string Name = "";
     public bool IsStatic;
@@ -123,10 +144,10 @@ internal sealed class ExternalUnionModel
     public string OpenUnionTypeName = "";
 
     /// <summary>タグと具象型(開いたジェネリックなら具象型も開いた形)。</summary>
-    public List<UnionCase> Cases = new();
+    public ModelList<UnionCase> Cases = new();
 }
 
-internal sealed class TypeModel
+internal sealed record TypeModel
 {
     public INamedTypeSymbol Symbol = null!;
     public PackKind Kind;
@@ -136,8 +157,9 @@ internal sealed class TypeModel
 
     /// <summary>生成コード内での自身の参照名(型引数込み)。</summary>
     public string SelfName = "";
+    public string RegisteredTypeName = "";
 
-    public List<MemberModel> Members = new();
+    public ModelList<MemberModel> Members = new();
     public int BitCount;
 
     /// <summary>クラスでマスクを持つとき、bit0 を「非 null」の印として常に 1 にする。</summary>
@@ -149,15 +171,15 @@ internal sealed class TypeModel
     public int NullableFixedMaxBytes;
 
     public IMethodSymbol? Constructor;
-    public List<MemberModel?> ConstructorArguments = new();
+    public ModelList<MemberModel?> ConstructorArguments = new();
     public bool CreateEarly;
 
-    public List<CallbackModel> OnSerializing = new();
-    public List<CallbackModel> OnSerialized = new();
-    public List<CallbackModel> OnDeserializing = new();
-    public List<CallbackModel> OnDeserialized = new();
+    public ModelList<CallbackModel> OnSerializing = new();
+    public ModelList<CallbackModel> OnSerialized = new();
+    public ModelList<CallbackModel> OnDeserializing = new();
+    public ModelList<CallbackModel> OnDeserialized = new();
 
-    public List<UnionCase> UnionCases = new();
+    public ModelList<UnionCase> UnionCases = new();
 
     public string CollectionElement = "";
     public string CollectionElementFormatter = "";
@@ -198,8 +220,8 @@ internal sealed class TypeModel
     public bool ConditionalFixed;
 
     /// <summary>
-    /// 型を具体的に書いたルート用フォーマッタ(入れ子クラス __ApexRootFormatter)を出す。非ジェネリックで登録できるクラス・インターフェース。
-    /// 参照型を FormatterAdapter / PackableFormatter(ジェネリック)で扱うと共有コードになり、呼び出しごとに実行時の検索が入るため。
+    /// 登録可能なクラス・インターフェースと、一部の可変長構造体に具体型のルート用フォーマッタを生成する。
+    /// 公開 API からの読み書きで FormatterAdapter 経由の呼び出しを省く。
     /// </summary>
     public bool EmitRootFormatter;
 
@@ -207,7 +229,62 @@ internal sealed class TypeModel
     public bool FixedRawEligible;
 
     /// <summary>FixedStruct: 実行時に AND する入れ子構造体の条件式。</summary>
-    public List<string> FixedRawConditions = new();
+    public ModelList<string> FixedRawConditions = new();
+
+    public string Namespace = "";
+    public string DeclarationKeyword = "";
+    public ModelList<string> Containers = new();
+    public bool AllowsNestedRawFields;
+    public bool CanDeclareCollectionElement;
+    public bool CanDeclareNonNullWireSize;
+    public bool HasConstructor;
+
+    // Detach the completed emission model from this compilation before incremental comparison.
+    internal void FinishAnalysis()
+    {
+        Namespace = Symbol.ContainingNamespace.IsGlobalNamespace ? "" : Symbol.ContainingNamespace.ToDisplayString();
+        DeclarationKeyword = Keyword(Symbol);
+        for (var c = Symbol.ContainingType; c is not null; c = c.ContainingType)
+            Containers.Insert(0, $"{Keyword(c)} {TypeAnalyzer.SelfName(c)}");
+        bool directObject = Symbol.BaseType?.SpecialType == SpecialType.System_Object;
+        AllowsNestedRawFields = directObject && !Symbol.IsAbstract && !Symbol.IsComImport
+            && !Symbol.GetMembers().OfType<IMethodSymbol>().Any(m => m.MethodKind == MethodKind.Destructor);
+        CanDeclareCollectionElement = !Symbol.IsGenericType && Symbol.GetMembers("__ApexCollectionElement").IsEmpty;
+        CanDeclareNonNullWireSize = directObject && Symbol.GetMembers("__ApexNonNullWireSize").IsEmpty;
+        HasConstructor = Constructor is not null;
+        foreach (var member in Members) member.FinishAnalysis();
+        Constructor = null;
+        Symbol = null!;
+    }
+
+    private static string Keyword(INamedTypeSymbol symbol)
+    {
+        if (symbol.TypeKind == TypeKind.Interface) return "interface";
+        if (symbol.TypeKind == TypeKind.Struct) return symbol.IsRecord ? "record struct" : "struct";
+        return symbol.IsRecord ? "record" : "class";
+    }
 
     public int MinBodySize => Kind == PackKind.FixedStruct ? FixedBytes : MaskBytes + FixedBytes;
+}
+
+// Built during analysis, then published read-only to the incremental pipeline.
+internal sealed class ModelList<T> : List<T>, IEquatable<ModelList<T>>
+{
+    public ModelList() { }
+    public ModelList(IEnumerable<T> values) : base(values) { }
+    public bool Equals(ModelList<T>? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null || Count != other.Count) return false;
+        for (int i = 0; i < Count; i++)
+            if (!EqualityComparer<T>.Default.Equals(this[i], other[i])) return false;
+        return true;
+    }
+    public override bool Equals(object? obj) => obj is ModelList<T> other && Equals(other);
+    public override int GetHashCode()
+    {
+        int hash = 17;
+        foreach (var item in this) hash = unchecked(hash * 31 + (item?.GetHashCode() ?? 0));
+        return hash;
+    }
 }

@@ -17,18 +17,32 @@ public class FixedIntDictionaryWireTests
     {
         var dictionary = new Dictionary<int, int>();
         var sorted = new SortedDictionary<int, int>();
+        var sortedList = new SortedList<int, int>(Comparer<int>.Create((left, right) => right.CompareTo(left)));
         for (int index = count - 1; index >= 0; index--)
         {
             int key = index - count / 2;
             dictionary.Add(key, unchecked(key * 16777619));
             sorted.Add(key, dictionary[key]);
+            sortedList.Add(key, dictionary[key]);
         }
 
         AssertWire(dictionary, dictionary);
         AssertWire(sorted, sorted);
+        AssertWire(sortedList, sortedList, roundTrip: false);
+        var restored = ApexPackSerializer.Deserialize<SortedList<int, int>>(ApexPackSerializer.Serialize(sortedList));
+        Assert.Equal(sorted.ToArray(), restored!.ToArray());
     }
 
-    private static void AssertWire<T>(T input, IReadOnlyCollection<KeyValuePair<int, int>> pairs)
+    [Fact]
+    public void ShortSortedListDestinationKeepsTheCompletedKey()
+    {
+        var input = new SortedList<int, int> { [0x44332211] = 42 };
+        var output = new byte[6];
+        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Serialize(output.AsSpan(), input));
+        Assert.Equal(new byte[] { 2, 0x11, 0x22, 0x33, 0x44, 0 }, output);
+    }
+
+    private static void AssertWire<T>(T input, IReadOnlyCollection<KeyValuePair<int, int>> pairs, bool roundTrip = true)
     {
         uint countHeader = (uint)pairs.Count + 1;
         int headerSize = ApexWire.CompactSize(countHeader);
@@ -48,6 +62,7 @@ public class FixedIntDictionaryWireTests
         var exact = new byte[expected.Length];
         Assert.Equal(expected.Length, ApexPackSerializer.Serialize(exact.AsSpan(), input));
         Assert.Equal(expected, exact);
-        Assert.Equal(expected, ApexPackSerializer.Serialize(ApexPackSerializer.Deserialize<T>(expected)));
+        if (roundTrip)
+            Assert.Equal(expected, ApexPackSerializer.Serialize(ApexPackSerializer.Deserialize<T>(expected)));
     }
 }

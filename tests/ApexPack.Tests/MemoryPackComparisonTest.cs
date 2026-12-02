@@ -122,6 +122,23 @@ public class MemoryPackComparisonTest
         Assert.Null(apexResult.Bio);
     }
 
+    [Theory]
+    [InlineData(false, false, false, "010000000000")]
+    [InlineData(false, false, true,  "8100000000000807060504030201")]
+    [InlineData(false, true, false,  "410000000000000000000000F83F")]
+    [InlineData(true, true, true,    "E1000000000004030201000000000000F83F0807060504030201")]
+    public void SparseNullable_OnlyPresentScalarsOccupyWireBytes(bool level, bool rating, bool balance, string expectedHex)
+    {
+        var model = new SparseNullableModel
+        {
+            Level = level ? 0x01020304 : null,
+            Rating = rating ? 1.5 : null,
+            Balance = balance ? 0x0102030405060708L : null
+        };
+
+        Assert.Equal(Convert.FromHexString(expectedHex), ApexPackSerializer.Serialize(model));
+    }
+
     [Fact]
     public void SparseNullable_WithValues_ApexPackMaintainsCorrectnessAndCompaction()
     {

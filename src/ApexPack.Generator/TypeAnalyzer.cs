@@ -11,7 +11,7 @@ namespace ApexPack.Generator;
 /// [ApexPackable] 型を解析して <see cref="TypeModel"/> を作る。型からフォーマッタ式への対応もここに置く
 /// (実行時の ApexFormatterResolver と同じ対応を保つこと)。
 /// </summary>
-internal sealed class TypeAnalyzer
+internal sealed partial class TypeAnalyzer
 {
     private const string Ns = "global::ApexPack.";
 
@@ -183,66 +183,6 @@ internal sealed class TypeAnalyzer
         }
         return null;
     }
-
-    private static readonly Dictionary<string, string> OneArg = new()
-    {
-        ["System.Collections.Generic.List<T>"] = "ListFormatter",
-        ["System.Memory<T>"] = "MemoryFormatter",
-        ["System.ReadOnlyMemory<T>"] = "ReadOnlyMemoryFormatter",
-        ["System.ArraySegment<T>"] = "ArraySegmentFormatter",
-        ["System.Buffers.ReadOnlySequence<T>"] = "ReadOnlySequenceFormatter",
-        ["System.Collections.Generic.LinkedList<T>"] = "LinkedListFormatter",
-        ["System.Collections.Generic.Queue<T>"] = "QueueFormatter",
-        ["System.Collections.Generic.Stack<T>"] = "StackFormatter",
-        ["System.Collections.Generic.HashSet<T>"] = "HashSetFormatter",
-        ["System.Collections.Generic.SortedSet<T>"] = "SortedSetFormatter",
-        ["System.Collections.ObjectModel.Collection<T>"] = "CollectionFormatter",
-        ["System.Collections.ObjectModel.ReadOnlyCollection<T>"] = "ReadOnlyCollectionFormatter",
-        ["System.Collections.ObjectModel.ObservableCollection<T>"] = "ObservableCollectionFormatter",
-        ["System.Collections.ObjectModel.ReadOnlyObservableCollection<T>"] = "ReadOnlyObservableCollectionFormatter",
-        ["System.Collections.Concurrent.ConcurrentQueue<T>"] = "ConcurrentQueueFormatter",
-        ["System.Collections.Concurrent.ConcurrentStack<T>"] = "ConcurrentStackFormatter",
-        ["System.Collections.Concurrent.ConcurrentBag<T>"] = "ConcurrentBagFormatter",
-        ["System.Collections.Concurrent.BlockingCollection<T>"] = "BlockingCollectionFormatter",
-        ["System.Collections.Generic.IEnumerable<out T>"] = "EnumerableFormatter",
-        ["System.Collections.Generic.IReadOnlyCollection<out T>"] = "ReadOnlyCollectionInterfaceFormatter",
-        ["System.Collections.Generic.IReadOnlyList<out T>"] = "ReadOnlyListInterfaceFormatter",
-        ["System.Collections.Generic.ICollection<T>"] = "CollectionInterfaceFormatter",
-        ["System.Collections.Generic.IList<T>"] = "ListInterfaceFormatter",
-        ["System.Collections.Generic.ISet<T>"] = "SetInterfaceFormatter",
-        ["System.Collections.Generic.IReadOnlySet<T>"] = "ReadOnlySetInterfaceFormatter",
-        ["System.Collections.Immutable.ImmutableArray<T>"] = "ImmutableArrayFormatter",
-        ["System.Collections.Immutable.ImmutableList<T>"] = "ImmutableListFormatter",
-        ["System.Collections.Immutable.ImmutableQueue<T>"] = "ImmutableQueueFormatter",
-        ["System.Collections.Immutable.ImmutableStack<T>"] = "ImmutableStackFormatter",
-        ["System.Collections.Immutable.ImmutableHashSet<T>"] = "ImmutableHashSetFormatter",
-        ["System.Collections.Immutable.ImmutableSortedSet<T>"] = "ImmutableSortedSetFormatter",
-        ["System.Collections.Immutable.IImmutableList<T>"] = "ImmutableListInterfaceFormatter",
-        ["System.Collections.Immutable.IImmutableQueue<T>"] = "ImmutableQueueInterfaceFormatter",
-        ["System.Collections.Immutable.IImmutableStack<T>"] = "ImmutableStackInterfaceFormatter",
-        ["System.Collections.Immutable.IImmutableSet<T>"] = "ImmutableSetInterfaceFormatter",
-        ["System.Lazy<T>"] = "LazyFormatter",
-        ["System.Collections.Frozen.FrozenSet<T>"] = "FrozenSetFormatter",
-    };
-
-    private static readonly Dictionary<string, string> TwoArg = new()
-    {
-        ["System.Collections.Generic.Dictionary<TKey, TValue>"] = "DictionaryFormatter",
-        ["System.Collections.Generic.SortedDictionary<TKey, TValue>"] = "SortedDictionaryFormatter",
-        ["System.Collections.Generic.SortedList<TKey, TValue>"] = "SortedListFormatter",
-        ["System.Collections.Concurrent.ConcurrentDictionary<TKey, TValue>"] = "ConcurrentDictionaryFormatter",
-        ["System.Collections.ObjectModel.ReadOnlyDictionary<TKey, TValue>"] = "ReadOnlyDictionaryFormatter",
-        ["System.Collections.Generic.IDictionary<TKey, TValue>"] = "DictionaryInterfaceFormatter",
-        ["System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>"] = "ReadOnlyDictionaryInterfaceFormatter",
-        ["System.Collections.Immutable.ImmutableDictionary<TKey, TValue>"] = "ImmutableDictionaryFormatter",
-        ["System.Collections.Immutable.ImmutableSortedDictionary<TKey, TValue>"] = "ImmutableSortedDictionaryFormatter",
-        ["System.Collections.Immutable.IImmutableDictionary<TKey, TValue>"] = "ImmutableDictionaryInterfaceFormatter",
-        ["System.Collections.Generic.PriorityQueue<TElement, TPriority>"] = "PriorityQueueFormatter",
-        ["System.Collections.Frozen.FrozenDictionary<TKey, TValue>"] = "FrozenDictionaryFormatter",
-        ["System.Collections.Generic.KeyValuePair<TKey, TValue>"] = "KeyValuePairFormatter",
-        ["System.Linq.ILookup<TKey, TElement>"] = "LookupFormatter",
-        ["System.Linq.IGrouping<out TKey, out TElement>"] = "GroupingFormatter",
-    };
 
     private static readonly Dictionary<string, string> Simple = new()
     {
@@ -624,7 +564,7 @@ internal sealed class TypeAnalyzer
             : $"組み込み属性フォーマッタ([{name}])";
     }
 
-    private static string SelfName(INamedTypeSymbol symbol)
+    internal static string SelfName(INamedTypeSymbol symbol)
         => symbol.TypeParameters.Length == 0
             ? EscapeIdentifier(symbol.Name)
             : $"{EscapeIdentifier(symbol.Name)}<{string.Join(", ", symbol.TypeParameters.Select(t => t.Name))}>";
@@ -674,7 +614,7 @@ internal sealed class TypeAnalyzer
         }
 
         // 派生の深い型から照合する(基底型の case が派生型を先に捕まえないように)
-        model.UnionCases = model.UnionCases.OrderByDescending(c => c.Depth).ThenBy(c => c.Tag).ToList();
+        model.UnionCases = new(model.UnionCases.OrderByDescending(c => c.Depth).ThenBy(c => c.Tag));
         return true;
     }
 
@@ -739,7 +679,7 @@ internal sealed class TypeAnalyzer
         }
         hierarchy.Reverse();
 
-        var members = new List<MemberModel>();
+        var members = new ModelList<MemberModel>();
         foreach (var type in hierarchy)
         {
             foreach (var member in type.GetMembers())
@@ -811,7 +751,7 @@ internal sealed class TypeAnalyzer
             Report(Diagnostics.InvalidOrder, model.Symbol, model.Symbol.Name);
             return false;
         }
-        model.Members = ordered.OrderBy(x => x.Order).Select(x => x.Member).ToList();
+        model.Members = new(ordered.OrderBy(x => x.Order).Select(x => x.Member));
         for (int i = 0; i < model.Members.Count; i++) model.Members[i].Order = i;
         return true;
     }
@@ -875,7 +815,7 @@ internal sealed class TypeAnalyzer
         }
 
         // コンストラクタでも代入でも設定できないメンバーは直列化しない
-        model.Members = model.Members.Where(m => m.CtorParameterIndex >= 0 || m.CanSetAfterConstruction || m.IsInitOnly).ToList();
+        model.Members = new(model.Members.Where(m => m.CtorParameterIndex >= 0 || m.CanSetAfterConstruction || m.IsInitOnly));
         for (int i = 0; i < model.Members.Count; i++) model.Members[i].Order = i;
 
         model.CreateEarly = !model.IsValueType
