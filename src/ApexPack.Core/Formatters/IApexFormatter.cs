@@ -426,8 +426,14 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         }
 
         var reader = new ApexSpanReader(source);
-#if NET10_0_OR_GREATER
+#if NET9_0
+        // A canonical three-byte count starts at 252 elements. Short inputs can skip the header probe.
+        const int minimumMediumIntArraySize = 3 + (int)ApexWire.CompactOneByteMax * sizeof(int);
+#endif
         if (typeof(TFormatter) == typeof(ArrayFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian
+#if NET9_0
+            && source.Length >= minimumMediumIntArraySize
+#endif
             && reader.TryReadMediumCollectionBody(sizeof(int), out int count, out var body))
         {
             int[] values = GC.AllocateUninitializedArray<int>(count);
@@ -437,7 +443,6 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             // This formatter implements IApexFormatter<int[]?>, so T is int[].
             return Unsafe.As<int[], T>(ref values);
         }
-#endif
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         T value = TFormatter.Read(ref reader, ref tracker, ref guard);
