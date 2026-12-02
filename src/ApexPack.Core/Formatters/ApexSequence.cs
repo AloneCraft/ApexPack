@@ -456,9 +456,44 @@ public static class ApexSequence
                 WriteCollection<TWriter, TTracker, T, TFormatter>(ref writer, collection, ref tracker);
                 return;
             default:
-                var buffer = new List<T>(source);
-                WriteSpan<TWriter, TTracker, T, TFormatter>(ref writer, CollectionsMarshal.AsSpan(buffer), ref tracker);
+                WriteUnknownCount<TWriter, TTracker, T, TFormatter>(ref writer, source, ref tracker);
                 return;
+        }
+    }
+
+    private static void WriteUnknownCount<TWriter, TTracker, T, TFormatter>(ref TWriter writer, IEnumerable<T> source, ref TTracker tracker)
+        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TFormatter : IApexFormatter<T>
+    {
+        var pool = ArrayPool<T>.Shared;
+        bool clear = RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+        T[] buffer = Array.Empty<T>();
+        int count = 0;
+        try
+        {
+            // 列挙子の Dispose に副作用があっても、従来どおり列挙完了後の値を書く。
+            foreach (T item in source)
+            {
+                if (count == buffer.Length)
+                {
+                    if (count == Array.MaxLength) throw new OutOfMemoryException();
+                    int capacity = (int)Math.Clamp((long)count * 2, 16, Array.MaxLength);
+                    T[] next = pool.Rent(capacity);
+                    if (count > 0)
+                    {
+                        buffer.AsSpan().CopyTo(next);
+                        pool.Return(buffer, clear);
+                    }
+                    buffer = next;
+                }
+                buffer[count++] = item;
+            }
+            WriteSpan<TWriter, TTracker, T, TFormatter>(ref writer, buffer.AsSpan(0, count), ref tracker);
+        }
+        finally
+        {
+            if (buffer.Length > 0) pool.Return(buffer, clear);
         }
     }
 

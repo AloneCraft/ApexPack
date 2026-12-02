@@ -30,12 +30,13 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                 return single;
             }
             int bodyLength = length * Unsafe.SizeOf<T>();
-            var result = GC.AllocateUninitializedArray<byte>(1 + bodyLength);
-            result[0] = (byte)(length + 1);
+            var result = new byte[1 + bodyLength];
+            ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
+            header = (byte)(length + 1);
             if (length > 0)
             {
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-                MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(result.AsSpan(1));
+                Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 1), ref source, (uint)bodyLength);
             }
             return result;
         }
@@ -111,13 +112,31 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
             reader = new ApexSpanReader(source);
         }
 #elif NET10_0
-        if (reader.TryReadFixedBody(2, Unsafe.SizeOf<T>(), out var singleBody))
+        if (source is [var header, ..] && header <= ApexWire.CompactOneByteMax)
         {
-            var single = new T[1];
-            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(single));
-            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(singleBody), (uint)Unsafe.SizeOf<T>());
-            consumed = reader.Consumed;
-            return single;
+            int length = header - 1;
+            if (length <= 0)
+            {
+                consumed = 1;
+                return length == 0 ? Array.Empty<T>() : null;
+            }
+            int byteCount = length * Unsafe.SizeOf<T>();
+            if (byteCount < source.Length && (length == 1 || (uint)T.ApexMinBodySize <= (uint)Unsafe.SizeOf<T>()))
+            {
+                ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(source), 1);
+                consumed = 1 + byteCount;
+                if (length == 1)
+                {
+                    var single = new T[1];
+                    ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(single));
+                    Unsafe.CopyBlockUnaligned(ref destination, ref first, (uint)Unsafe.SizeOf<T>());
+                    return single;
+                }
+                var items = new T[length];
+                ref byte target = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+                Unsafe.CopyBlockUnaligned(ref target, ref first, (uint)byteCount);
+                return items;
+            }
         }
         if (s_elementSize == 16 && reader.TryReadMediumCollectionBody(16, out int count, out var body))
         {

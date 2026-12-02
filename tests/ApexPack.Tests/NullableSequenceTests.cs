@@ -143,6 +143,22 @@ public class NullableSequenceTests
     }
 
     [Fact]
+    public void Int32_SparseSuffix_DoesNotReadPastPackedValues()
+    {
+        // 8値に満たない末尾と長い null 区間が同時にある。終端は群の境界と部分群の両方。
+        foreach (int count in new[] { 512, 515 })
+        {
+            var values = new int?[count];
+            for (int i = 0; i < 31; i++) values[i] = int.MinValue + i;
+            for (int tail = 0; tail <= 8; tail++)
+            {
+                if (tail > 0) values[count - tail] = tail;
+                Check(values, sizeof(int), BitConverter.GetBytes);
+            }
+        }
+    }
+
+    [Fact]
     public void NonCanonicalPadding_IsIgnored()
     {
         // Nullable<int> の詰め物バイトに値が入っていても、HasValue は先頭バイトだけで判定する

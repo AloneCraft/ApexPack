@@ -162,6 +162,8 @@ internal static class NullableVector<T> where T : struct
         return offset;
     }
 
+    // 1回の呼び出しで配列全体を処理するため、読み書きのAVX2ループは初回から最適化する。
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Write32<TWriter>(ref byte source, int count, ref byte bitmap, ref byte values, out int processed)
         where TWriter : struct, IApexBufferWriter, allows ref struct
     {
@@ -262,6 +264,7 @@ internal static class NullableVector<T> where T : struct
         return offset;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Read32(ref byte destination, int count, ref byte bitmap, ref byte values, int valuesLength, out int processed)
     {
         ref Vector256<int> indicesByByte = ref MemoryMarshal.GetArrayDataReference(Nullable32Tables.Expand32);

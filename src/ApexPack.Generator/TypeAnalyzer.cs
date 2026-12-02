@@ -85,7 +85,11 @@ internal sealed partial class TypeAnalyzer
     public bool IsPackable(ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol named) return false;
-        if (GetPackableAttribute(named) is not null) return true;
+        return GetPackableAttribute(named) is not null || ImplementsPackable(named);
+    }
+
+    private bool ImplementsPackable(INamedTypeSymbol named)
+    {
         if (_packableInterface is null) return false;
         foreach (var i in named.AllInterfaces)
         {
@@ -921,9 +925,19 @@ internal sealed partial class TypeAnalyzer
             }
 
             m.Encoding = MemberEncoding.Variable;
-            m.Formatter = !type.IsValueType && type is not ITypeParameterSymbol && IsPackable(type)
-                ? $"{Ns}PackableNonNullFormatter<{Name(type)}>"
-                : Formatter(type, m.Symbol);
+            if (!type.IsValueType && type is INamedTypeSymbol named && IsPackable(named))
+            {
+                m.Formatter = $"{Ns}PackableNonNullFormatter<{Name(type)}>";
+                // A source-generated concrete class supplies these methods directly. Preserve static
+                // interface dispatch for hand-written implementations and for other assemblies.
+                m.CallGeneratedNonNull = named.TypeKind == TypeKind.Class && !named.IsAbstract && !named.DeclaringSyntaxReferences.IsEmpty
+                    && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
+                    && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
+            }
+            else
+            {
+                m.Formatter = Formatter(type, m.Symbol);
+            }
             m.BitGuarded = nullableReference;
         }
 

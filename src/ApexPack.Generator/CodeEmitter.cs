@@ -1203,7 +1203,8 @@ internal sealed class CodeEmitter
             switch (m.Encoding)
             {
                 case MemberEncoding.Variable:
-                    L($"{(m.BitGuarded ? $"if ({m.Local} is not null) " : "")}{m.Formatter}.Write(ref writer, in {m.Local}, ref tracker);");
+                    string writeMethod = m.CallGeneratedNonNull ? $"{m.TypeName}.SerializeNonNull" : $"{m.Formatter}.Write";
+                    L($"{(m.BitGuarded ? $"if ({m.Local} is not null) " : "")}{writeMethod}(ref writer, in {m.Local}, ref tracker);");
                     break;
                 case MemberEncoding.NullableVariable:
                     Open($"if ({m.Local}.HasValue)");
@@ -1328,6 +1329,12 @@ internal sealed class CodeEmitter
         {
             switch (m.Encoding)
             {
+                case MemberEncoding.Variable when m.CallGeneratedNonNull:
+                    if (m.BitGuarded) L($"{m.TypeName} {m.Local} = default!;");
+                    string condition = m.BitGuarded ? $"if ({MaskTest(m)}) " : "";
+                    string target = m.BitGuarded ? m.Local : $"{m.TypeName} {m.Local}";
+                    L($"{condition}{m.TypeName}.DeserializeNonNull(ref reader, out {target}, ref tracker, ref guard);");
+                    break;
                 case MemberEncoding.Variable when m.BitGuarded:
                     L($"{m.TypeName} {m.Local} = default!;");
                     L($"if ({MaskTest(m)}) {m.Local} = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");

@@ -74,6 +74,27 @@ public class SortedDictionaryAscendingTests
     }
 
     [Fact]
+    public void ReferenceDictionaryWithOutOfOrderSuffixSurvivesAnotherRead()
+    {
+        const int split = Count / 2;
+        var source = new Dictionary<int, AscendingValue?>();
+        for (int i = 0; i < Count; i++)
+        {
+            int key = i == split ? i + 1 : i == split + 1 ? i - 1 : i;
+            source.Add(key, key % 4 == 0 ? null : new AscendingValue { A = key });
+        }
+        byte[] unsorted = ApexPackSerializer.Serialize(source);
+        var first = ApexPackSerializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted, out int consumed);
+        Assert.Equal(unsorted.Length, consumed);
+
+        var second = ApexPackSerializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted);
+        second[split + 1]!.A = -1;
+        Assert.Equal(split + 1, first[split + 1]!.A);
+        Assert.Equal(ApexPackSerializer.Serialize(new SortedDictionary<int, AscendingValue?>(source)),
+            ApexPackSerializer.Serialize(first));
+    }
+
+    [Fact]
     public void DuplicateIntPairAndTruncatedBodyKeepReaderPosition()
     {
         var source = new Dictionary<int, int>();

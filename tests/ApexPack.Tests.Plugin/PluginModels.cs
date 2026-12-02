@@ -141,7 +141,12 @@ public static class PluginEntry
         ApexFormatterRegistry.RegisterGeneric(typeof(PluginBox<>), typeof(PluginBoxFormatter<>));
         var h = ApexPackSerializer.Deserialize<PluginBox<PluginChild>>(ApexPackSerializer.Serialize(new PluginBox<PluginChild> { Value = new PluginChild { Value = 8 } }));
 
-        bool ok = a.Children[0].Value == 2 && a.Map!["k"].Value == 3 && ((PluginCircle)a.Shape!).Radius == 4
+        var sorted = new SortedDictionary<int, PluginChild>();
+        for (int i = 0; i < 1024; i++) sorted.Add(i, new PluginChild { Value = i });
+        var restoredSorted = ApexPackSerializer.Deserialize<SortedDictionary<int, PluginChild>>(ApexPackSerializer.Serialize(sorted));
+
+        bool ok = restoredSorted.Count == sorted.Count && restoredSorted[1023].Value == 1023
+            && a.Children[0].Value == 2 && a.Map!["k"].Value == 3 && ((PluginCircle)a.Shape!).Radius == 4
             && a.Kind == typeof(PluginChild) && a.Optional![1]!.Value == 5
             && b.Count == 2 && ReferenceEquals(c, c.Next!.Next) && d.Length == 100 && e.Kind == typeof(PluginChild)
             && ReferenceEquals(f.Nodes![0], f.Nodes[1]) && ((PluginDynamicCase)g).Value == 7 && h.Value!.Value == 8;

@@ -74,6 +74,7 @@ internal sealed record MemberModel
 
     /// <summary>Variable / NullableVariable / InlineCollection の要素で使うフォーマッタ型。</summary>
     public string Formatter = "";
+    public bool CallGeneratedNonNull;
 
     /// <summary>
     /// null を取り得る参照型メンバー(Variable / InlineCollection)。null はマスクの 1 ビットで表し、本体は非 null のときだけ書く。

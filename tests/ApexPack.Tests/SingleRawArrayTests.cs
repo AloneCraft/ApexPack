@@ -38,6 +38,22 @@ public class SingleRawArrayTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(33)]
+    [InlineData(251)]
+    public void ShortFixedArrayPreservesDistinctElements(int count)
+    {
+        var values = Enumerable.Range(0, count)
+            .Select(i => new ShortArrayPair { First = i, Second = ~((long)i << 32) })
+            .ToArray();
+        byte[] expected = new byte[1 + 16 * count];
+        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(expected.AsSpan(), values));
+        Assert.Equal(expected, ApexPackSerializer.Serialize(values));
+        Assert.Equal(values, ApexPackSerializer.Deserialize<ShortArrayPair[]>([.. expected, 42], out int consumed));
+        Assert.Equal(expected.Length, consumed);
+    }
+
+    [Theory]
     [InlineData(511)]
     [InlineData(512)]
     [InlineData(513)]

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -48,54 +49,69 @@ internal static class SortedDictionaryAscending
 
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
-        var pairs = new KeyValuePair<TKey, TValue>[TargetCount];
-        int previous = 0;
-        for (int i = 0; i < pairs.Length; i++)
+        var pool = ArrayPool<KeyValuePair<TKey, TValue>>.Shared;
+        var pairs = pool.Rent(TargetCount);
+        try
         {
-            TKey key = FK.Read(ref reader, ref tracker, ref guard);
-            TValue value = FV.Read(ref reader, ref tracker, ref guard);
-            int current = Unsafe.As<TKey, int>(ref key);
-            if (i > 0 && current <= previous)
+            int previous = 0;
+            for (int i = 0; i < TargetCount; i++)
             {
-                // 値を読んだ位置でAddに戻す。値のコールバックや重複キーの発生順を変えない。
-                var dictionary = build(pairs, i);
-                dictionary.Add(key, value);
-                for (int j = i + 1; j < pairs.Length; j++)
+                TKey key = FK.Read(ref reader, ref tracker, ref guard);
+                TValue value = FV.Read(ref reader, ref tracker, ref guard);
+                int current = Unsafe.As<TKey, int>(ref key);
+                if (i > 0 && current <= previous)
                 {
-                    TKey nextKey = FK.Read(ref reader, ref tracker, ref guard);
-                    TValue nextValue = FV.Read(ref reader, ref tracker, ref guard);
-                    dictionary.Add(nextKey, nextValue);
+                    // 値を読んだ位置でAddに戻す。値のコールバックや重複キーの発生順を変えない。
+                    var dictionary = build(pairs, i);
+                    dictionary.Add(key, value);
+                    for (int j = i + 1; j < TargetCount; j++)
+                    {
+                        TKey nextKey = FK.Read(ref reader, ref tracker, ref guard);
+                        TValue nextValue = FV.Read(ref reader, ref tracker, ref guard);
+                        dictionary.Add(nextKey, nextValue);
+                    }
+                    return dictionary;
                 }
-                return dictionary;
+                pairs[i] = new(key, value);
+                previous = current;
             }
-            pairs[i] = new(key, value);
-            previous = current;
+            return build(pairs, TargetCount);
         }
-        return build(pairs, pairs.Length);
+        finally
+        {
+            pool.Return(pairs, clearArray: true);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SortedDictionary<int, int>? TryBuildInt(ref readonly byte body)
     {
         if (Tree<int, int>.Create is not { } build) return null;
-        var pairs = ReadIntPairs(in body);
-        return pairs is null ? null : build(pairs, pairs.Length);
+        var pool = ArrayPool<KeyValuePair<int, int>>.Shared;
+        var pairs = pool.Rent(TargetCount);
+        try
+        {
+            return TryFillIntPairs(in body, pairs) ? build(pairs, TargetCount) : null;
+        }
+        finally
+        {
+            pool.Return(pairs);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static KeyValuePair<int, int>[]? ReadIntPairs(ref readonly byte body)
+    private static bool TryFillIntPairs(ref readonly byte body, KeyValuePair<int, int>[] pairs)
     {
-        var pairs = new KeyValuePair<int, int>[TargetCount];
         int previous = 0;
-        for (int i = 0; i < pairs.Length; i++)
+        for (int i = 0; i < TargetCount; i++)
         {
             ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), i * PairBytes));
             int key = unchecked((int)pair);
-            if (i > 0 && key <= previous) return null;
+            if (i > 0 && key <= previous) return false;
             pairs[i] = new(key, unchecked((int)(pair >> 32)));
             previous = key;
         }
-        return pairs;
+        return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

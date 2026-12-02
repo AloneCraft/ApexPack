@@ -206,6 +206,15 @@ public class WireFormatTests
     }
 
     [Fact]
+    public void NestedObjectMembers_HonorExplicitNonNullMethods()
+    {
+        var value = new ExplicitChildHolder { Child = new() { Value = 42 } };
+        byte[] bytes = [1, 43];
+        Assert.Equal(bytes, ApexPackSerializer.Serialize(value));
+        Assert.Equal(42, ApexPackSerializer.Deserialize<ExplicitChildHolder>(bytes).Child.Value);
+    }
+
+    [Fact]
     public void ObliviousReferenceMembers_AreTreatedAsNullable()
     {
         var value = new ObliviousModel { Text = null, Child = null };
@@ -355,6 +364,26 @@ public partial class Bits65
 public partial class Leaf
 {
     public int Value { get; set; }
+}
+
+[ApexPackable]
+public partial class ExplicitChildHolder
+{
+    public ExplicitNonNullChild Child = null!;
+}
+
+[ApexPackable]
+public partial class ExplicitNonNullChild : ISerializePackable<ExplicitNonNullChild>
+{
+    public byte Value;
+
+    static void ISerializePackable<ExplicitNonNullChild>.SerializeNonNull<TWriter, TTracker>(
+        ref TWriter writer, scoped in ExplicitNonNullChild value, ref TTracker tracker)
+        => writer.GetSpanRef(1) = (byte)(value.Value + 1);
+
+    static void ISerializePackable<ExplicitNonNullChild>.DeserializeNonNull<TReader, TTracker, TGuard>(
+        ref TReader reader, scoped out ExplicitNonNullChild value, ref TTracker tracker, ref TGuard guard)
+        => value = new() { Value = (byte)(reader.GetSpanRef(1) - 1) };
 }
 
 [ApexPackable]

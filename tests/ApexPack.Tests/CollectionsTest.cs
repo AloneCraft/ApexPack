@@ -8,6 +8,45 @@ namespace ApexPack.Tests;
 
 public class CollectionsTest
 {
+    [Fact]
+    public void UnknownCount_WritesAfterEnumeratorDisposal()
+    {
+        var shared = new Leaf();
+        IEnumerable<Leaf> Enumerate()
+        {
+            try
+            {
+                for (int i = 0; i < 33; i++) yield return shared;
+            }
+            finally
+            {
+                shared.Value = 42;
+            }
+        }
+
+        byte[] bytes = ApexPackSerializer.Serialize(Enumerate());
+        var restored = ApexPackSerializer.Deserialize<Leaf[]>(bytes);
+        Assert.Equal(33, restored.Length);
+        Assert.All(restored, leaf => Assert.Equal(42, leaf.Value));
+    }
+
+    [Fact]
+    public void UnknownCount_EnumerationFailureLeavesDestinationUntouched()
+    {
+        static IEnumerable<int> Fail()
+        {
+            for (int i = 0; i < 257; i++) yield return i;
+            throw new InvalidOperationException("enumeration failed");
+        }
+
+        byte[] destination = new byte[2048];
+        Array.Fill(destination, (byte)0xCC);
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            ApexPackSerializer.Serialize(destination.AsSpan(), Fail()));
+        Assert.Equal("enumeration failed", failure.Message);
+        Assert.All(destination, b => Assert.Equal((byte)0xCC, b));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -189,6 +189,11 @@ internal static class NullableSequence
         int count = destination.Length;
         int bitmapBytes = (int)(((uint)count + 7) >> 3);
         int size = TF.FixedSize;
+        if (bytes == 0 && size > 0)
+        {
+            destination.Clear();
+            return;
+        }
         ref byte values = ref Unsafe.AsRef(in source);
         ref T? dst = ref MemoryMarshal.GetReference(destination);
         int offset = 0;
