@@ -11,7 +11,6 @@
                 "-c",
                 "Release",
                 "-f",
-                "net11.0"
             ],
             "problemMatcher": "$msCompile"
         },
@@ -75,7 +74,6 @@
                 "-c",
                 "Release",
                 "-f",
-                "net11.0-browserwasm"
             ],
             "options": {
                 "env": {

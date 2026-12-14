@@ -4,6 +4,10 @@ Visual Studio と Visual Studio Code の両方で、次の実行対象を選ん�
 
 | 起動メニューの名前 | プロジェクト | ターゲットフレームワーク | 用途 |
 | --- | --- | --- | --- |
+| `.NET: Refactoring Benchmarks` | `benchmarks/ApexPack.RefactoringBenchmarks` | `net9.0` | Generator とランタイムの最適化前後を測る専用ベンチマーク |
+| `.NET: Launch BenchmarkGui (Desktop)` | `benchmarks/ApexPack.BenchmarkGui` | `net10.0-desktop` | Uno Platform (Skia Desktop) 版ベンチマーク・検証 GUI |
+| `.NET: Launch BenchmarkGui (Browser)` | `benchmarks/ApexPack.BenchmarkGui` | `net10.0-browserwasm` | Uno Platform (WebAssembly) 版ブラウザー動作確認 GUI |
+| `.NET: Launch Benchmarks (Console)` | `benchmarks/ApexPack.Benchmarks` | `net9.0` | コンソールベンチマーク / `--verify` / `--cli` / `--json` |
 | `.NET: Refactoring Benchmarks` | `benchmarks/ApexPack.RefactoringBenchmarks` | `net11.0` | Generator とランタイムの最適化前後を測る専用ベンチマーク |
 | `.NET: Launch BenchmarkGui (Desktop)` | `benchmarks/ApexPack.BenchmarkGui` | `net11.0-desktop` | Uno Platform (Skia Desktop) 版ベンチマーク・検証 GUI |
 | `.NET: Launch BenchmarkGui (Browser)` | `benchmarks/ApexPack.BenchmarkGui` | `net11.0-browserwasm` | Uno Platform (WebAssembly) 版ブラウザー動作確認 GUI |
@@ -11,6 +15,7 @@ Visual Studio と Visual Studio Code の両方で、次の実行対象を選ん�
 
 ## 必要な SDK・環境
 
+- `.NET 10 SDK` 以上（`ApexPack.BenchmarkGui` の `net10.0-desktop` / `net10.0-browserwasm` ビルドに必要）
 - `.NET 11 SDK` 以上（`ApexPack.BenchmarkGui` の `net11.0-desktop` / `net11.0-browserwasm` および各ベンチマークの `net11.0` ビルドに必要）
 - WebAssembly 実行パック（`Microsoft.NET.Runtime.WebAssembly.Sdk` / `wasm-tools`）
 - `ApexPack.BenchmarkGui` は `Uno.Sdk/7.0.22` Single Project 構成のため、Desktop（Skia）と Browser（WebAssembly）を同一プロジェクトから起動できます。
@@ -33,6 +38,8 @@ Visual Studio 2022 17.11 以降の共有プロファイルはリポジトリ直�
 
 リポジトリをワークスペースとして開き、実行とデバッグの構成メニューから同じ名前を選び、起動します（ベンチマーク計測時はデバッガーを付けない `Ctrl+F5` を推奨）。`.vscode/launch.json` が起動構成、`.vscode/tasks.json` が起動前に行う Release ビルドおよび WebAssembly 開発サーバー起動を定義します。
 
+- `.NET: Launch BenchmarkGui (Desktop)`: `net10.0-desktop` を Release ビルドして `coreclr` デバッガーで起動します。
+- `.NET: Launch BenchmarkGui (Browser)`: `net10.0-browserwasm` を Release ビルドして `http://localhost:5050` で WebAssembly ホストを起動し、ブラウザー（Edge）を開きます。
 - `.NET: Launch BenchmarkGui (Desktop)`: `net11.0-desktop` を Release ビルドして `coreclr` デバッガーで起動します。
 - `.NET: Launch BenchmarkGui (Browser)`: `net11.0-browserwasm` を Release ビルドして `http://localhost:5050` で WebAssembly ホストを起動し、ブラウザー（Edge）を開きます。
 
@@ -40,9 +47,11 @@ Visual Studio 2022 17.11 以降の共有プロファイルはリポジトリ直�
 
 ```powershell
 # Desktop (Skia)
+dotnet run --project benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj -c Release -f net10.0-desktop
 dotnet run --project benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj -c Release -f net11.0-desktop
 
 # Browser (WebAssembly)
+dotnet run --project benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj -c Release -f net10.0-browserwasm
 dotnet run --project benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj -c Release -f net11.0-browserwasm
 ```
 
