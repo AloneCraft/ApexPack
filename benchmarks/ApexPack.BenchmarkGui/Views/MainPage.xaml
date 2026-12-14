@@ -1,0 +1,67 @@
+<Page x:Class="ApexPack.BenchmarkGui.Views.MainPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:views="using:ApexPack.BenchmarkGui.Views"
+      Background="{StaticResource MochaBaseBrush}"
+      RequestedTheme="Dark">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Navigation Tabs -->
+        <Border Grid.Row="0"
+                Background="{StaticResource MochaCrustBrush}"
+                BorderBrush="{StaticResource MochaSurface0Brush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,8,16,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+                    <Button Content="ベンチマーク"
+                            Command="{x:Bind ViewModel.SelectBenchmarkTabCommand}"
+                            Background="{x:Bind views:UiHelpers.TopTabBackground(ViewModel.IsBenchmarkTabActive), Mode=OneWay}"
+                            Foreground="{x:Bind views:UiHelpers.TopTabForeground(ViewModel.IsBenchmarkTabActive), Mode=OneWay}"
+                            BorderBrush="{StaticResource MochaSurface0Brush}"
+                            BorderThickness="1,1,1,0"
+                            CornerRadius="6,6,0,0"
+                            Padding="16,7"
+                            FontWeight="SemiBold"
+                            FontSize="12" />
+                    <Button Content="MemoryPack テスト比較"
+                            Command="{x:Bind ViewModel.SelectUpstreamTabCommand}"
+                            Background="{x:Bind views:UiHelpers.TopTabBackground(ViewModel.IsUpstreamTabActive), Mode=OneWay}"
+                            Foreground="{x:Bind views:UiHelpers.TopTabForeground(ViewModel.IsUpstreamTabActive), Mode=OneWay}"
+                            BorderBrush="{StaticResource MochaSurface0Brush}"
+                            BorderThickness="1,1,1,0"
+                            CornerRadius="6,6,0,0"
+                            Padding="16,7"
+                            FontWeight="SemiBold"
+                            FontSize="12" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="2"
+                           Text="{x:Bind ViewModel.RuntimeBadgeText, Mode=OneTime}"
+                           Foreground="{StaticResource MochaOverlay0Brush}"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           Margin="0,0,0,6" />
+            </Grid>
+        </Border>
+
+        <!-- Tab Content (kept alive to preserve streamed rows & filters across tab switches) -->
+        <Grid Grid.Row="1">
+            <views:BenchmarkDashboardView x:Name="BenchmarkView"
+                                          Visibility="{x:Bind views:UiHelpers.VisibleWhen(ViewModel.IsBenchmarkTabActive), Mode=OneWay}" />
+            <views:UpstreamComparisonView x:Name="UpstreamView"
+                                          Visibility="{x:Bind views:UiHelpers.VisibleWhen(ViewModel.IsUpstreamTabActive), Mode=OneWay}" />
+        </Grid>
+    </Grid>
+</Page>

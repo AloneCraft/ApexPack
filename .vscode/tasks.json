@@ -5,7 +5,14 @@
             "label": "build:refactoring-benchmarks",
             "command": "dotnet",
             "type": "process",
-            "args": ["build", "${workspaceFolder}/benchmarks/ApexPack.RefactoringBenchmarks/ApexPack.RefactoringBenchmarks.csproj", "-c", "Debug", "-f", "net9.0"],
+            "args": [
+                "build",
+                "${workspaceFolder}/benchmarks/ApexPack.RefactoringBenchmarks/ApexPack.RefactoringBenchmarks.csproj",
+                "-c",
+                "Release",
+                "-f",
+                "net11.0"
+            ],
             "problemMatcher": "$msCompile"
         },
         {
@@ -15,26 +22,86 @@
             "args": [
                 "build",
                 "${workspaceFolder}/ApexPack.slnx",
+                "-c",
+                "Release",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary"
             ],
             "problemMatcher": "$msCompile"
         },
         {
-            "label": "build:gui",
+            "label": "build:gui-desktop",
             "command": "dotnet",
             "type": "process",
             "args": [
                 "build",
                 "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj",
                 "-c",
-                "Debug",
+                "Release",
                 "-f",
-                "net9.0-windows",
+                "net11.0-desktop",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary"
             ],
             "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build:gui-browser",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj",
+                "-c",
+                "Release",
+                "-f",
+                "net11.0-browserwasm",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "run:gui-browser",
+            "dependsOn": "build:gui-browser",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "run",
+                "--no-build",
+                "--no-launch-profile",
+                "--project",
+                "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj",
+                "-c",
+                "Release",
+                "-f",
+                "net11.0-browserwasm"
+            ],
+            "options": {
+                "env": {
+                    "ASPNETCORE_URLS": "http://localhost:5050",
+                    "ASPNETCORE_ENVIRONMENT": "Development"
+                }
+            },
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "uno-wasm-devserver",
+                "pattern": [
+                    {
+                        "regexp": "^([^\\s].*)\\((\\d+|\\d+,\\d+|\\d+,\\d+,\\d+,\\d+)\\):\\s+(error|warning|info)\\s+(\\w{1,2}\\d+)\\s*:\\s*(.*)$",
+                        "file": 1,
+                        "location": 2,
+                        "severity": 3,
+                        "code": 4,
+                        "message": 5
+                    }
+                ],
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^.*",
+                    "endsPattern": "Now listening on:|App url:"
+                }
+            }
         },
         {
             "label": "build:benchmarks",
@@ -44,9 +111,9 @@
                 "build",
                 "${workspaceFolder}/benchmarks/ApexPack.Benchmarks/ApexPack.Benchmarks.csproj",
                 "-c",
-                "Debug",
+                "Release",
                 "-f",
-                "net9.0",
+                "net11.0",
                 "/property:GenerateFullPaths=true",
                 "/consoleloggerparameters:NoSummary"
             ],

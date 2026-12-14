@@ -1,7 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using MemoryPack;
 using ApexPack;
+using ApexPack.BenchmarkSuite.Contracts;
+using ApexPack.BenchmarkSuite.Execution;
+using ApexPack.BenchmarkSuite.Serialization;
 using ApexPack.Buffers;
 using ApexPack.Parallel;
 
@@ -35,26 +41,32 @@ public static class Program
     {
         if (args.Length > 0 && args[0] == "--verify")
         {
-            var scenarios = ApexPack.BenchmarkSuite.Runner.BenchmarkEngine.MeasurePayloads();
-            var failed = scenarios.Where(static scenario => !scenario.RoundtripVerified).ToArray();
-            Console.WriteLine($".NET {Environment.Version}: {scenarios.Count - failed.Length}/{scenarios.Count} round-trip verifications passed.");
-            foreach (var scenario in failed) Console.Error.WriteLine(scenario.ScenarioId);
+            var results = BenchmarkRunner.VerifyPayloads();
+            var failed = results.Where(static r => !r.Metrics.RoundtripVerified).ToArray();
+            Console.WriteLine($".NET {Environment.Version}: {results.Count - failed.Length}/{results.Count} round-trip verifications passed.");
+            foreach (var result in failed) Console.Error.WriteLine(result.Descriptor.Id);
             if (args.Length > 1)
             {
                 var snapshot = new
                 {
                     RuntimeVersion = Environment.Version.ToString(),
                     AllVerified = failed.Length == 0,
-                    Scenarios = scenarios.Select(static s => new
+                    Scenarios = results.Select(static r => new
                     {
-                        s.ScenarioId, s.Tier, s.Description, s.RoundtripVerified,
-                        s.ApexSizeBytes, s.MpSizeBytes,
-                        s.ApexAllocBytes, s.MpAllocBytes,
-                        s.ApexDeserializeAllocBytes, s.MpDeserializeAllocBytes
+                        ScenarioId = r.Descriptor.Id,
+                        r.Descriptor.Tier,
+                        r.Descriptor.Description,
+                        r.Metrics.RoundtripVerified,
+                        r.Metrics.ApexSizeBytes,
+                        r.Metrics.MpSizeBytes,
+                        ApexAllocBytes = r.Metrics.ApexSerializeAllocBytes,
+                        MpAllocBytes = r.Metrics.MpSerializeAllocBytes,
+                        r.Metrics.ApexDeserializeAllocBytes,
+                        r.Metrics.MpDeserializeAllocBytes,
                     })
                 };
-                File.WriteAllText(args[1], System.Text.Json.JsonSerializer.Serialize(snapshot,
-                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                File.WriteAllText(args[1], JsonSerializer.Serialize(snapshot,
+                    new JsonSerializerOptions { WriteIndented = true }));
             }
             Environment.ExitCode = failed.Length == 0 ? 0 : 1;
             return;
@@ -69,25 +81,41 @@ public static class Program
             // 他プロセスの負荷による揺れを減らすため、計測中だけ自プロセスの優先度を上げる
             Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High;
             System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.Highest;
-            static void ReportProgress(string description, int current, int total)
-                => Console.WriteLine($"[{current}/{total}] {description}...");
-            var report = subset
-                ? ApexPack.BenchmarkSuite.Runner.BenchmarkEngine.RunRange(int.Parse(args[3]), int.Parse(args[4]), ReportProgress)
-                : ApexPack.BenchmarkSuite.Runner.BenchmarkEngine.RunAll(ReportProgress);
+
+            Range? range = null;
+            if (subset)
+            {
+                int offset = int.Parse(args[3]);
+                int count = int.Parse(args[4]);
+                range = offset..(offset + count);
+            }
+
+            static void ReportCompleted(ScenarioResult result)
+            {
+                var m = result.Metrics;
+                string status = m.RoundtripVerified ? "PASS" : "FAIL";
+                Console.WriteLine($"[{result.Index + 1}/{result.Total}] {result.Descriptor.DisplayName} -> Ser {m.SerializeSpeedup:F2}x, Des {m.DeserializeSpeedup:F2}x, Size {m.SizeRatioVsMp * 100:F1}% [{status}]");
+            }
+
+            var report = BenchmarkRunner.Run(
+                BenchmarkProfile.Accurate,
+                onStarting: null,
+                onCompleted: ReportCompleted,
+                range: range);
 
             Console.WriteLine();
             Console.WriteLine("==========================================================================");
-            Console.WriteLine($" Geometric Mean Serialize Speedup   : {report.GeometricMeanSerializeSpeedup:F2}x vs MemoryPack");
-            Console.WriteLine($" Geometric Mean Deserialize Speedup : {report.GeometricMeanDeserializeSpeedup:F2}x vs MemoryPack");
-            Console.WriteLine($" Total Payload Size Ratio           : {report.TotalSizeRatioVsMp * 100:F1}%");
-            Console.WriteLine($" Deep Structural Equivalence        : {(report.AllVerified ? "ALL PASS (100%)" : "FAIL")}");
+            Console.WriteLine($" Geometric Mean Serialize Speedup   : {report.Summary.GeometricMeanSerializeSpeedup:F2}x vs MemoryPack");
+            Console.WriteLine($" Geometric Mean Deserialize Speedup : {report.Summary.GeometricMeanDeserializeSpeedup:F2}x vs MemoryPack");
+            Console.WriteLine($" Total Payload Size Ratio           : {report.Summary.TotalSizeRatioVsMp * 100:F1}%");
+            Console.WriteLine($" Deep Structural Equivalence        : {(report.Summary.AllVerified ? "ALL PASS (100%)" : "FAIL")}");
             Console.WriteLine("==========================================================================");
 
             string outPath = (args.Length > 1 && args[0] == "--json") ? args[1] : "benchmark_report.json";
-            string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            System.IO.File.WriteAllText(outPath, json);
-            Console.WriteLine($"Benchmark report successfully written to: {System.IO.Path.GetFullPath(outPath)}");
-            Environment.ExitCode = report.AllVerified ? 0 : 1;
+            string json = JsonSerializer.Serialize(report, BenchmarkJsonContext.Default.BenchmarkReport);
+            File.WriteAllText(outPath, json);
+            Console.WriteLine($"Benchmark report successfully written to: {Path.GetFullPath(outPath)}");
+            Environment.ExitCode = report.Summary.AllVerified ? 0 : 1;
             return;
         }
 

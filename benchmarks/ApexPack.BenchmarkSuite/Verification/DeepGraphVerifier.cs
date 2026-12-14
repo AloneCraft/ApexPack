@@ -9,7 +9,7 @@ namespace ApexPack.BenchmarkSuite.Verification;
 
 /// <summary>
 /// Fast deep structural and referential equivalence verifier.
-/// Compiles zero-boxing field getters with DynamicMethod to verify hundreds of thousands of objects in milliseconds.
+/// Uses compiled IL getters on JIT runtimes and falls back to reflection on WebAssembly/AOT.
 /// </summary>
 public static class DeepGraphVerifier
 {
@@ -76,7 +76,7 @@ public static class DeepGraphVerifier
                 {
                     if (f.Name.Contains("k__BackingField") || !f.IsPrivate)
                     {
-                        list.Add((f.Name, ApexDynamicIlHelper.GetFieldGetter(f)));
+                        list.Add((f.Name, FieldAccessorCache.GetGetter(f)));
                     }
                 }
             }

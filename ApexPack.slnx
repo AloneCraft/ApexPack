@@ -1,4 +1,9 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Release" />
+    <BuildType Name="Debug" />
+    <Platform Name="Any CPU" />
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/ApexPack.Core/ApexPack.Core.csproj" />
     <Project Path="src/ApexPack.Generator/ApexPack.Generator.csproj" />

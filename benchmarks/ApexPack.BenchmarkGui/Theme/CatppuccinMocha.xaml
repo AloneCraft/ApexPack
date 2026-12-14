@@ -1,0 +1,93 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Catppuccin Mocha Palette -->
+    <SolidColorBrush x:Key="MochaBaseBrush" Color="#1E1E2E" />
+    <SolidColorBrush x:Key="MochaMantleBrush" Color="#181825" />
+    <SolidColorBrush x:Key="MochaCrustBrush" Color="#11111B" />
+    <SolidColorBrush x:Key="MochaSurface0Brush" Color="#313244" />
+    <SolidColorBrush x:Key="MochaSurface1Brush" Color="#45475A" />
+    <SolidColorBrush x:Key="MochaOverlay0Brush" Color="#6C7086" />
+    <SolidColorBrush x:Key="MochaSubtext0Brush" Color="#A6ADC8" />
+    <SolidColorBrush x:Key="MochaSubtext1Brush" Color="#BAC2DE" />
+    <SolidColorBrush x:Key="MochaTextBrush" Color="#CDD6F4" />
+    <SolidColorBrush x:Key="MochaGreenBrush" Color="#A6E3A1" />
+    <SolidColorBrush x:Key="MochaBlueBrush" Color="#89B4FA" />
+    <SolidColorBrush x:Key="MochaYellowBrush" Color="#F9E2AF" />
+    <SolidColorBrush x:Key="MochaMauveBrush" Color="#CBA6F7" />
+    <SolidColorBrush x:Key="MochaRedBrush" Color="#F38BA8" />
+
+    <!-- Shared Card & Typography Styles -->
+    <Style x:Key="MochaCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource MochaMantleBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MochaSurface0Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <Style x:Key="MochaCardLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{StaticResource MochaSubtext1Brush}" />
+    </Style>
+
+    <Style x:Key="MochaCardValueStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+
+    <Style x:Key="MochaCardNoteStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="Foreground" Value="{StaticResource MochaOverlay0Brush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="MochaActionButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource MochaSurface0Brush}" />
+        <Setter Property="Foreground" Value="{StaticResource MochaBlueBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MochaSurface1Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style x:Key="MochaPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource MochaActionButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource MochaGreenBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource MochaCrustBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MochaGreenBrush}" />
+    </Style>
+
+    <Style x:Key="MochaDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource MochaActionButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource MochaSurface0Brush}" />
+        <Setter Property="Foreground" Value="{StaticResource MochaRedBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MochaRedBrush}" />
+    </Style>
+
+    <Style x:Key="MochaHeaderCellStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource MochaSubtext1Brush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,6" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style x:Key="MochaDataCellStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource MochaTextBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,4" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style x:Key="MochaListViewRowContainerStyle" TargetType="ListViewItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="MinWidth" Value="0" />
+    </Style>
+</ResourceDictionary>

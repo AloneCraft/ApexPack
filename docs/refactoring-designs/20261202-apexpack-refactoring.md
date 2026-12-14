@@ -6,7 +6,7 @@
 
 ## 背景と現状の観察
 
-ApexPack には、利用者が明示して使うネイティブ API と、MemoryPack の呼び出し方を引き継ぐための互換アセンブリがある。比較用プロジェクトは本家 MemoryPack と ApexPack.Core を参照し、同じプロセス内で両方のシリアライザーを呼ぶ。互換層の検証では、同じ上流テストを参照先の異なるプロジェクトで動かす。この二つは異なる利用契約である。 [比較コード](../../benchmarks/ApexPack.BenchmarkSuite/Runner/BenchmarkEngine.cs) · [比較プロジェクトの参照](../../benchmarks/ApexPack.BenchmarkSuite/ApexPack.BenchmarkSuite.csproj) · [上流テストの比較手順](../../tests/MemoryPack.Upstream/UPSTREAM.md)
+ApexPack には、利用者が明示して使うネイティブ API と、MemoryPack の呼び出し方を引き継ぐための互換アセンブリがある。比較用プロジェクトは本家 MemoryPack と ApexPack.Core を参照し、同じプロセス内で両方のシリアライザーを呼ぶ。互換層の検証では、同じ上流テストを参照先の異なるプロジェクトで動かす。この二つは異なる利用契約である。 [比較コード](../../benchmarks/ApexPack.BenchmarkSuite/Execution/BenchmarkRunner.cs) · [比較プロジェクトの参照](../../benchmarks/ApexPack.BenchmarkSuite/ApexPack.BenchmarkSuite.csproj) · [上流テストの比較手順](../../tests/MemoryPack.Upstream/UPSTREAM.md)
 
 ## 過去設計から引き継ぐ仕様
 
@@ -33,7 +33,7 @@ ApexPack には、利用者が明示して使うネイティブ API と、Memory
 
 | 契約 | 合格条件 | 既存の試験・確認先 |
 | --- | --- | --- |
-| IDE デバッグ起動 | Visual Studio と Visual Studio Code の両方で、3つのベンチマーク実行対象を同じ表示名で選択し、F5 で Debug 構成を起動できる。プロジェクトパスとターゲットフレームワークは実際の csproj および共有 MSBuild 設定と一致し、IDE 個人設定やマシン固有パスに依存しない。対象を追加・削除・改名したときは両 IDE の一覧を同時に更新する。 | [起動手順](../Debugging.md)・[Visual Studio 起動プロファイル](../../ApexPack.slnLaunch)・[VS Code 起動構成](../../.vscode/launch.json)・[VS Code ビルドタスク](../../.vscode/tasks.json) |
+| IDE デバッグ起動 | Visual Studio と Visual Studio Code の両方で、4つのベンチマーク実行対象を同じ表示名で選択し、Release 構成で起動できる。プロジェクトパスとターゲットフレームワークは実際の csproj および共有 MSBuild 設定と一致し、IDE 個人設定やマシン固有パスに依存しない。対象を追加・削除・改名したときは両 IDE の一覧を同時に更新する。 | [起動手順](../Debugging.md)・[Visual Studio 起動プロファイル](../../ApexPack.slnLaunch)・[VS Code 起動構成](../../.vscode/launch.json)・[VS Code ビルドタスク](../../.vscode/tasks.json) |
 | v2 保存形式 | 同一スキーマ・設定・順序が定まる入力で既知のバイト列が一致し、変更前のデータを復元できる。null と空、フィールド順、Union タグ、パディングの扱いを保つ。 | [ワイヤ形式](../../tests/ApexPack.Tests/WireFormatTests.cs)・[パディング](../../tests/ApexPack.Tests/PaddedLayoutTests.cs)・[エンディアン](../../tests/ApexPack.Tests/EndiannessTests.cs) |
 | 公開入口の等価性 | 同じ型・設定・値をジェネリック版と Type 指定版で処理し、出力と復元値を照合する。消費バイト数を返す入口は、後続データの手前で止まることも検証する。 | [非ジェネリック API](../../tests/ApexPack.Tests/NonGenericApiTests.cs) |
 | 信頼境界 | 入力由来の件数・長さは割り当て前に検証する。安全設定を選んだ入口では深さ・件数・総要素数の制限と型解決の制約を全経路に適用する。上限ちょうど、超過、途中で切れた入力を照合する。 | [安全性](../../tests/ApexPack.Tests/SecurityDefenseTests.cs) |

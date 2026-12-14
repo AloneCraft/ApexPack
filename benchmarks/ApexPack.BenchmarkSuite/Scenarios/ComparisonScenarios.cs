@@ -1,14 +1,18 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ApexPack.BenchmarkSuite.Execution;
 using ApexPack.BenchmarkSuite.Models;
 using ApexPack.BenchmarkSuite.Verification;
 
-namespace ApexPack.BenchmarkSuite.Runner;
+namespace ApexPack.BenchmarkSuite.Scenarios;
 
 internal static class ComparisonScenarios
 {
     private const string ShortText = "item";
     private static readonly string s_longText = new('a', 256);
 
-    internal static void AddTo(List<IScenario> scenarios)
+    internal static void AddTo(List<IBenchmarkScenario> scenarios)
     {
         AddShape(scenarios, "Struct16", "固定長 struct 16 B", static i => FixedValue(i));
         AddShape(scenarios, "Struct128", "固定長 struct 128 B", static i => new BenchFixedValue128
@@ -61,21 +65,21 @@ internal static class ComparisonScenarios
     private static BenchFixedValue16 FixedValue(int i) => new() { A = i, B = i + 1, C = i + 2, D = i + 3 };
     private static BenchFixedClass16 FixedClass(int i) => new() { A = i, B = i + 1, C = i + 2, D = i + 3 };
 
-    private static void AddShape<T>(List<IScenario> scenarios, string id, string label, Func<int, T> factory)
+    private static void AddShape<T>(List<IBenchmarkScenario> scenarios, string id, string label, Func<int, T> factory)
     {
         Add(scenarios, "Shape", id + "_Single", $"{label}・単体", () => factory(1));
         foreach (int count in new[] { 1, 32, 1024 })
             Add(scenarios, "Shape", $"{id}_Array{count}", $"{label}・配列 {count:N0} 件", () => Fill(count, factory));
     }
 
-    private static void AddSequences<T>(List<IScenario> scenarios, string id, string label, int count, Func<int, T> factory)
+    private static void AddSequences<T>(List<IBenchmarkScenario> scenarios, string id, string label, int count, Func<int, T> factory)
     {
         Add(scenarios, "Collection", $"Array_{id}_{count}", $"配列<{label}> {count:N0} 件", () => Fill(count, factory));
         Add(scenarios, "Collection", $"List_{id}_{count}", $"List<{label}> {count:N0} 件", () => new List<T>(Fill(count, factory)));
         Add(scenarios, "Collection", $"LinkedList_{id}_{count}", $"LinkedList<{label}> {count:N0} 件", () => new LinkedList<T>(Fill(count, factory)));
     }
 
-    private static void AddMaps<T>(List<IScenario> scenarios, string id, string label, int count, Func<int, T> factory, Func<T, T, bool> valuesEqual)
+    private static void AddMaps<T>(List<IBenchmarkScenario> scenarios, string id, string label, int count, Func<int, T> factory, Func<T, T, bool> valuesEqual)
     {
         Dictionary<int, T> CreatePairs() => Enumerable.Range(0, count).ToDictionary(static i => i * 17, factory);
         bool PairsEqual(IEnumerable<KeyValuePair<int, T>> a, IEnumerable<KeyValuePair<int, T>> b)
@@ -102,13 +106,13 @@ internal static class ComparisonScenarios
         return values;
     }
 
-    private static void Add<T>(List<IScenario> scenarios, string category, string id, string label, Func<T> factory, Func<T, T, bool>? verify = null)
-        => scenarios.Add(new Scenario<T, PublicOps<T>>($"Compare_{category}_{id}", category, label, factory, verify));
+    private static void Add<T>(List<IBenchmarkScenario> scenarios, string category, string id, string label, Func<T> factory, Func<T, T, bool>? verify = null)
+        => scenarios.Add(new BenchmarkScenario<T, PublicOps<T>>($"Compare_{category}_{id}", category, label, factory, verify));
 
     private enum GraphShape { Chain, Tree, Shared, Cycle }
 
-    private static void AddGraph(List<IScenario> scenarios, string id, string label, int count, GraphShape shape)
-        => scenarios.Add(new Scenario<BenchGraphNode, GraphOps>($"Compare_Graph_{id}_{count}", "Graph",
+    private static void AddGraph(List<IBenchmarkScenario> scenarios, string id, string label, int count, GraphShape shape)
+        => scenarios.Add(new BenchmarkScenario<BenchGraphNode, GraphOps>($"Compare_Graph_{id}_{count}", "Graph",
             $"参照グラフ・{label} {count:N0} ノード", () => CreateGraph(count, shape), PreservesGraph));
 
     private static BenchGraphNode CreateGraph(int count, GraphShape shape)

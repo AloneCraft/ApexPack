@@ -9,11 +9,22 @@
     ]
   },
   {
-    "Name": ".NET: Launch BenchmarkGui (WPF)",
+    "Name": ".NET: Launch BenchmarkGui (Desktop)",
     "Projects": [
       {
         "Path": "benchmarks\\ApexPack.BenchmarkGui\\ApexPack.BenchmarkGui.csproj",
-        "Action": "Start"
+        "Action": "Start",
+        "DebugTarget": "ApexPack.BenchmarkGui (Desktop)"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Launch BenchmarkGui (Browser)",
+    "Projects": [
+      {
+        "Path": "benchmarks\\ApexPack.BenchmarkGui\\ApexPack.BenchmarkGui.csproj",
+        "Action": "Start",
+        "DebugTarget": "ApexPack.BenchmarkGui (WebAssembly)"
       }
     ]
   },
