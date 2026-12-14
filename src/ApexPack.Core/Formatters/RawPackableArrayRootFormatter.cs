@@ -17,22 +17,39 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
         var items = value;
-        if (items is not null && (uint)items.Length < ApexWire.CompactOneByteMax)
+        if (items is not null)
         {
             int length = items.Length;
-            if (length == 0) return [1];
-            int bodyLength = length * Unsafe.SizeOf<T>();
-            var result = bodyLength >= 4096
-                ? GC.AllocateUninitializedArray<byte>(1 + bodyLength)
-                : new byte[1 + bodyLength];
-            ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
-            header = (byte)(length + 1);
-            ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-            if (bodyLength >= 4096)
-                MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 1), bodyLength));
-            else
-                Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 1), ref source, (uint)bodyLength);
-            return result;
+            if ((uint)length < ApexWire.CompactOneByteMax)
+            {
+                if (length == 0) return [1];
+                int bodyLength = length * Unsafe.SizeOf<T>();
+                var result = bodyLength >= 4096
+                    ? GC.AllocateUninitializedArray<byte>(1 + bodyLength)
+                    : new byte[1 + bodyLength];
+                ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
+                header = (byte)(length + 1);
+                ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+                if (bodyLength >= 64 * 1024)
+                    MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 1), bodyLength));
+                else
+                    Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 1), ref source, (uint)bodyLength);
+                return result;
+            }
+            if ((uint)length <= ushort.MaxValue - 1)
+            {
+                int bodyLength = checked(length * Unsafe.SizeOf<T>());
+                var result = GC.AllocateUninitializedArray<byte>(checked(3 + bodyLength));
+                ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
+                header = 0xFD;
+                ApexWire.WriteUInt16(ref Unsafe.Add(ref header, 1), (ushort)(length + 1), le: true);
+                ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
+                if (bodyLength >= 64 * 1024)
+                    MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 3), bodyLength));
+                else
+                    Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 3), ref source, (uint)bodyLength);
+                return result;
+            }
         }
         return ApexPackSerializer.SerializeRawArray(items, s_elementSize);
     }
@@ -86,7 +103,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                             ? GC.AllocateUninitializedArray<T>(length)
                             : new T[length];
                         ref byte target = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-                        if (byteCount >= 4096)
+                        if (byteCount >= 64 * 1024)
                             MemoryMarshal.CreateReadOnlySpan(ref first, byteCount).CopyTo(MemoryMarshal.CreateSpan(ref target, byteCount));
                         else
                             Unsafe.CopyBlockUnaligned(ref target, ref first, (uint)byteCount);
@@ -106,7 +123,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                             var items = GC.AllocateUninitializedArray<T>(length);
                             ref byte target = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
                             ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(source), 3);
-                            if (bytes >= 4096)
+                            if (bytes >= 64 * 1024)
                                 MemoryMarshal.CreateReadOnlySpan(ref first, bytes).CopyTo(MemoryMarshal.CreateSpan(ref target, bytes));
                             else
                                 Unsafe.CopyBlockUnaligned(ref target, ref first, (uint)bytes);

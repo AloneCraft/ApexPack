@@ -469,7 +469,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         {
             int[] values = GC.AllocateUninitializedArray<int>(count);
             ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(values));
-            if (body.Length >= 4096)
+            if (body.Length >= 64 * 1024)
                 body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);

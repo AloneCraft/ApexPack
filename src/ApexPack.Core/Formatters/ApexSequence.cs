@@ -265,7 +265,7 @@ public static class ApexSequence
                 return [Unsafe.ReadUnaligned<T>(in source)];
 #endif
 #if NET10_0_OR_GREATER
-            if (bytes >= 4 * 1024)
+            if (bytes >= 64 * 1024)
                 return CopyLargeArray<T>(in source, count, bytes);
 #endif
             // The compact header can leave the input unaligned. Copy bytes to aligned managed storage.
@@ -340,7 +340,7 @@ public static class ApexSequence
             var rawList = new List<T>(rawCount);
             CollectionsMarshal.SetCount(rawList, rawCount);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
-            if (body.Length >= 4 * 1024)
+            if (body.Length >= 64 * 1024)
                 body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
@@ -449,28 +449,12 @@ public static class ApexSequence
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AppendNodes<T>(LinkedList<T> result, ref ApexSpanReader reader, ref int remaining)
     {
-#if NET9_0_OR_GREATER
-        SmallCollectionBuffer<T> buffer = default;
-        Span<T> slots = buffer;
         var formatter = ApexFormatterCache<T>.Instance;
         while (remaining > 0)
         {
-            Span<T> batch = slots[..Math.Min(remaining, SmallCollectionCapacity)];
-            if (!formatter.TryReadElements(ref reader, batch)) break;
-            foreach (T item in batch)
-                result.AddLast(item);
-            remaining -= batch.Length;
-        }
-#else
-        T item = default!;
-        Span<T> slot = MemoryMarshal.CreateSpan(ref item, 1);
-        var formatter = ApexFormatterCache<T>.Instance;
-        while (remaining > 0 && formatter.TryReadElements(ref reader, slot))
-        {
-            result.AddLast(item);
+            result.AddLast(formatter.ReadFrom(ref reader));
             remaining--;
         }
-#endif
     }
 
     // 大きな構造体の読み取り経路に、一時領域のスタック確保を持ち込まない。
