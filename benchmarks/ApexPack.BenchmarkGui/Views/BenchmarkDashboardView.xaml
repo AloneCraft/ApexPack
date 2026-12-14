@@ -14,45 +14,46 @@
         </Grid.RowDefinitions>
 
         <!-- Header & Actions -->
-        <Border Grid.Row="0" Style="{StaticResource MochaCardStyle}" Padding="16">
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
+        <Border Grid.Row="0" Style="{StaticResource MochaCardStyle}" Padding="14">
+            <StackPanel Spacing="10">
+                <StackPanel Spacing="4">
                     <TextBlock Text="ApexPack High-Throughput Benchmarks"
                                FontSize="20"
                                FontWeight="Bold"
-                               Foreground="{StaticResource MochaGreenBrush}" />
+                               Foreground="{StaticResource MochaGreenBrush}"
+                               TextWrapping="Wrap" />
                     <TextBlock Text="{x:Bind ViewModel.SubtitleText, Mode=OneTime}"
                                FontSize="12"
                                Foreground="{StaticResource MochaSubtext0Brush}"
                                TextWrapping="Wrap" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <ComboBox ItemsSource="{x:Bind ViewModel.ProfileOptions, Mode=OneTime}"
-                              SelectedIndex="{x:Bind ViewModel.SelectedProfileIndex, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsNotRunning, Mode=OneWay}"
-                              Width="180"
-                              VerticalAlignment="Center" />
-                    <Button Content="▶ 全ベンチマーク実行"
-                            Style="{StaticResource MochaPrimaryButtonStyle}"
-                            Command="{x:Bind ViewModel.RunBenchmarksCommand}" />
-                    <Button Content="■ 中止"
-                            Style="{StaticResource MochaDangerButtonStyle}"
-                            Command="{x:Bind ViewModel.CancelBenchmarksCommand}"
-                            Visibility="{x:Bind views:UiHelpers.VisibleWhen(ViewModel.IsRunning), Mode=OneWay}" />
-                    <Button Content="危険データ防御テスト"
-                            Style="{StaticResource MochaActionButtonStyle}"
-                            Command="{x:Bind ViewModel.RunSecurityProbeCommand}" />
-                    <Button Content="AI改善用 JSON出力"
-                            Style="{StaticResource MochaActionButtonStyle}"
-                            Command="{x:Bind ViewModel.ExportJsonCommand}" />
-                </StackPanel>
-            </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Enabled"
+                              VerticalScrollBarVisibility="Disabled"
+                              VerticalScrollMode="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <ComboBox ItemsSource="{x:Bind ViewModel.ProfileOptions, Mode=OneTime}"
+                                  SelectedIndex="{x:Bind ViewModel.SelectedProfileIndex, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsNotRunning, Mode=OneWay}"
+                                  Width="180"
+                                  VerticalAlignment="Center" />
+                        <Button Content="▶ 全ベンチマーク実行"
+                                Style="{StaticResource MochaPrimaryButtonStyle}"
+                                Command="{x:Bind ViewModel.RunBenchmarksCommand}" />
+                        <Button Content="■ 中止"
+                                Style="{StaticResource MochaDangerButtonStyle}"
+                                Command="{x:Bind ViewModel.CancelBenchmarksCommand}"
+                                Visibility="{x:Bind views:UiHelpers.VisibleWhen(ViewModel.IsRunning), Mode=OneWay}" />
+                        <Button Content="危険データ防御テスト"
+                                Style="{StaticResource MochaActionButtonStyle}"
+                                Command="{x:Bind ViewModel.RunSecurityProbeCommand}" />
+                        <Button Content="AI改善用 JSON出力"
+                                Style="{StaticResource MochaActionButtonStyle}"
+                                Command="{x:Bind ViewModel.ExportJsonCommand}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </StackPanel>
         </Border>
 
         <!-- Live KPI Cards (updated after every completed scenario) -->
