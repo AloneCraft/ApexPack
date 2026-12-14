@@ -161,8 +161,7 @@ public readonly struct LinkedListFormatter<T, TF> : IApexFormatter<LinkedList<T>
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        writer.WriteCollectionHeader(value.Count);
-        foreach (var element in value) { T item = element; TF.Write(ref writer, in item, ref tracker); }
+        ApexSequence.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static LinkedList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
@@ -907,6 +906,9 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
     where FK : IApexFormatter<TKey>
     where FV : IApexFormatter<TValue>
 {
+    #if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    #endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Dictionary<TKey, TValue>? value, ref TTracker tracker)
         where TWriter : struct, IApexBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
@@ -937,6 +939,9 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static Dictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         where TReader : struct, IApexBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
@@ -946,6 +951,25 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         var dictionary = new Dictionary<TKey, TValue>(count);
         if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
+        #if NET9_0_OR_GREATER
+            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            const int pairSize = 2 * sizeof(int);
+            int bytes = checked(count * pairSize);
+            ref readonly byte source = ref spanReader.GetSpanReference(bytes);
+            for (int offset = 0; offset < bytes; offset += pairSize)
+            {
+                ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in source), offset));
+                int key = unchecked((int)pair);
+                int item = unchecked((int)(pair >> 32));
+                if (!dictionary.TryAdd(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item)))
+                {
+                    // 同じ位置まで読み進め、Dictionary.Add の重複例外を使う。
+                    spanReader.Advance(offset + pairSize);
+                    dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
+                }
+            }
+            spanReader.Advance(bytes);
+        #else
             for (int i = 0; i < count; i++)
             {
                 ref readonly byte source = ref reader.GetSpanRef(2 * sizeof(int));
@@ -954,6 +978,7 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
                 int item = unchecked((int)(pair >> 32));
                 dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
             }
+        #endif
             return dictionary;
         }
         for (int i = 0; i < count; i++)
@@ -984,6 +1009,9 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
     where FK : IApexFormatter<TKey>
     where FV : IApexFormatter<TValue>
 {
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedDictionary<TKey, TValue>? value, ref TTracker tracker)
         where TWriter : struct, IApexBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
@@ -1020,12 +1048,15 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
-        if (((count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>))
+        if ((((count == SortedDictionaryAscending.TargetCount
+            || (count == SortedDictionaryAscending.SmallCount
+                && ((!typeof(TValue).IsValueType && FV.ReadsLikeRoot) || typeof(FV) == typeof(ScalarFormatter<int>)))
+            ) && typeof(FK) == typeof(ScalarFormatter<int>))
             || (count == SortedDictionaryAscending.SignedCount && typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))
             && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {
-            var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);
             if (sorted is not null) return sorted;
         }
         var dictionary = new SortedDictionary<TKey, TValue>();
@@ -1057,6 +1088,9 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
     where FK : IApexFormatter<TKey>
     where FV : IApexFormatter<TValue>
 {
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedList<TKey, TValue>? value, ref TTracker tracker)
         where TWriter : struct, IApexBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
@@ -1069,6 +1103,12 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
             const int pairSize = 2 * sizeof(int);
             int body = checked(count * pairSize);
             ref byte reserved = ref writer.Reserve(body);
+            if (count == SortedListAscendingInt.Count
+                && SortedListAscendingInt.TryWrite(Unsafe.As<SortedList<int, int>>(value), ref reserved))
+            {
+                writer.Advance(body);
+                return;
+            }
             int offset = 0;
             for (int i = 0; i < count; i++)
             {
@@ -1086,6 +1126,9 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static SortedList<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         where TReader : struct, IApexBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
@@ -1101,6 +1144,21 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         var dictionary = new SortedList<TKey, TValue>(count);
         if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
+        #if NET9_0_OR_GREATER
+            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            const int pairSize = 2 * sizeof(int);
+            int bytes = checked(count * pairSize);
+            ref readonly byte source = ref spanReader.GetSpanReference(bytes);
+            for (int offset = 0; offset < bytes; offset += pairSize)
+            {
+                ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in source), offset));
+                int key = unchecked((int)pair);
+                int item = unchecked((int)(pair >> 32));
+                try { dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item)); }
+                catch { spanReader.Advance(offset + pairSize); throw; }
+            }
+            spanReader.Advance(bytes);
+        #else
             for (int i = 0; i < count; i++)
             {
                 ref readonly byte source = ref reader.GetSpanRef(2 * sizeof(int));
@@ -1109,6 +1167,7 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
                 int item = unchecked((int)(pair >> 32));
                 dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));
             }
+        #endif
             return dictionary;
         }
         #if NET11_0_OR_GREATER

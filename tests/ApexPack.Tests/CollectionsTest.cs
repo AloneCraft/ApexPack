@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using Xunit;
 using ApexPack;
@@ -8,6 +9,29 @@ namespace ApexPack.Tests;
 
 public class CollectionsTest
 {
+    [Theory]
+    [InlineData(251)]
+    [InlineData(252)]
+    public void IntListReadsBothCompactHeaderWidthsAndPreservesLimits(int count)
+    {
+        byte[] header = count == 251 ? [0xFC] : [0xFD, 0xFD, 0];
+        byte[] payload = new byte[header.Length + count * sizeof(int)];
+        header.CopyTo(payload, 0);
+        var expected = new List<int>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int value = i * -17;
+            expected.Add(value);
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(header.Length + i * sizeof(int)), value);
+        }
+
+        Assert.Equal(expected, ApexPackSerializer.Deserialize<List<int>>([.. payload, 42], out int consumed));
+        Assert.Equal(payload.Length, consumed);
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
+        var limits = new ApexSecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
+        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<List<int>>(payload, in limits));
+    }
+
     [Fact]
     public void UnknownCount_WritesAfterEnumeratorDisposal()
     {

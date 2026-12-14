@@ -9,42 +9,61 @@ namespace ApexPack.Buffers;
 /// </summary>
 public ref struct ApexSpanWriter : IApexBufferWriter
 {
-    private readonly Span<byte> _span;
-    private int _written;
+    private ref byte _current;
+    private int _remaining;
+    private readonly int _length;
 
     public static bool IsHostLittleEndian => BitConverter.IsLittleEndian;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ApexSpanWriter(Span<byte> destination)
     {
-        _span = destination;
-        _written = 0;
+        _current = ref MemoryMarshal.GetReference(destination);
+        _remaining = destination.Length;
+        _length = destination.Length;
     }
 
-    public readonly int BytesWritten => _written;
-    internal readonly int Remaining => _span.Length - _written;
-    public readonly ReadOnlySpan<byte> WrittenSpan => _span.Slice(0, _written);
+    public readonly int BytesWritten => _length - _remaining;
+    internal readonly int Remaining => _remaining;
+    public readonly ReadOnlySpan<byte> WrittenSpan
+    {
+        get
+        {
+            int written = _length - _remaining;
+            return MemoryMarshal.CreateReadOnlySpan(in Unsafe.Subtract(ref _current, written), written);
+        }
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref byte GetSpanRef(int size)
     {
-        ref byte p = ref Reserve(size);
-        _written += size;
+        int rem = _remaining;
+        if ((uint)size > (uint)rem)
+        {
+            ThrowBufferTooSmall();
+        }
+        ref byte p = ref _current;
+        _current = ref Unsafe.Add(ref _current, size);
+        _remaining = rem - size;
         return ref p;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref byte Reserve(int maxSize)
     {
-        if ((uint)maxSize > (uint)(_span.Length - _written))
+        if ((uint)maxSize > (uint)_remaining)
         {
             ThrowBufferTooSmall();
         }
-        return ref Unsafe.Add(ref MemoryMarshal.GetReference(_span), _written);
+        return ref _current;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Advance(int count) => _written += count;
+    public void Advance(int count)
+    {
+        _current = ref Unsafe.Add(ref _current, count);
+        _remaining -= count;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowBufferTooSmall()

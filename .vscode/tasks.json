@@ -1,0 +1,56 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build:refactoring-benchmarks",
+            "command": "dotnet",
+            "type": "process",
+            "args": ["build", "${workspaceFolder}/benchmarks/ApexPack.RefactoringBenchmarks/ApexPack.RefactoringBenchmarks.csproj", "-c", "Debug", "-f", "net9.0"],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/ApexPack.slnx",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build:gui",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj",
+                "-c",
+                "Debug",
+                "-f",
+                "net9.0-windows",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build:benchmarks",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/benchmarks/ApexPack.Benchmarks/ApexPack.Benchmarks.csproj",
+                "-c",
+                "Debug",
+                "-f",
+                "net9.0",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary"
+            ],
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}

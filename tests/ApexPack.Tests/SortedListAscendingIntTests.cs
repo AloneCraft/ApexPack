@@ -18,11 +18,16 @@ public class SortedListAscendingIntTests
     {
         var input = new SortedList<int, int>(count);
         for (int i = 0; i < count; i++)
-            input.Add(i - 512, int.MinValue + i);
+            input.Add(i switch
+            {
+                0 => int.MinValue,
+                _ when i == count - 1 => int.MaxValue,
+                _ => i - 512,
+            }, int.MinValue + i);
         byte[] bytes = ApexPackSerializer.Serialize(input);
         Assert.Equal(ApexPackSerializer.Serialize(new Dictionary<int, int>(input)), bytes);
         Assert.Equal(HeaderBytes + count * PairBytes, bytes.Length);
-        Assert.Equal(-512, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderBytes)));
+        Assert.Equal(int.MinValue, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderBytes)));
         Assert.Equal(int.MinValue, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderBytes + sizeof(int))));
 
         var result = ApexPackSerializer.Deserialize<SortedList<int, int>>([.. bytes, 42], out int consumed);
@@ -55,8 +60,26 @@ public class SortedListAscendingIntTests
         Assert.Equal(source.OrderBy(pair => pair.Key).ToArray(), result.ToArray());
     }
 
+    [Fact]
+    public void WriteKeepsComparerOrderWithSpareCapacity()
+    {
+        var input = new SortedList<int, int>(Count * 2, Comparer<int>.Create((left, right) => right.CompareTo(left)));
+        for (int i = 0; i < Count; i++)
+            input.Add(i, int.MinValue + i);
+
+        byte[] expected = ApexPackSerializer.Serialize(new Dictionary<int, int>(input));
+        Assert.Equal(HeaderBytes + Count * PairBytes, expected.Length);
+        Assert.Equal(Count - 1, BinaryPrimitives.ReadInt32LittleEndian(expected.AsSpan(HeaderBytes)));
+        Assert.Equal(expected, ApexPackSerializer.Serialize(input));
+
+        var destination = new byte[expected.Length];
+        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(destination.AsSpan(), input));
+        Assert.Equal(expected, destination);
+    }
+
     [Theory]
     [InlineData(1)]
+    [InlineData(4)]
     [InlineData(17)]
     [InlineData(1023)]
     public void DuplicateConsumesThroughTheRejectedPair(int index)

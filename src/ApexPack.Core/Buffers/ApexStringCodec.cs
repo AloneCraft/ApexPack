@@ -25,9 +25,45 @@ public static class ApexStringCodec
             writer.GetSpanRef(1) = 0;
             return;
         }
+#if NET9_0 || NET11_0_OR_GREATER
+        if (BitConverter.IsLittleEndian && (uint)(value.Length - 4) < 4 && TryWriteShortLatin1(ref writer, value))
+            return;
+#endif
         WriteChars(ref writer, value.AsSpan());
     }
 
+#if NET9_0 || NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryWriteShortLatin1<TWriter>(ref TWriter writer, string value)
+        where TWriter : struct, IApexBufferWriter, allows ref struct
+    {
+        int length = value.Length;
+        int tail = length - 4;
+        ref char source = ref MemoryMarshal.GetReference(value.AsSpan());
+        ulong first = Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref source));
+        ulong last = tail == 0 ? first : Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref source, tail)));
+        if (((first | last) & 0xFF00FF00FF00FF00UL) != 0)
+            return false;
+
+        // Keep WriteChars' capacity requirement for bounded and custom writers.
+        ref byte head = ref writer.Reserve(1 + length * 2);
+        head = (byte)(length * 2 + 1);
+        ref byte body = ref Unsafe.Add(ref head, 1);
+        Unsafe.WriteUnaligned(ref body, PackLatin1Word(first));
+        if (tail != 0)
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref body, tail), PackLatin1Word(last));
+        writer.Advance(1 + length);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint PackLatin1Word(ulong chars)
+        => (uint)((chars & 0xFF) | ((chars >> 8) & 0xFF00) | ((chars >> 16) & 0xFF0000) | ((chars >> 24) & 0xFF000000));
+#endif
+
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static void WriteChars<TWriter>(ref TWriter writer, ReadOnlySpan<char> chars)
         where TWriter : struct, IApexBufferWriter, allows ref struct
     {
@@ -81,7 +117,7 @@ public static class ApexStringCodec
     public static string? Read<TReader>(ref TReader reader)
         where TReader : struct, IApexBufferReader, allows ref struct
     {
-#if NET10_0_OR_GREATER
+#if NET9_0_OR_GREATER
         if (TReader.IsHostLittleEndian && typeof(TReader) == typeof(ApexSpanReader)
             && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadLatin1Body(out var body))
         {
@@ -102,7 +138,7 @@ public static class ApexStringCodec
 #endif
     private static string DecodeLatin1(ReadOnlySpan<byte> source)
     {
-#if NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
         if (source.Length is >= 8 and <= 16 && Vector128.IsHardwareAccelerated)
             return DecodeShortLatin1Vectorized(source);
 #endif
@@ -125,7 +161,7 @@ public static class ApexStringCodec
             WidenLatin1Block(ref first, ref output, (nuint)last);
     }
 
-#if NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string DecodeShortLatin1Vectorized(ReadOnlySpan<byte> source)
     {
@@ -288,7 +324,12 @@ public static class ApexStringCodec
     /// <summary>
     /// UTF-16 を 1 バイト/文字へ縮小する。U+00FF を超える文字があれば false(出力は途中まで書かれている)。
     /// </summary>
+#if NET9_0 || NET10_0
+    // Compile the narrowing loop early while leaving the UTF-16 fallback eligible for tiered PGO.
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     private static bool TryNarrow(ReadOnlySpan<char> source, ref byte dest)
     {
         int length = source.Length;

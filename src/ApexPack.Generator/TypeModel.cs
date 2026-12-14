@@ -86,6 +86,7 @@ internal sealed record MemberModel
 
     /// <summary>InlineCollection の要素型。</summary>
     public string InlineElement = "";
+    public bool InlineCallGenerated;
 
     public int Bit = -1;
     public int CtorParameterIndex = -1;
@@ -121,6 +122,7 @@ internal sealed record UnionCase
     public ushort Tag;
     public string TypeName = "";
     public int Depth;
+    public bool CallGeneratedNonNull;
 }
 
 internal sealed record CallbackModel
@@ -239,6 +241,7 @@ internal sealed record TypeModel
     public bool CanDeclareCollectionElement;
     public bool CanDeclareNonNullWireSize;
     public bool HasConstructor;
+    public bool NeedsRecursionGuard = true;
 
     // Detach the completed emission model from this compilation before incremental comparison.
     internal void FinishAnalysis()

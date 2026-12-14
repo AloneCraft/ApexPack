@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -13,6 +14,43 @@ namespace ApexPack.Tests;
 /// </summary>
 public class WireFormatTests
 {
+    [Theory]
+    [InlineData(32768, new byte[] { 0xFD, 0x01, 0x80 })]
+    [InlineData(65535, new byte[] { 0xFE, 0x00, 0x00, 0x01, 0x00 })]
+    [InlineData(65536, new byte[] { 0xFE, 0x01, 0x00, 0x01, 0x00 })]
+    public void LargeIntArrayWritesCanonicalBytes(int count, byte[] header)
+    {
+        var values = new int[count];
+        var expected = new byte[header.Length + count * sizeof(int)];
+        header.CopyTo(expected, 0);
+        for (int i = 0; i < count; i++)
+        {
+            values[i] = int.MinValue + i * 113;
+            BinaryPrimitives.WriteInt32LittleEndian(expected.AsSpan(header.Length + i * sizeof(int)), values[i]);
+        }
+
+        byte[] bytes = ApexPackSerializer.Serialize(values);
+        Assert.Equal(expected, bytes);
+        Assert.Equal(values, ApexPackSerializer.Deserialize<int[]>(bytes, out int consumed));
+        Assert.Equal(bytes.Length, consumed);
+    }
+
+    [Theory]
+    [InlineData(251, new byte[] { 0xFC })]
+    [InlineData(252, new byte[] { 0xFD, 0xFD, 0x00 })]
+    [InlineData(65534, new byte[] { 0xFD, 0xFF, 0xFF })]
+    [InlineData(65535, new byte[] { 0xFE, 0x00, 0x00, 0x01, 0x00 })]
+    public void IntListWritesCanonicalBytesAtCountBoundaries(int count, byte[] header)
+    {
+        int[] values = Enumerable.Range(0, count).Select(i => int.MinValue + i * 113).ToArray();
+        byte[] bytes = ApexPackSerializer.Serialize(new List<int>(values));
+
+        Assert.Equal(header, bytes.AsSpan(0, header.Length).ToArray());
+        Assert.Equal(ApexPackSerializer.Serialize(values), bytes);
+        Assert.Equal(values, ApexPackSerializer.Deserialize<List<int>>([.. bytes, 42], out int consumed));
+        Assert.Equal(bytes.Length, consumed);
+    }
+
     private static byte[] Write(Action<ApexSpanWriterBox> action)
     {
         var box = new ApexSpanWriterBox();
@@ -98,6 +136,30 @@ public class WireFormatTests
         Assert.Equal(new byte[] { 3, 0xE9 }, Write(w => w.String("é")));                       // Latin1 は 1 バイト
         Assert.Equal(new byte[] { 4, 0x42, 0x30 }, Write(w => w.String("あ")));                 // 非 Latin1 は UTF-16LE
         Assert.Equal(new byte[] { 6, 0x3D, 0xD8, 0x00, 0xDE }, Write(w => w.String("😀")));      // サロゲートペアもそのまま
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void String_ShortLatin1AndWideHaveCanonicalBytes(int length)
+    {
+        char[] chars = "\0éÿAzBÇe"[..length].ToCharArray();
+        string narrow = new(chars);
+        byte[] compact = [(byte)(length * 2 + 1), .. Encoding.Latin1.GetBytes(narrow)];
+        Assert.Equal(compact, Write(w => w.String(narrow)));
+        for (int position = 0; position < length; position++)
+        {
+            char original = chars[position];
+            chars[position] = '\u0100';
+            string wide = new(chars);
+            byte[] expected = [(byte)(length * 2 + 2), .. Encoding.Unicode.GetBytes(wide)];
+            Assert.Equal(expected, Write(w => w.String(wide)));
+            chars[position] = original;
+        }
     }
 
     [Theory]

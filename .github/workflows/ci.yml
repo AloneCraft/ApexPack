@@ -1,0 +1,107 @@
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Build and test ApexPack
+        run: >-
+          dotnet test tests/ApexPack.Tests/ApexPack.Tests.csproj
+          --configuration Release
+          --logger "trx;LogFilePrefix=apexpack"
+          --results-directory artifacts/ci/test-results
+          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: artifacts/ci/test-results/*.trx
+
+  package:
+    name: Verify NuGet packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Set package version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Release tags must use vMAJOR.MINOR.PATCH (for example v1.2.3)."
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-ci.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Pack and test a consumer
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+        run: ./tools/Test-NuGetPackages.ps1 -Version $env:PACKAGE_VERSION -OutputDirectory artifacts/ci/packages
+      - name: Upload verified packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-${{ steps.version.outputs.value }}
+          path: artifacts/ci/packages/*.nupkg
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [test, package]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget-${{ needs.package.outputs.version }}
+          path: packages
+      - name: Create release with verified packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/*.nupkg --verify-tag --generate-notes

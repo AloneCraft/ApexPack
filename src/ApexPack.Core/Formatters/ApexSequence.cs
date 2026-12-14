@@ -27,6 +27,10 @@ public static class ApexSequence
         }
 
         writer.WriteCollectionHeader(span.Length);
+        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span))
+        {
+            return;
+        }
         for (int i = 0; i < span.Length; i++)
         {
             TFormatter.Write(ref writer, in span[i], ref tracker);
@@ -48,10 +52,35 @@ public static class ApexSequence
             CopyFixedOut<T, TFormatter>(ref dst, span, TWriter.IsHostLittleEndian);
             return;
         }
+        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span))
+        {
+            return;
+        }
         for (int i = 0; i < span.Length; i++)
         {
             TFormatter.Write(ref writer, in span[i], ref tracker);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span)
+        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TFormatter : IApexFormatter<T>
+    {
+        if (!typeof(T).IsValueType && typeof(TTracker) == typeof(NullReferenceTracker)
+            && TFormatter.ReadsLikeRoot && span.Length > 1)
+        {
+            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            {
+                return ApexFormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer), span);
+            }
+            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            {
+                return ApexFormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer), span);
+            }
+        }
+        return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -307,12 +336,12 @@ public static class ApexSequence
             return rawList;
         }
 #endif
-#if NET11_0_OR_GREATER
+#if NET9_0 || NET11_0_OR_GREATER
         if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
             && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
             && TFormatter.MinWireSize == TFormatter.FixedSize
-            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var body))
+            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadShortOrMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var body))
         {
             var rawList = new List<T>(rawCount);
             CollectionsMarshal.SetCount(rawList, rawCount);
@@ -337,6 +366,41 @@ public static class ApexSequence
         private T _first;
     }
 
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#else
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
+    internal static void WriteLinkedList<TWriter, TTracker, T, TFormatter>(
+        ref TWriter writer, LinkedList<T> value, ref TTracker tracker)
+        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TFormatter : IApexFormatter<T>
+    {
+        int count = value.Count;
+        writer.WriteCollectionHeader(count);
+        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian
+            && typeof(TFormatter) == typeof(ScalarFormatter<int>) && count != 0
+            && count <= Unsafe.As<TWriter, ApexSpanWriter>(ref writer).Remaining / sizeof(int))
+        {
+            int bytes = count * sizeof(int);
+            ref byte body = ref writer.Reserve(bytes);
+            int offset = 0;
+            foreach (var item in value)
+            {
+                if (offset == bytes) ThrowCollectionModified();
+                TFormatter.WriteFixed(ref Unsafe.Add(ref body, offset), in item, true);
+                offset += sizeof(int);
+            }
+            if (offset != bytes) ThrowCollectionModified();
+            writer.Advance(bytes);
+            return;
+        }
+
+        foreach (var item in value)
+            TFormatter.Write(ref writer, in item, ref tracker);
+    }
+
     internal static LinkedList<T>? ReadLinkedList<TReader, TTracker, TGuard, T, TFormatter>(
         ref TReader reader, ref TTracker tracker, ref TGuard guard)
         where TReader : struct, IApexBufferReader, allows ref struct
@@ -347,6 +411,14 @@ public static class ApexSequence
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
         var result = new LinkedList<T>();
+        if (typeof(TFormatter) == typeof(ScalarFormatter<int>) && typeof(TReader) == typeof(ApexSpanReader)
+            && TReader.IsHostLittleEndian && count != 0)
+        {
+            ref readonly byte body = ref reader.GetSpanRef(checked(count * sizeof(int)));
+            for (int i = 0; i < count; i++)
+                result.AddLast(TFormatter.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in body), i * sizeof(int)), true));
+            return result;
+        }
         if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && count >= SmallCollectionCapacity)
@@ -361,6 +433,19 @@ public static class ApexSequence
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AppendNodes<T>(LinkedList<T> result, ref ApexSpanReader reader, ref int remaining)
     {
+#if NET9_0 || NET10_0 || NET11_0
+        SmallCollectionBuffer<T> buffer = default;
+        Span<T> slots = buffer;
+        var formatter = ApexFormatterCache<T>.Instance;
+        while (remaining > 0)
+        {
+            Span<T> batch = slots[..Math.Min(remaining, SmallCollectionCapacity)];
+            if (!formatter.TryReadElements(ref reader, batch)) break;
+            foreach (T item in batch)
+                result.AddLast(item);
+            remaining -= batch.Length;
+        }
+#else
         T item = default!;
         Span<T> slot = MemoryMarshal.CreateSpan(ref item, 1);
         var formatter = ApexFormatterCache<T>.Instance;
@@ -369,6 +454,7 @@ public static class ApexSequence
             result.AddLast(item);
             remaining--;
         }
+#endif
     }
 
     // 大きな構造体の読み取り経路に、一時領域のスタック確保を持ち込まない。
@@ -461,6 +547,9 @@ public static class ApexSequence
         }
     }
 
+#if NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     private static void WriteUnknownCount<TWriter, TTracker, T, TFormatter>(ref TWriter writer, IEnumerable<T> source, ref TTracker tracker)
         where TWriter : struct, IApexBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct

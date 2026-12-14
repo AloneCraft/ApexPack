@@ -1,0 +1,29 @@
+[
+  {
+    "Name": ".NET: Refactoring Benchmarks",
+    "Projects": [
+      {
+        "Path": "benchmarks\\ApexPack.RefactoringBenchmarks\\ApexPack.RefactoringBenchmarks.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Launch BenchmarkGui (WPF)",
+    "Projects": [
+      {
+        "Path": "benchmarks\\ApexPack.BenchmarkGui\\ApexPack.BenchmarkGui.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Launch Benchmarks (Console)",
+    "Projects": [
+      {
+        "Path": "benchmarks\\ApexPack.Benchmarks\\ApexPack.Benchmarks.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

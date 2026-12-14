@@ -1,0 +1,36 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": ".NET: Refactoring Benchmarks",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:refactoring-benchmarks",
+            "program": "${workspaceFolder}/benchmarks/ApexPack.RefactoringBenchmarks/bin/Debug/net9.0/ApexPack.RefactoringBenchmarks.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole"
+        },
+        {
+            "name": ".NET: Launch BenchmarkGui (WPF)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:gui",
+            "program": "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui/bin/Debug/net9.0-windows/ApexPack.BenchmarkGui.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/benchmarks/ApexPack.BenchmarkGui",
+            "stopAtEntry": false,
+            "console": "internalConsole"
+        },
+        {
+            "name": ".NET: Launch Benchmarks (Console)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:benchmarks",
+            "program": "${workspaceFolder}/benchmarks/ApexPack.Benchmarks/bin/Debug/net9.0/ApexPack.Benchmarks.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/benchmarks/ApexPack.Benchmarks",
+            "stopAtEntry": false,
+            "console": "integratedTerminal"
+        }
+    ]
+}

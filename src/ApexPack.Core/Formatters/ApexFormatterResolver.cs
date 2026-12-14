@@ -92,15 +92,18 @@ public static partial class ApexFormatterResolver
                 }
             }
 #endif
-            if (element.IsClass && IsPackable(element)
-                && element.GetMethod("ApexExactSize", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
-                    binder: null, types: [element.MakeByRefType()], modifiers: null) is { ReturnType: var sizeType }
-                && sizeType == typeof(int))
+            if (TryGetExactNonNullSize(element, out int nonNullSize))
             {
-                var field = element.GetField("__ApexNonNullWireSize", BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
-                int nonNullSize = field is { IsLiteral: true } && field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
-                    && field.GetRawConstantValue() is int size ? size : 0;
                 var exactType = typeof(ExactSizeArrayFormatter<,>).MakeGenericType(formatterType.GetGenericArguments());
+                return (ApexFormatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
+            }
+        }
+        if (!preserveReferences && typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(List<>))
+        {
+            var element = typeof(T).GetGenericArguments()[0];
+            if (TryGetExactNonNullSize(element, out int nonNullSize))
+            {
+                var exactType = typeof(ExactSizeListFormatter<,>).MakeGenericType(formatterType.GetGenericArguments());
                 return (ApexFormatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
             }
         }
@@ -234,6 +237,23 @@ public static partial class ApexFormatterResolver
     }
 
     private static Type Element(Type type) => GetFormatterType(type, root: false)!;
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "非 AOT 経路")]
+    private static bool TryGetExactNonNullSize(Type element, out int nonNullSize)
+    {
+        if (element.IsClass && IsPackable(element)
+            && element.GetMethod("ApexExactSize", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
+                binder: null, types: [element.MakeByRefType()], modifiers: null) is { ReturnType: var sizeType }
+            && sizeType == typeof(int))
+        {
+            var field = element.GetField("__ApexNonNullWireSize", BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            nonNullSize = field is { IsLiteral: true } && field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+                && field.GetRawConstantValue() is int size ? size : 0;
+            return true;
+        }
+        nonNullSize = 0;
+        return false;
+    }
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "非 AOT 経路")]
     private static bool IsPackable(Type type)

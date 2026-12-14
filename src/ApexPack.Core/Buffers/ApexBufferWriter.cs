@@ -15,7 +15,8 @@ namespace ApexPack.Buffers;
 public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
 {
     private byte[] _buffer;
-    private int _written;
+    private ref byte _current;
+    private int _remaining;
     private bool _rented;
 
     // One growth needs only this inline segment. Longer payloads keep the rest in order.
@@ -30,39 +31,45 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
     public ApexBufferWriter(int initialCapacity = 256)
     {
         _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(initialCapacity, 64));
-        _written = 0;
+        _current = ref MemoryMarshal.GetArrayDataReference(_buffer);
+        _remaining = _buffer.Length;
         _rented = true;
         _segments = null;
         _segmentBytes = 0;
     }
 
     /// <summary>呼び出し側が所有する初期バッファで開始する。この配列はプールへ返さない。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ApexBufferWriter(byte[] initialBuffer)
     {
         _buffer = initialBuffer;
-        _written = 0;
+        _current = ref MemoryMarshal.GetArrayDataReference(initialBuffer);
+        _remaining = initialBuffer.Length;
         _rented = false;
         _segments = null;
         _segmentBytes = 0;
     }
 
-    public readonly int BytesWritten => _segmentBytes + _written;
+    private readonly int CurrentWritten => _buffer.Length - _remaining;
+
+    public readonly int BytesWritten => _segmentBytes + CurrentWritten;
 
     /// <summary>書いた内容。伸長して複数のバッファにまたがる場合は、つなげた配列を作って返す。</summary>
-    public readonly ReadOnlySpan<byte> WrittenSpan => _segmentBytes == 0 ? _buffer.AsSpan(0, _written) : ToArray();
+    public readonly ReadOnlySpan<byte> WrittenSpan => _segmentBytes == 0 ? _buffer.AsSpan(0, CurrentWritten) : ToArray();
 
     /// <summary>書いた内容。伸長して複数のバッファにまたがる場合は、つなげた配列を作って返す。</summary>
-    public readonly ReadOnlyMemory<byte> WrittenMemory => _segmentBytes == 0 ? _buffer.AsMemory(0, _written) : ToArray();
+    public readonly ReadOnlyMemory<byte> WrittenMemory => _segmentBytes == 0 ? _buffer.AsMemory(0, CurrentWritten) : ToArray();
 
     public readonly byte[] ToArray()
     {
-        int total = BytesWritten;
+        int written = CurrentWritten;
+        int total = _segmentBytes + written;
         if (total == 0) return Array.Empty<byte>();
         var array = GC.AllocateUninitializedArray<byte>(total);
         ref byte destination = ref MemoryMarshal.GetArrayDataReference(array);
         if (_segmentBytes == 0)
         {
-            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)_written);
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)written);
             return array;
         }
         Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_first.Array), (uint)_first.Length);
@@ -75,9 +82,9 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
                 offset += segment.Length;
             }
         }
-        if (_written > 0)
+        if (written > 0)
         {
-            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, offset), ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)_written);
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, offset), ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)written);
         }
         return array;
     }
@@ -85,28 +92,38 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref byte GetSpanRef(int size)
     {
-        ref byte p = ref Reserve(size);
-        _written += size;
+        if ((uint)size > (uint)_remaining)
+        {
+            Grow(size);
+        }
+        ref byte p = ref _current;
+        _current = ref Unsafe.Add(ref _current, size);
+        _remaining -= size;
         return ref p;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref byte Reserve(int maxSize)
     {
-        if ((uint)maxSize > (uint)(_buffer.Length - _written))
+        if ((uint)maxSize > (uint)_remaining)
         {
             Grow(maxSize);
         }
-        return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _written);
+        return ref _current;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Advance(int count) => _written += count;
+    public void Advance(int count)
+    {
+        _current = ref Unsafe.Add(ref _current, count);
+        _remaining -= count;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Grow(int size)
     {
-        long required = (long)BytesWritten + (uint)size;
+        int written = CurrentWritten;
+        long required = (long)_segmentBytes + written + (uint)size;
         if (size < 0 || required > Array.MaxLength)
         {
             throw new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes).");
@@ -114,15 +131,15 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
 
         // 今のバッファは書いた分だけ残し、次のバッファへ進む(それまでの内容は写さない)
         int newCapacity = (int)Math.Min(Math.Max((long)_buffer.Length * 2, size), Array.MaxLength);
-        if (_written > 0 && _segmentBytes > 0)
+        if (written > 0 && _segmentBytes > 0)
             (_segments ??= new List<Segment>()).EnsureCapacity(_segments.Count + 1);
         var next = ArrayPool<byte>.Shared.Rent(newCapacity);
-        if (_written > 0)
+        if (written > 0)
         {
-            var segment = new Segment(_buffer, _written, _rented);
+            var segment = new Segment(_buffer, written, _rented);
             if (_segmentBytes == 0) _first = segment;
             else _segments!.Add(segment);
-            _segmentBytes += _written;
+            _segmentBytes += written;
         }
         else if (_rented)
         {
@@ -130,7 +147,8 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
         }
 
         _buffer = next;
-        _written = 0;
+        _current = ref MemoryMarshal.GetArrayDataReference(next);
+        _remaining = next.Length;
         _rented = true;
     }
 
@@ -155,6 +173,8 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
             ArrayPool<byte>.Shared.Return(_buffer);
         }
         _buffer = null!;
+        _current = ref Unsafe.NullRef<byte>();
+        _remaining = 0;
         _rented = false;
     }
 }

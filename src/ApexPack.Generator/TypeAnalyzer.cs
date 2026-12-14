@@ -434,14 +434,18 @@ internal sealed partial class TypeAnalyzer
 
         if (!SelectConstructor(model)) return null;
 
-        if (model.Kind == PackKind.FixedStruct)
-        {
-            LayoutFixedStruct(model);
-        }
-        else
-        {
-            LayoutObject(model);
-        }
+            if (model.Kind == PackKind.FixedStruct)
+            {
+                LayoutFixedStruct(model);
+            }
+            else
+            {
+                LayoutObject(model);
+            }
+            model.NeedsRecursionGuard = !model.IsValueType && !model.PreserveReferences && model.Kind == PackKind.Object
+                && model.Members.Any(m => m.Encoding is MemberEncoding.Variable or MemberEncoding.NullableVariable or MemberEncoding.InlineCollection
+                    && !m.Type.IsValueType && m.Type.SpecialType != SpecialType.System_String)
+                && CanGraphRecurse(symbol, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default), 0);
 
         CollectCallbacks(model);
         model.ConditionalFixed = model.IsValueType && model.Kind == PackKind.Object && symbol.IsGenericType && model.MaskBytes == 0
@@ -608,7 +612,13 @@ internal sealed partial class TypeAnalyzer
             }
             int depth = 0;
             for (var b = derived.BaseType; b is not null; b = b.BaseType) depth++;
-            model.UnionCases.Add(new UnionCase { Tag = tag, TypeName = Name(derived), Depth = depth });
+            model.UnionCases.Add(new UnionCase
+            {
+                Tag = tag,
+                TypeName = Name(derived),
+                Depth = depth,
+                CallGeneratedNonNull = CanCallGeneratedNonNull(derived)
+            });
         }
 
         if (!valid) return false;
@@ -919,6 +929,7 @@ internal sealed partial class TypeAnalyzer
                 m.Encoding = MemberEncoding.InlineCollection;
                 m.InlineIsList = isList;
                 m.InlineElement = Name(element);
+                m.InlineCallGenerated = element is INamedTypeSymbol inlineNamed && CanCallGeneratedNonNull(inlineNamed);
                 m.Formatter = Formatter(element, m.Symbol);
                 m.BitGuarded = nullableReference;
                 continue;
@@ -928,11 +939,7 @@ internal sealed partial class TypeAnalyzer
             if (!type.IsValueType && type is INamedTypeSymbol named && IsPackable(named))
             {
                 m.Formatter = $"{Ns}PackableNonNullFormatter<{Name(type)}>";
-                // A source-generated concrete class supplies these methods directly. Preserve static
-                // interface dispatch for hand-written implementations and for other assemblies.
-                m.CallGeneratedNonNull = named.TypeKind == TypeKind.Class && !named.IsAbstract && !named.DeclaringSyntaxReferences.IsEmpty
-                    && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
-                    && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
+                m.CallGeneratedNonNull = CanCallGeneratedNonNull(named);
             }
             else
             {
@@ -956,6 +963,63 @@ internal sealed partial class TypeAnalyzer
 
         model.FixedBytes = fixedBytes;
         model.NullableFixedMaxBytes = nullableFixed;
+    }
+
+    private bool CanCallGeneratedNonNull(INamedTypeSymbol named)
+        => named.TypeKind == TypeKind.Class && !named.IsAbstract && !named.DeclaringSyntaxReferences.IsEmpty
+            && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
+            && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
+
+    private bool CanGraphRecurse(ITypeSymbol type, HashSet<ITypeSymbol> visiting, int depth)
+    {
+        if (depth > 16) return true;
+        if (type.IsValueType)
+        {
+            if (type.IsUnmanagedType || type is not INamedTypeSymbol vnamed || !IsPackable(vnamed)) return false;
+            if (!visiting.Add(vnamed)) return true;
+            foreach (var member in GetCandidateMembers(vnamed))
+            {
+                if (CanGraphRecurse(member.Type, visiting, depth + 1)) return true;
+            }
+            visiting.Remove(vnamed);
+            return false;
+        }
+        if (type.SpecialType == SpecialType.System_String) return false;
+        if (type is IArrayTypeSymbol arr) return CanGraphRecurse(arr.ElementType, visiting, depth + 1);
+        if (type is not INamedTypeSymbol named) return true;
+        if (named.IsGenericType)
+        {
+            string def = named.OriginalDefinition.ToDisplayString();
+            if (OneArg.ContainsKey(def) || TwoArg.ContainsKey(def))
+            {
+                foreach (var arg in named.TypeArguments)
+                {
+                    if (CanGraphRecurse(arg, visiting, depth + 1)) return true;
+                }
+                return false;
+            }
+        }
+        if (!CanCallGeneratedNonNull(named)) return true;
+        if (!visiting.Add(named)) return true;
+        foreach (var member in GetCandidateMembers(named))
+        {
+            if (CanGraphRecurse(member.Type, visiting, depth + 1)) return true;
+        }
+        visiting.Remove(named);
+        return false;
+    }
+
+    private IEnumerable<(ITypeSymbol Type, ISymbol Symbol)> GetCandidateMembers(INamedTypeSymbol symbol)
+    {
+        for (var cur = symbol; cur is not null && cur.SpecialType != SpecialType.System_Object; cur = cur.BaseType)
+        {
+            foreach (var member in cur.GetMembers())
+            {
+                if (member.IsStatic || member.IsImplicitlyDeclared) continue;
+                if (member is IFieldSymbol f && !f.IsConst) yield return (f.Type, f);
+                else if (member is IPropertySymbol p && !p.IsIndexer && p.GetMethod is not null) yield return (p.Type, p);
+            }
+        }
     }
 
     private static bool UsesBit(MemberModel m)

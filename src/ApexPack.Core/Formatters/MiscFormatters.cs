@@ -230,6 +230,9 @@ public readonly struct NullableArrayFormatter<T, TF> : IApexFormatter<T?[]?>
         NullableSequence.Write<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static T?[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         where TReader : struct, IApexBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct

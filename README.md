@@ -102,6 +102,18 @@ Each cell shows **ApexPack / MemoryPack**. Times and memory allocations are per 
 [All raw measurements (CSV)](docs/data/runtime-benchmarks.csv) · [How the benchmarks were run](docs/performance.md#how-the-benchmarks-were-run)
 <!-- benchmark-results:end -->
 
+## Build, test, and release
+
+[GitHub Actions](.github/workflows/ci.yml) runs the ApexPack test suite in Release configuration on Linux and Windows for .NET 9, 10, and 11. It also packs both libraries and runs a sample consumer against the packages on all three runtimes. Download the test results and verified packages from the workflow run.
+
+To publish, push a `vMAJOR.MINOR.PATCH` tag for the commit you want to release. For example, `v1.2.3` produces the `ApexPack.Core` and `ApexPack.Generator` NuGet packages at version `1.2.3`. After both platforms and the package check pass, the workflow attaches both packages to a GitHub Release. Download them to a local NuGet source, then reference `ApexPack.Core` in your project and add `ApexPack.Generator` when using `[ApexPackable]` models. The packages are distributed through GitHub Releases.
+
+To verify packages locally, install the .NET 11 SDK, the .NET 9 and 10 runtimes, and PowerShell 7.4 or later. Run the script from the repository root.
+
+```sh
+pwsh -File tools/Test-NuGetPackages.ps1 -Version 0.0.0-local -OutputDirectory artifacts/ci/packages
+```
+
 ## Publish the documentation
 
 In the GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. The documentation workflow checks the example, builds the site with Docfx, and publishes it to GitHub Pages when you push to the default branch. You can also run it from the Actions tab. [Documentation workflow](.github/workflows/docs.yml)

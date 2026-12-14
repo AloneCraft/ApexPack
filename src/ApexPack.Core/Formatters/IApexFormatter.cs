@@ -112,6 +112,17 @@ public abstract class ApexFormatter<T>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public virtual bool TryReadElements(ref ApexSpanReader reader, scoped Span<T> destination) => false;
 
+    /// <summary>
+    /// 生成コード用: 追跡なしで、要素(null を取り得る位置の形式)を <paramref name="source"/> の数だけ書く。
+    /// 型を具体的に書いたコードで書けるときだけ実装して true を返す。既定は何もせず false(呼び出し側が要素ごとに書く)。
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public virtual bool TryWriteElements(ref ApexBufferWriter writer, scoped ReadOnlySpan<T> source) => false;
+
+    /// <inheritdoc cref="TryWriteElements(ref ApexBufferWriter, ReadOnlySpan{T})"/>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public virtual bool TryWriteElements(ref ApexSpanWriter writer, scoped ReadOnlySpan<T> source) => false;
+
     /// <summary>ルートで自動的に参照追跡を有効にするなら true。</summary>
     public virtual bool PreserveReferences => false;
 
@@ -285,7 +296,12 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
     public override bool RootIsRawLayout
         => RootFixedSize >= 0 && TFormatter.IsRawLayout && BitConverter.IsLittleEndian && RootFixedSize == Unsafe.SizeOf<T>();
 
+#if NET9_0
+    // The fixed-size root call can remain out of line after the caller reaches Tier 1.
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public override T ReadFixedRoot(ref readonly byte source, bool littleEndian) => TFormatter.ReadFixed(in source, littleEndian);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -323,6 +339,21 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
     public override byte[] SerializeToArray(scoped in T value)
     {
         if (_preserveReferences) return SerializeWithReferences(in value);
+
+#if NET11_0
+        if (typeof(TFormatter) == typeof(ListFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian)
+        {
+            var list = Unsafe.As<T, System.Collections.Generic.List<int>?>(ref Unsafe.AsRef(in value));
+            if (list is not null)
+            {
+                const int firstMediumLength = (int)ApexWire.CompactOneByteMax;
+                const int lastMediumLength = ushort.MaxValue - 1;
+                int count = list.Count;
+                if (count is >= firstMediumLength and <= lastMediumLength)
+                    return ApexPackSerializer.SerializeMediumIntList(list, count);
+            }
+        }
+#endif
 
         if (BitConverter.IsLittleEndian && typeof(TFormatter) == typeof(SortedDictionaryFormatter<int, int, ScalarFormatter<int>, ScalarFormatter<int>>))
             return SortedIntDictionaryWire.Write(Unsafe.As<T, System.Collections.Generic.SortedDictionary<int, int>?>(ref Unsafe.AsRef(in value)));
@@ -621,7 +652,7 @@ public static class ApexWorkBuffer
 
 internal static class ApexThreadBuffer
 {
-    private const int Size = 65536;
+    private const int Size = 262144;
 
     [ThreadStatic]
     private static byte[]? t_buffer;
@@ -630,7 +661,7 @@ internal static class ApexThreadBuffer
     public static byte[] Rent()
     {
         var buffer = t_buffer;
-        if (buffer is null) return new byte[Size];
+        if (buffer is null) return GC.AllocateUninitializedArray<byte>(Size, pinned: true);
         t_buffer = null;
         return buffer;
     }
@@ -642,6 +673,16 @@ internal static class ApexThreadBuffer
 
 internal static class SortedIntDictionaryWire
 {
+#if NET9_0 || NET10_0 || NET11_0
+    private static readonly bool HasPackedPairs = CheckPackedPairs();
+
+    private static bool CheckPackedPairs()
+    {
+        if (Unsafe.SizeOf<System.Collections.Generic.KeyValuePair<int, int>>() != sizeof(ulong)) return false;
+        var probe = new System.Collections.Generic.KeyValuePair<int, int>(0x01020304, 0x05060708);
+        return Unsafe.As<System.Collections.Generic.KeyValuePair<int, int>, ulong>(ref probe) == 0x0506070801020304UL;
+    }
+#endif
 #if NET9_0 || NET10_0
     internal static SortedDictionary<int, int>? Read(ReadOnlySpan<byte> source, out int consumed)
     {
@@ -662,6 +703,12 @@ internal static class SortedIntDictionaryWire
             consumed = reader.Consumed;
             return sorted;
         }
+        if (count == SortedDictionaryAscending.SmallCount && SortedDictionaryAscending.TryBuildSmallInt(in body) is { } small)
+        {
+            consumed = reader.Consumed;
+            return small;
+        }
+
         var dictionary = new SortedDictionary<int, int>();
         for (int offset = 0; offset < byteCount; offset += sizeof(ulong))
         {
@@ -674,6 +721,9 @@ internal static class SortedIntDictionaryWire
     }
 #endif
 
+#if NET9_0 || NET10_0 || NET11_0
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     internal static byte[] Write(System.Collections.Generic.SortedDictionary<int, int>? value)
     {
         if (value is null) return [0];
@@ -683,6 +733,12 @@ internal static class SortedIntDictionaryWire
         var bytes = GC.AllocateUninitializedArray<byte>(checked(count * sizeof(ulong) + headerSize));
         ref byte first = ref MemoryMarshal.GetArrayDataReference(bytes);
         ApexWire.WriteCompact(ref first, header, le: true);
+        if (count == SortedDictionaryAscending.TargetCount)
+        {
+            WritePooledPairs(value, ref Unsafe.Add(ref first, headerSize), count);
+            return bytes;
+        }
+
         int offset = headerSize;
         foreach (var entry in value)
         {
@@ -693,5 +749,38 @@ internal static class SortedIntDictionaryWire
         }
         if (offset != bytes.Length) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
         return bytes;
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WritePooledPairs(System.Collections.Generic.SortedDictionary<int, int> value, ref byte body, int count)
+    {
+        using var versionCheck = value.GetEnumerator();
+        var pool = System.Buffers.ArrayPool<System.Collections.Generic.KeyValuePair<int, int>>.Shared;
+        var pairs = pool.Rent(count);
+        try
+        {
+            ((System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<int, int>>)value).CopyTo(pairs, 0);
+            // CopyTo traverses the tree without the enumerator's version check.
+            _ = versionCheck.MoveNext();
+            if (value.Count != count) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+
+#if NET9_0 || NET10_0 || NET11_0
+            if (HasPackedPairs)
+            {
+                ReadOnlySpan<byte> source = MemoryMarshal.AsBytes(pairs.AsSpan(0, count));
+                source.CopyTo(MemoryMarshal.CreateSpan(ref body, source.Length));
+                return;
+            }
+#endif
+            for (int i = 0; i < count; i++)
+            {
+                var pair = pairs[i];
+                ulong bits = (uint)pair.Key | ((ulong)(uint)pair.Value << 32);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref body, i * sizeof(ulong)), bits);
+            }
+        }
+        finally
+        {
+            pool.Return(pairs);
+        }
     }
 }

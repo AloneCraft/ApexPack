@@ -96,7 +96,13 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
             id = 0;
             return false;
         }
-        for (int i = buckets[hashCode & _bucketMask]; i >= 0;)
+        return FindInBucket(entries, buckets[hashCode & _bucketMask], obj, out id);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool FindInBucket(Entry[] entries, int head, object obj, out uint id)
+    {
+        for (int i = head; i >= 0;)
         {
             ref readonly var entry = ref entries[i];
             if (ReferenceEquals(entry.Target, obj))
@@ -114,7 +120,21 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
     {
         _writing = true;
         int hashCode = RuntimeHelpers.GetHashCode(obj);
+#if NET9_0 || NET10_0 || NET11_0
+        if (_entries is { } entries && _buckets is { } buckets)
+        {
+            ref int head = ref buckets[hashCode & _bucketMask];
+            if (FindInBucket(entries, head, obj, out id)) return true;
+            if (_count < entries.Length && _count <= _bucketMask)
+            {
+                id = NextId();
+                InsertEntry(entries, ref head, obj, id, hashCode);
+                return false;
+            }
+        }
+#else
         if (FindReference(obj, hashCode, out id)) return true;
+#endif
         id = NextId();
         RegisterForWrite(obj, id, hashCode);
         return false;
@@ -143,7 +163,13 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
         }
         int bucket = hashCode & _bucketMask;
         ref int head = ref _buckets![bucket];
-        ref var entry = ref _entries[_count];
+        InsertEntry(_entries, ref head, obj, id, hashCode);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void InsertEntry(Entry[] entries, ref int head, object obj, uint id, int hashCode)
+    {
+        ref var entry = ref entries[_count];
         entry.HashCode = hashCode;
         entry.Next = head;
         entry.Target = obj;

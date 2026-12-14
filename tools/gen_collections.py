@@ -119,6 +119,17 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False, index
             "    const int pairSize = 2 * sizeof(int);",
             "    int body = checked(count * pairSize);",
             "    ref byte reserved = ref writer.Reserve(body);",
+        ])
+        if indexed_pairs:
+            lines.extend([
+                "    if (count == SortedListAscendingInt.Count",
+                "        && SortedListAscendingInt.TryWrite(Unsafe.As<SortedList<int, int>>(value), ref reserved))",
+                "    {",
+                "        writer.Advance(body);",
+                "        return;",
+                "    }",
+            ])
+        lines.extend([
             "    int offset = 0;",
             "    for (int i = 0; i < count; i++)" if indexed_pairs else "    foreach (var pair in value)",
             "    {",
@@ -151,19 +162,22 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False, index
     return lines
 
 
-def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False, read_ascending=False, append_sorted_int=False):
+def dict_r(create, add, result="dictionary", read_int_pairs=False, read_reference_values=False, read_ascending=False, append_sorted_int=False, bulk_read_int_pairs=False):
     lines = [
         DICT_COUNT_R,
 
     ]
     if read_ascending:
         lines.extend([
-            "if (((count == SortedDictionaryAscending.TargetCount && typeof(FK) == typeof(ScalarFormatter<int>))",
+            "if ((((count == SortedDictionaryAscending.TargetCount",
+            "    || (count == SortedDictionaryAscending.SmallCount",
+            "        && ((!typeof(TValue).IsValueType && FV.ReadsLikeRoot) || typeof(FV) == typeof(ScalarFormatter<int>)))",
+            "    ) && typeof(FK) == typeof(ScalarFormatter<int>))",
             "    || (count == SortedDictionaryAscending.SignedCount && typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))",
             "    && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
             "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
             "{",
-            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));",
+            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);",
             "    if (sorted is not null) return sorted;",
             "}",
         ])
@@ -181,6 +195,40 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
         lines.extend([
             "if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
             "{",
+        ])
+        if bulk_read_int_pairs:
+            is_std_dict = "new Dictionary<" in create
+            lines.extend([
+                "#if NET9_0_OR_GREATER",
+                "    ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);",
+                "    const int pairSize = 2 * sizeof(int);",
+                "    int bytes = checked(count * pairSize);",
+                "    ref readonly byte source = ref spanReader.GetSpanReference(bytes);",
+                "    for (int offset = 0; offset < bytes; offset += pairSize)",
+                "    {",
+                "        ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in source), offset));",
+                "        int key = unchecked((int)pair);",
+                "        int item = unchecked((int)(pair >> 32));",
+                *(
+                    [
+                        "        if (!dictionary.TryAdd(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item)))",
+                        "        {",
+                        "            // 同じ位置まで読み進め、Dictionary.Add の重複例外を使う。",
+                        "            spanReader.Advance(offset + pairSize);",
+                        "            dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));",
+                        "        }",
+                    ]
+                    if is_std_dict
+                    else [
+                        "        try { dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item)); }",
+                        "        catch { spanReader.Advance(offset + pairSize); throw; }",
+                    ]
+                ),
+                "    }",
+                "    spanReader.Advance(bytes);",
+                "#else",
+            ])
+        lines.extend([
             "    for (int i = 0; i < count; i++)",
             "    {",
             "        ref readonly byte source = ref reader.GetSpanRef(2 * sizeof(int));",
@@ -189,9 +237,10 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
             "        int item = unchecked((int)(pair >> 32));",
             "        dictionary.Add(Unsafe.As<int, TKey>(ref key), Unsafe.As<int, TValue>(ref item));",
             "    }",
-            "    return dictionary;",
-            "}",
         ])
+        if bulk_read_int_pairs:
+            lines.append("#endif")
+        lines.extend(["    return dictionary;", "}"])
     if read_reference_values:
         lines.extend([
             "#if NET11_0_OR_GREATER",
@@ -238,7 +287,7 @@ SPECS = [
     ("ReadOnlySequenceFormatter", E, EC, "ReadOnlySequence<T>", "ReadOnlySequence&lt;T&gt;",
      ["if (value.IsSingleSegment) { " + span_w("value.FirstSpan") + " return; }", span_w("value.ToArray()")],
      arr_r("new ReadOnlySequence<T>(array)", "ReadOnlySequence<T>.Empty")),
-    ("LinkedListFormatter", E, EC, "LinkedList<T>?", "LinkedList&lt;T&gt;", foreach_w("value", "value.Count"), ["return ApexSequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);"]),
+    ("LinkedListFormatter", E, EC, "LinkedList<T>?", "LinkedList&lt;T&gt;", [NULL_W, f"{SEQ}.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);"], ["return ApexSequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);"]),
     ("QueueFormatter", E, EC, "Queue<T>?", "Queue&lt;T&gt;", copy_w("value.Count"),
      pooled_r("new Queue<T>({items})")),
     ("StackFormatter", E, EC, "Stack<T>?", "Stack&lt;T&gt;(上から順に書き、逆順に積み直す)", copy_w("value.Count"),
@@ -287,9 +336,9 @@ SPECS = [
       f"{SEQ}.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);",
       "return FrozenSet.ToFrozenSet<T>(array);"]),
     # ---- dictionaries ----
-    ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True)),
+    ("DictionaryFormatter", DK, DC, "Dictionary<TKey, TValue>?", "Dictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new Dictionary<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, bulk_read_int_pairs=True)),
     ("SortedDictionaryFormatter", DK, DC, "SortedDictionary<TKey, TValue>?", "SortedDictionary&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True), dict_r("new SortedDictionary<TKey, TValue>()", "dictionary.Add(key, item)", read_ascending=True)),
-    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True, indexed_pairs=True), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, read_reference_values=True, append_sorted_int=True)),
+    ("SortedListFormatter", DK, DC, "SortedList<TKey, TValue>?", "SortedList&lt;TKey, TValue&gt;", dict_w(bulk_int_pairs=True, indexed_pairs=True), dict_r("new SortedList<TKey, TValue>(count)", "dictionary.Add(key, item)", read_int_pairs=True, bulk_read_int_pairs=True, read_reference_values=True, append_sorted_int=True)),
     ("ConcurrentDictionaryFormatter", DK, DC, "ConcurrentDictionary<TKey, TValue>?", "ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)",
      [NULL_W, "var snapshot = value.ToArray();", "writer.WriteCollectionHeader(snapshot.Length);",
       "foreach (var pair in snapshot) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }"],
@@ -319,6 +368,11 @@ EXACT = {
 }
 EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter", "SortedListFormatter"}
 
+OPTIMIZED_READ_TFMS = {
+    "DictionaryFormatter": "NET9_0 || NET10_0 || NET11_0",
+    "SortedListFormatter": "NET9_0 || NET10_0 || NET11_0",
+}
+
 
 def emit(spec, out):
     name, gparams, cons, target, doc, write, read = spec
@@ -327,6 +381,19 @@ def emit(spec, out):
     for c in cons:
         out.append(f"    {c}")
     out.append("{")
+    if name == "DictionaryFormatter":
+        out.extend([
+            "    #if NET9_0 || NET10_0 || NET11_0",
+            "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
+            "    #endif",
+        ])
+
+    if name in ("SortedDictionaryFormatter", "SortedListFormatter"):
+        out.extend([
+            "#if NET9_0 || NET10_0 || NET11_0",
+            "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
+            "#endif",
+        ])
     out.append(f"    public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in {target} value, ref TTracker tracker)")
     out.append(W)
     out.append("    {")
@@ -334,6 +401,13 @@ def emit(spec, out):
         out.append("        " + line)
     out.append("    }")
     out.append("")
+    optimized_read_tfms = OPTIMIZED_READ_TFMS.get(name)
+    if optimized_read_tfms:
+        out.extend([
+            f"#if {optimized_read_tfms}",
+            "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
+            "#endif",
+        ])
     out.append(f"    public static {target} Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)")
     out.append(R)
     out.append("    {")

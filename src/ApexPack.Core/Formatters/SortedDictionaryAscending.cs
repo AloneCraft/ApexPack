@@ -9,16 +9,17 @@ using ApexPack.Buffers;
 
 namespace ApexPack;
 
-// 隔離試作。1,024件だけを対象にし、CoreCLRの木構築ヘルパーがある場合に使う。
+// 件数と型が対象条件に一致し、CoreCLRの木構築ヘルパーがある場合に使う。
 internal static class SortedDictionaryAscending
 {
     internal const int TargetCount = 1024;
+    internal const int SmallCount = 32;
     internal const int SignedCount = 256;
     private const int PairBytes = sizeof(ulong);
     private const int BodyBytes = TargetCount * PairBytes;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static SortedDictionary<TKey, TValue>? TryRead<TKey, TValue, FK, FV>(ref ApexSpanReader reader)
+    internal static SortedDictionary<TKey, TValue>? TryRead<TKey, TValue, FK, FV>(ref ApexSpanReader reader, int count)
         where TKey : notnull
         where FK : IApexFormatter<TKey>
         where FV : IApexFormatter<TValue>
@@ -36,6 +37,14 @@ internal static class SortedDictionaryAscending
                 reader.Advance(size);
                 return Unsafe.As<SortedDictionary<sbyte, int>, SortedDictionary<TKey, TValue>>(ref result);
             }
+            if (count == SmallCount)
+            {
+                const int bytes = SmallCount * PairBytes;
+                var small = TryBuildSmallInt(in reader.GetSpanReference(bytes));
+                if (small is null) return null;
+                reader.Advance(bytes);
+                return Unsafe.As<SortedDictionary<int, int>, SortedDictionary<TKey, TValue>>(ref small);
+            }
             if (Tree<int, int>.Create is null) return null;
             ref readonly byte body = ref reader.GetSpanReference(BodyBytes);
             var integers = TryBuildInt(in body);
@@ -50,11 +59,11 @@ internal static class SortedDictionaryAscending
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         var pool = ArrayPool<KeyValuePair<TKey, TValue>>.Shared;
-        var pairs = pool.Rent(TargetCount);
+        var pairs = pool.Rent(count);
         try
         {
             int previous = 0;
-            for (int i = 0; i < TargetCount; i++)
+            for (int i = 0; i < count; i++)
             {
                 TKey key = FK.Read(ref reader, ref tracker, ref guard);
                 TValue value = FV.Read(ref reader, ref tracker, ref guard);
@@ -64,7 +73,7 @@ internal static class SortedDictionaryAscending
                     // 値を読んだ位置でAddに戻す。値のコールバックや重複キーの発生順を変えない。
                     var dictionary = build(pairs, i);
                     dictionary.Add(key, value);
-                    for (int j = i + 1; j < TargetCount; j++)
+                    for (int j = i + 1; j < count; j++)
                     {
                         TKey nextKey = FK.Read(ref reader, ref tracker, ref guard);
                         TValue nextValue = FV.Read(ref reader, ref tracker, ref guard);
@@ -75,7 +84,7 @@ internal static class SortedDictionaryAscending
                 pairs[i] = new(key, value);
                 previous = current;
             }
-            return build(pairs, TargetCount);
+            return build(pairs, count);
         }
         finally
         {
@@ -85,13 +94,21 @@ internal static class SortedDictionaryAscending
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SortedDictionary<int, int>? TryBuildInt(ref readonly byte body)
+        => TryBuildIntCore(in body, TargetCount);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static SortedDictionary<int, int>? TryBuildSmallInt(ref readonly byte body)
+        => TryBuildIntCore(in body, SmallCount);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static SortedDictionary<int, int>? TryBuildIntCore(ref readonly byte body, int count)
     {
         if (Tree<int, int>.Create is not { } build) return null;
         var pool = ArrayPool<KeyValuePair<int, int>>.Shared;
-        var pairs = pool.Rent(TargetCount);
+        var pairs = pool.Rent(count);
         try
         {
-            return TryFillIntPairs(in body, pairs) ? build(pairs, TargetCount) : null;
+            return TryFillIntPairs(in body, pairs, count) ? build(pairs, count) : null;
         }
         finally
         {
@@ -100,10 +117,10 @@ internal static class SortedDictionaryAscending
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryFillIntPairs(ref readonly byte body, KeyValuePair<int, int>[] pairs)
+    private static bool TryFillIntPairs(ref readonly byte body, KeyValuePair<int, int>[] pairs, int count)
     {
         int previous = 0;
-        for (int i = 0; i < TargetCount; i++)
+        for (int i = 0; i < count; i++)
         {
             ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in body), i * PairBytes));
             int key = unchecked((int)pair);

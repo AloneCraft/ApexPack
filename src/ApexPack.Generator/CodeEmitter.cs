@@ -217,7 +217,10 @@ internal sealed class CodeEmitter
         {
             L($"case {c.TypeName} __v{i}:");
             L($"    {Ext}.WriteCompactUInt(ref writer, {c.Tag + 1}u);");
-            L($"    {Ns}PackableNonNullFormatter<{c.TypeName}>.Write(ref writer, in __v{i}, ref tracker);");
+            if (c.CallGeneratedNonNull)
+                L($"    {c.TypeName}.SerializeNonNull(ref writer, in __v{i}, ref tracker);");
+            else
+                L($"    {Ns}PackableNonNullFormatter<{c.TypeName}>.Write(ref writer, in __v{i}, ref tracker);");
             L("    return;");
             i++;
         }
@@ -228,6 +231,9 @@ internal sealed class CodeEmitter
         Close();
         L();
 
+        L("#if NET9_0 || NET10_0 || NET11_0");
+        L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+        L("#endif");
         L($"private static {t} __ApexUnionRead<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)");
         AppendConstraints(ReaderConstraints);
         Open("");
@@ -238,7 +244,15 @@ internal sealed class CodeEmitter
         foreach (var c in _m.UnionCases)
         {
             L($"case {c.Tag + 1}u:");
-            L($"    return {Ns}PackableNonNullFormatter<{c.TypeName}>.Read(ref reader, ref tracker, ref guard);");
+            if (c.CallGeneratedNonNull)
+            {
+                L($"    {c.TypeName}.DeserializeNonNull(ref reader, out var __r{c.Tag}, ref tracker, ref guard);");
+                L($"    return __r{c.Tag};");
+            }
+            else
+            {
+                L($"    return {Ns}PackableNonNullFormatter<{c.TypeName}>.Read(ref reader, ref tracker, ref guard);");
+            }
         }
         L("default:");
         L($"    {Ns}ApexThrowHelper.ThrowInvalidUnionTag(__tag, typeof({t}));");
@@ -652,7 +666,7 @@ internal sealed class CodeEmitter
             L("return;");
             Close();
             L($"if (value is null) {{ {Ext}.WriteByte(ref writer, 0); return; }}");
-            if (FuseFixedClassMarker)
+            if (FuseClassMarker)
             {
                 L("__ApexWriteBody(ref writer, value, ref tracker, 1);");
             }
@@ -690,6 +704,17 @@ internal sealed class CodeEmitter
             L($"else value = ({t})__existing!;");
             L("return;");
             Close();
+            if (FuseReadClassHead)
+            {
+                int headBytes = _m.MaskBytes + _m.FixedBytes;
+                string headMethod = _m.HasMarkerBit ? "ReadMaskedClassHead" : "ReadClassHead";
+                Open("if (typeof(TReader) == typeof(global::ApexPack.Buffers.ApexSpanReader))");
+                L($"ref readonly byte __p = ref {Un}.As<TReader, global::ApexPack.Buffers.ApexSpanReader>(ref reader).{headMethod}({headBytes}, out bool __nonNull);");
+                L("if (!__nonNull) { value = null!; return; }");
+                L("value = __ApexReadBodyFromHead(ref reader, ref tracker, ref guard, 0, false, in __p);");
+                L("return;");
+                Close();
+            }
             if (_m.HasMarkerBit)
             {
                 L("if (reader.PeekByte() == 0) { _ = reader.GetSpanRef(1); value = null!; return; }");
@@ -716,8 +741,14 @@ internal sealed class CodeEmitter
             Close();
             L();
 
+            if (!_m.PreserveReferences && !HasAnyCallback && _m.Members.Count == 1 && _m.Members[0].CallGeneratedNonNull)
+            {
+                L("#if NET11_0");
+                L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+                L("#endif");
+            }
             SignatureWrite("__ApexWriteBody", valueModifier: "", access: "private static ",
-                extraParameters: FuseFixedClassMarker ? ", int __markerBytes = 0" : "");
+                extraParameters: FuseClassMarker ? ", int __markerBytes = 0" : "");
         }
         else if (_m.ConditionalFixed)
         {
@@ -756,10 +787,32 @@ internal sealed class CodeEmitter
         Close();
         L();
 
+        if (_m.PreserveReferences && !HasAnyCallback)
+        {
+            L("#if NET9_0 || NET10_0 || NET11_0");
+            L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+            L("#endif");
+        }
         L($"private static {t} __ApexReadBody<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard, uint __refId, bool __register)");
         AppendConstraints(ReaderConstraints);
         Open("");
-        EmitReadBody();
+        if (FuseReadClassHead)
+        {
+            int head = _m.MaskBytes + _m.FixedBytes;
+            L($"ref readonly byte __p = ref reader.GetSpanRef({head});");
+            L("return __ApexReadBodyFromHead(ref reader, ref tracker, ref guard, __refId, __register, in __p);");
+            Close();
+            L();
+            L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+            L($"private static {t} __ApexReadBodyFromHead<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard, uint __refId, bool __register, ref readonly byte __p)");
+            AppendConstraints(ReaderConstraints);
+            Open("");
+            EmitReadBody(headFromParam: true);
+        }
+        else
+        {
+            EmitReadBody(headFromParam: false);
+        }
         Close();
         EmitRawRunChecks();
     }
@@ -949,8 +1002,11 @@ internal sealed class CodeEmitter
     /// <summary>書くバイト数が値によらず決まり、ApexExactSize を出す型(Object 種別)。</summary>
     private bool HasExactSize => _m.Kind == PackKind.Object && !WrapCallbacks && !_m.ConditionalFixed && !VariableMembers.Any() && !NullableFixedMembers.Any();
 
-    private bool FuseFixedClassMarker => IsClass && HasExactSize && !_m.HasMarkerBit && _m.FixedBytes > 0
-        && !_m.PreserveReferences && !HasAnyCallback;
+    private bool FuseClassMarker => IsClass && !_m.HasMarkerBit && (_m.MaskBytes + _m.FixedBytes + _m.NullableFixedMaxBytes) > 0
+        && !_m.PreserveReferences && !HasAnyCallback && !WrapCallbacks;
+
+    private bool FuseReadClassHead => IsClass && !_m.PreserveReferences && !HasAnyCallback && !WrapCallbacks
+        && (_m.MaskBytes + _m.FixedBytes) > 0;
 
     private MemberModel? TryGetRuntimeSizedMember()
     {
@@ -980,6 +1036,9 @@ internal sealed class CodeEmitter
         string readElement = iface
             ? "destination[i] = __ApexUnionRead(ref reader, ref tracker, ref guard);"
             : $"{t}.DeserializeGuarded(ref reader, out destination[i], ref tracker, ref guard);";
+        string writeElement = iface
+            ? "__ApexUnionWrite(ref writer, source[i], ref tracker, false);"
+            : $"{t}.SerializeWithTracker(ref writer, in source[i], ref tracker);";
 
         if (_m.Kind == PackKind.Object && IsClass && !_m.RootPreserveReferences && _m.CanDeclareCollectionElement)
         {
@@ -1030,6 +1089,23 @@ internal sealed class CodeEmitter
             Close();
             L();
         }
+        bool hasSingleGeneratedChild = IsClass && !_m.PreserveReferences && !HasAnyCallback
+            && _m.Members.Count == 1 && _m.Members[0].CallGeneratedNonNull;
+        bool hasSingleStringMember = _m.Kind == PackKind.Object && IsClass && !_m.PreserveReferences && !HasAnyCallback
+            && VariableMembers.Count == 1 && VariableMembers[0].Formatter == $"{Ns}StringFormatter";
+        string? tryReadOptIf = FuseClassMarker
+            ? "#if NET9_0 || NET10_0 || NET11_0"
+            : hasSingleGeneratedChild
+                ? "#if NET9_0 || NET11_0"
+                : hasSingleStringMember
+                    ? "#if NET11_0"
+                    : null;
+        if (tryReadOptIf is not null)
+        {
+            L(tryReadOptIf);
+            L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+            L("#endif");
+        }
         Open($"public override bool TryReadElements(ref global::ApexPack.Buffers.ApexSpanReader reader, scoped global::System.Span<{t}> destination)");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
@@ -1037,6 +1113,24 @@ internal sealed class CodeEmitter
         L("return true;");
         Close();
         L();
+        if (!_m.PreserveReferences)
+        {
+            foreach (var writerType in new[] { "ApexBufferWriter", "ApexSpanWriter" })
+            {
+                if (FuseClassMarker || hasSingleGeneratedChild || hasSingleStringMember)
+                {
+                    L("#if NET9_0 || NET10_0 || NET11_0");
+                    L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+                    L("#endif");
+                }
+                Open($"public override bool TryWriteElements(ref global::ApexPack.Buffers.{writerType} writer, scoped global::System.ReadOnlySpan<{t}> source)");
+                L($"var tracker = new {Ns}NullReferenceTracker();");
+                L($"for (int i = 0; i < source.Length; i++) {{ {writeElement} }}");
+                L("return true;");
+                Close();
+                L();
+            }
+        }
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         Open($"public override {t} ReadFrom(ref global::ApexPack.Buffers.ApexSpanReader reader)");
         L($"var tracker = new {Ns}NullReferenceTracker();");
@@ -1067,6 +1161,12 @@ internal sealed class CodeEmitter
         Close();
         Close();
         L();
+        if (FuseClassMarker)
+        {
+            L("#if NET9_0 || NET10_0 || NET11_0");
+            L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
+            L("#endif");
+        }
         Open($"public override {t} Deserialize(global::System.ReadOnlySpan<byte> source, out int consumed)");
         L("if (_preserveReferences) return base.Deserialize(source, out consumed);");
         L("var __reader = new global::ApexPack.Buffers.ApexSpanReader(source);");
@@ -1095,7 +1195,7 @@ internal sealed class CodeEmitter
     private void EmitWriteBody()
     {
         // 参照型のメンバーを持つクラスは循環し得る。参照保持なしの循環でスタックあふれ(プロセスが落ちる)にならないよう確かめる
-        if (IsClass && !_m.PreserveReferences && VariableMembers.Any(m => m.IsNonStringReference))
+        if (_m.NeedsRecursionGuard)
         {
             L($"{Ns}ApexRecursionGuard.EnsureStack(typeof({_m.SelfName}));");
         }
@@ -1124,7 +1224,7 @@ internal sealed class CodeEmitter
         int region = _m.MaskBytes + _m.FixedBytes + _m.NullableFixedMaxBytes;
         if (region > 0)
         {
-            if (FuseFixedClassMarker)
+            if (FuseClassMarker)
             {
                 // 追跡なしの nullable 入口だけが非 null 印を本体と一緒に書く。
                 L($"ref byte __start = ref writer.Reserve({region} + __markerBytes);");
@@ -1189,11 +1289,11 @@ internal sealed class CodeEmitter
                         L($"__o += {m.Local}.HasValue ? {fixedInfo.Size} : 0;");
                     }
                 }
-                L("writer.Advance(__o);");
+                L(FuseClassMarker ? "writer.Advance(__o + __markerBytes);" : "writer.Advance(__o);");
             }
             else
             {
-                string advance = FuseFixedClassMarker ? $"{offset} + __markerBytes" : offset.ToString();
+                string advance = FuseClassMarker ? $"{offset} + __markerBytes" : offset.ToString();
                 L($"writer.Advance({advance});");
             }
         }
@@ -1231,13 +1331,17 @@ internal sealed class CodeEmitter
             ? $"var {m.Local}s = global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan({m.Local});"
             : $"global::System.ReadOnlySpan<{m.InlineElement}> {m.Local}s = {m.Local};");
         L($"{Ext}.WriteCollectionHeader(ref writer, {m.Local}s.Length);");
-        L($"for (int __i = 0; __i < {m.Local}s.Length; __i++) {m.Formatter}.Write(ref writer, in {m.Local}s[__i], ref tracker);");
+        bool inlineNonNull = m.Formatter.StartsWith($"{Ns}PackableNonNullFormatter<", global::System.StringComparison.Ordinal);
+        string writeCall = m.InlineCallGenerated
+            ? $"{m.InlineElement}.{(inlineNonNull ? "SerializeNonNull" : "SerializeWithTracker")}(ref writer, in {m.Local}s[__i], ref tracker);"
+            : $"{m.Formatter}.Write(ref writer, in {m.Local}s[__i], ref tracker);";
+        L($"for (int __i = 0; __i < {m.Local}s.Length; __i++) {writeCall}");
         Close();
     }
 
     private string MaskTest(MemberModel m) => $"(__mask{m.Bit / 64} & {1UL << (m.Bit % 64)}UL) != 0UL";
 
-    private void EmitReadBody()
+    private void EmitReadBody(bool headFromParam)
     {
         string t = _m.SelfName;
         if (!_m.IsCompat) foreach (var c in _m.OnDeserializing.Where(c => c.IsStatic)) L($"{c.Name}();");
@@ -1255,7 +1359,7 @@ internal sealed class CodeEmitter
         int head = _m.MaskBytes + _m.FixedBytes;
         if (head > 0)
         {
-            L($"ref readonly byte __p = ref reader.GetSpanRef({head});");
+            if (!headFromParam) L($"ref readonly byte __p = ref reader.GetSpanRef({head});");
             int words = (_m.MaskBits + 63) / 64;
             for (int w = 0; w < words; w++)
             {
@@ -1376,12 +1480,17 @@ internal sealed class CodeEmitter
         L($"int __n = {Ext}.ReadCollectionHeader(ref reader, ref guard, {m.Formatter}.MinWireSize);");
         L($"if (__n < 0) {m.Local} = null;");
         Open("else");
+        bool inlineNonNull = m.Formatter.StartsWith($"{Ns}PackableNonNullFormatter<", global::System.StringComparison.Ordinal);
+        string inlineReadMethod = inlineNonNull ? "DeserializeNonNull" : "DeserializeGuarded";
         if (m.InlineIsList)
         {
             L($"var __l = new global::System.Collections.Generic.List<{e}>(__n);");
             L("global::System.Runtime.InteropServices.CollectionsMarshal.SetCount(__l, __n);");
             L("var __s = global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__l);");
-            L($"for (int __i = 0; __i < __s.Length; __i++) __s[__i] = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
+            if (m.InlineCallGenerated)
+                L($"for (int __i = 0; __i < __s.Length; __i++) {e}.{inlineReadMethod}(ref reader, out __s[__i], ref tracker, ref guard);");
+            else
+                L($"for (int __i = 0; __i < __s.Length; __i++) __s[__i] = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
             L($"{m.Local} = __l;");
         }
         else
@@ -1389,7 +1498,10 @@ internal sealed class CodeEmitter
             L($"var __a = __n == 0 ? global::System.Array.Empty<{e}>() : new {e}[__n];");
             // ここで確保した配列の要素型は正確に分かるので、代入ごとの共変配列チェックは不要。
             L("ref var __first = ref global::System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(__a);");
-            L($"for (int __i = 0; __i < __a.Length; __i++) {Un}.Add(ref __first, __i) = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
+            if (m.InlineCallGenerated)
+                L($"for (int __i = 0; __i < __a.Length; __i++) {e}.{inlineReadMethod}(ref reader, out {Un}.Add(ref __first, __i), ref tracker, ref guard);");
+            else
+                L($"for (int __i = 0; __i < __a.Length; __i++) {Un}.Add(ref __first, __i) = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
             L($"{m.Local} = __a;");
         }
         Close();
