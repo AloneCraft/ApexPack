@@ -69,15 +69,27 @@ public static class ApexSequence
         where TFormatter : IApexFormatter<T>
     {
         if (!typeof(T).IsValueType && typeof(TTracker) == typeof(NullReferenceTracker)
-            && TFormatter.ReadsLikeRoot && span.Length > 1)
+            && TFormatter.ReadsLikeRoot && span.Length > 0)
         {
             if (typeof(TWriter) == typeof(ApexBufferWriter))
             {
-                return ApexFormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer), span);
+                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                if (span.Length == 1)
+                {
+                    ApexFormatterCache<T>.Instance.WriteTo(ref bw, in MemoryMarshal.GetReference(span));
+                    return true;
+                }
+                return ApexFormatterCache<T>.Instance.TryWriteElements(ref bw, span);
             }
             if (typeof(TWriter) == typeof(ApexSpanWriter))
             {
-                return ApexFormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer), span);
+                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                if (span.Length == 1)
+                {
+                    ApexFormatterCache<T>.Instance.WriteTo(ref sw, in MemoryMarshal.GetReference(span));
+                    return true;
+                }
+                return ApexFormatterCache<T>.Instance.TryWriteElements(ref sw, span);
             }
         }
         return false;
@@ -171,10 +183,16 @@ public static class ApexSequence
         // 参照型の要素は共有ジェネリックコードになり、要素ごとの呼び出しに実行時の検索が入る。
         // よく使う組み合わせ(SpanReader・追跡なし・信頼済み)では、型を具体的に書いた生成コードにまとめて読ませる
         if (!typeof(T).IsValueType && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
-            && typeof(TGuard) == typeof(TrustedSecurityGuard) && TFormatter.ReadsLikeRoot && destination.Length > 1
-            && ApexFormatterCache<T>.Instance.TryReadElements(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), destination))
+            && typeof(TGuard) == typeof(TrustedSecurityGuard) && TFormatter.ReadsLikeRoot && destination.Length > 0)
         {
-            return;
+            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            if (destination.Length == 1)
+            {
+                MemoryMarshal.GetReference(destination) = ApexFormatterCache<T>.Instance.ReadFrom(ref spanReader);
+                return;
+            }
+            if (ApexFormatterCache<T>.Instance.TryReadElements(ref spanReader, destination))
+                return;
         }
 
         for (int i = 0; i < destination.Length; i++)
@@ -246,8 +264,8 @@ public static class ApexSequence
 #else
                 return [Unsafe.ReadUnaligned<T>(in source)];
 #endif
-#if NET11_0_OR_GREATER
-            if (bytes >= 64 * 1024)
+#if NET10_0_OR_GREATER
+            if (bytes >= 4 * 1024)
                 return CopyLargeArray<T>(in source, count, bytes);
 #endif
             // The compact header can leave the input unaligned. Copy bytes to aligned managed storage.
@@ -260,7 +278,15 @@ public static class ApexSequence
         {
             var single = new T[1];
             // ここで確保した正確な型の配列へ書くため、共変配列の型チェックは不要。
-            MemoryMarshal.GetArrayDataReference(single) = TFormatter.Read(ref reader, ref tracker, ref guard);
+            if (TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
+                && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
+            {
+                MemoryMarshal.GetArrayDataReference(single) = ApexFormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            }
+            else
+            {
+                MemoryMarshal.GetArrayDataReference(single) = TFormatter.Read(ref reader, ref tracker, ref guard);
+            }
             return single;
         }
         var array = AllocateArray<T, TFormatter>(count);
@@ -291,19 +317,6 @@ public static class ApexSequence
     {
         var result = GC.AllocateUninitializedArray<T>(count);
         ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
-#if NET10_0
-        if (Unsafe.SizeOf<T>() == 128 && count == 1024)
-        {
-            Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)byteCount);
-            return result;
-        }
-#elif NET11_0_OR_GREATER
-        if (Unsafe.SizeOf<T>() == 128)
-        {
-            Unsafe.CopyBlockUnaligned(ref destination, ref Unsafe.AsRef(in source), (uint)byteCount);
-            return result;
-        }
-#endif
         MemoryMarshal.CreateReadOnlySpan(in source, byteCount)
             .CopyTo(MemoryMarshal.CreateSpan(ref destination, byteCount));
         return result;
@@ -317,26 +330,7 @@ public static class ApexSequence
         where TGuard : ISecurityGuard, allows ref struct
         where TFormatter : IApexFormatter<T>
     {
-#if NET10_0
-        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
-            && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
-            && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
-            && TFormatter.MinWireSize == TFormatter.FixedSize)
-        {
-            int rawCount = Unsafe.As<TReader, ApexSpanReader>(ref reader).ReadRawCollectionBody(Unsafe.SizeOf<T>(), out var body);
-            if (rawCount < 0) return null;
-
-            var rawList = new List<T>(rawCount);
-            CollectionsMarshal.SetCount(rawList, rawCount);
-            if (!body.IsEmpty)
-            {
-                ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
-                Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
-            }
-            return rawList;
-        }
-#endif
-#if NET9_0 || NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
         if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
             && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
@@ -346,7 +340,10 @@ public static class ApexSequence
             var rawList = new List<T>(rawCount);
             CollectionsMarshal.SetCount(rawList, rawCount);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
-            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            if (body.Length >= 4 * 1024)
+                body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
+            else
+                Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
             return rawList;
         }
 #endif
@@ -358,7 +355,7 @@ public static class ApexSequence
         return list;
     }
 
-    internal const int SmallCollectionCapacity = 8;
+    internal const int SmallCollectionCapacity = 16;
 
     [InlineArray(SmallCollectionCapacity)]
     private struct SmallCollectionBuffer<T>
@@ -366,7 +363,7 @@ public static class ApexSequence
         private T _first;
     }
 
-#if NET9_0 || NET10_0 || NET11_0
+#if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -397,6 +394,25 @@ public static class ApexSequence
             return;
         }
 
+        if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker) && count > 0)
+        {
+            var formatter = ApexFormatterCache<T>.Instance;
+            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            {
+                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                foreach (var item in value)
+                    formatter.WriteTo(ref bw, in item);
+                return;
+            }
+            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            {
+                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                foreach (var item in value)
+                    formatter.WriteTo(ref sw, in item);
+                return;
+            }
+        }
+
         foreach (var item in value)
             TFormatter.Write(ref writer, in item, ref tracker);
     }
@@ -421,7 +437,7 @@ public static class ApexSequence
         }
         if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard)
-            && count >= SmallCollectionCapacity)
+            && count > 0)
         {
             AppendNodes<T>(result, ref Unsafe.As<TReader, ApexSpanReader>(ref reader), ref count);
         }
@@ -433,7 +449,7 @@ public static class ApexSequence
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AppendNodes<T>(LinkedList<T> result, ref ApexSpanReader reader, ref int remaining)
     {
-#if NET9_0 || NET10_0 || NET11_0
+#if NET9_0_OR_GREATER
         SmallCollectionBuffer<T> buffer = default;
         Span<T> slots = buffer;
         var formatter = ApexFormatterCache<T>.Instance;

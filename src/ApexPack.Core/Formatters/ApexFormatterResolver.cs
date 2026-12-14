@@ -65,7 +65,7 @@ public static partial class ApexFormatterResolver
         }
 
         bool preserveReferences = NeedsReferences(typeof(T), 0);
-#if NET9_0 || NET10_0
+#if NET9_0_OR_GREATER
         if (!preserveReferences && BitConverter.IsLittleEndian && typeof(T) == typeof(SortedDictionary<int, int>)
             && formatterType == typeof(SortedDictionaryFormatter<int, int, ScalarFormatter<int>, ScalarFormatter<int>>))
         {
@@ -84,11 +84,7 @@ public static partial class ApexFormatterResolver
                 {
                     var rawType = typeof(RawPackableArrayRootFormatter<>).MakeGenericType(element);
                     var raw = (ApexFormatter<T>)Activator.CreateInstance(rawType)!;
-#if NET10_0
-                    if (raw.RootRawArrayElementSize is 16 or 128) return raw;
-#else
                     if (raw.RootRawArrayElementSize > 0) return raw;
-#endif
                 }
             }
 #endif

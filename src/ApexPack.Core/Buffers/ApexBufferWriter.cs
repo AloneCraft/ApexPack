@@ -152,7 +152,21 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
         _rented = true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose()
+    {
+        if (_segmentBytes == 0 && !_rented)
+        {
+            _buffer = null!;
+            _current = ref Unsafe.NullRef<byte>();
+            _remaining = 0;
+            return;
+        }
+        DisposeSlow();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DisposeSlow()
     {
         if (_segmentBytes != 0)
         {

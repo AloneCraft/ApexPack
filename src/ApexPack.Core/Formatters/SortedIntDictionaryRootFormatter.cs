@@ -1,4 +1,4 @@
-#if NET9_0 || NET10_0
+#if NET9_0_OR_GREATER
 using System;
 using System.Collections.Generic;
 using IntDictionaryFormatter = ApexPack.SortedDictionaryFormatter<int, int, ApexPack.ScalarFormatter<int>, ApexPack.ScalarFormatter<int>>;

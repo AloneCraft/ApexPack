@@ -1034,11 +1034,11 @@ internal sealed class CodeEmitter
             ? "return __ApexUnionRead(ref reader, ref tracker, ref guard);"
             : $"{t}.DeserializeGuarded(ref reader, out var __value, ref tracker, ref guard); return __value;";
         string readElement = iface
-            ? "destination[i] = __ApexUnionRead(ref reader, ref tracker, ref guard);"
-            : $"{t}.DeserializeGuarded(ref reader, out destination[i], ref tracker, ref guard);";
+            ? "__ApexUnsafe.Add(ref __first, i) = __ApexUnionRead(ref reader, ref tracker, ref guard);"
+            : $"{t}.DeserializeGuarded(ref reader, out __ApexUnsafe.Add(ref __first, i), ref tracker, ref guard);";
         string writeElement = iface
-            ? "__ApexUnionWrite(ref writer, source[i], ref tracker, false);"
-            : $"{t}.SerializeWithTracker(ref writer, in source[i], ref tracker);";
+            ? "__ApexUnionWrite(ref writer, __ApexUnsafe.Add(ref __first, i), ref tracker, false);"
+            : $"{t}.SerializeWithTracker(ref writer, in __ApexUnsafe.Add(ref __first, i), ref tracker);";
 
         if (_m.Kind == PackKind.Object && IsClass && !_m.RootPreserveReferences && _m.CanDeclareCollectionElement)
         {
@@ -1093,22 +1093,17 @@ internal sealed class CodeEmitter
             && _m.Members.Count == 1 && _m.Members[0].CallGeneratedNonNull;
         bool hasSingleStringMember = _m.Kind == PackKind.Object && IsClass && !_m.PreserveReferences && !HasAnyCallback
             && VariableMembers.Count == 1 && VariableMembers[0].Formatter == $"{Ns}StringFormatter";
-        string? tryReadOptIf = FuseClassMarker
-            ? "#if NET9_0 || NET10_0 || NET11_0"
-            : hasSingleGeneratedChild
-                ? "#if NET9_0 || NET11_0"
-                : hasSingleStringMember
-                    ? "#if NET11_0"
-                    : null;
-        if (tryReadOptIf is not null)
+        bool optimizeBulk = FuseClassMarker || hasSingleGeneratedChild || hasSingleStringMember;
+        if (optimizeBulk)
         {
-            L(tryReadOptIf);
+            L("#if NET9_0_OR_GREATER");
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
             L("#endif");
         }
         Open($"public override bool TryReadElements(ref global::ApexPack.Buffers.ApexSpanReader reader, scoped global::System.Span<{t}> destination)");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
+        L("ref var __first = ref global::System.Runtime.InteropServices.MemoryMarshal.GetReference(destination);");
         L($"for (int i = 0; i < destination.Length; i++) {{ {readElement} }}");
         L("return true;");
         Close();
@@ -1117,14 +1112,15 @@ internal sealed class CodeEmitter
         {
             foreach (var writerType in new[] { "ApexBufferWriter", "ApexSpanWriter" })
             {
-                if (FuseClassMarker || hasSingleGeneratedChild || hasSingleStringMember)
+                if (optimizeBulk)
                 {
-                    L("#if NET9_0 || NET10_0 || NET11_0");
+                    L("#if NET9_0_OR_GREATER");
                     L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
                     L("#endif");
                 }
                 Open($"public override bool TryWriteElements(ref global::ApexPack.Buffers.{writerType} writer, scoped global::System.ReadOnlySpan<{t}> source)");
                 L($"var tracker = new {Ns}NullReferenceTracker();");
+                L("ref var __first = ref global::System.Runtime.InteropServices.MemoryMarshal.GetReference(source);");
                 L($"for (int i = 0; i < source.Length; i++) {{ {writeElement} }}");
                 L("return true;");
                 Close();
@@ -1163,7 +1159,7 @@ internal sealed class CodeEmitter
         L();
         if (FuseClassMarker)
         {
-            L("#if NET9_0 || NET10_0 || NET11_0");
+            L("#if NET9_0_OR_GREATER");
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
             L("#endif");
         }

@@ -267,10 +267,8 @@ internal static class NullableVector<T> where T : struct
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Read32(ref byte destination, int count, ref byte bitmap, ref byte values, int valuesLength, out int processed)
     {
-        ref Vector256<int> indicesByByte = ref MemoryMarshal.GetArrayDataReference(Nullable32Tables.Expand32);
         ref Vector256<int> indicesByHalf = ref MemoryMarshal.GetArrayDataReference(Expand);
         ref byte packedLengths = ref MemoryMarshal.GetArrayDataReference(Nullable32Tables.PackedLengths32);
-        var flags = Vector256.Create(0, 0, 0, 0, 0, 0, 0, 1);
         ref byte packed = ref values;
         ref byte presence = ref bitmap;
         ref byte output = ref destination;
@@ -284,23 +282,13 @@ internal static class NullableVector<T> where T : struct
             for (int current = batch; current != 0; current--)
             {
                 uint mask = presence;
+                uint lowMask = mask & 0xFu;
+                int lowLen = Unsafe.Add(ref packedLengths, lowMask);
                 int packedLength = Unsafe.Add(ref packedLengths, mask);
-                Vector256<int> lowResult;
-                Vector256<int> highResult;
-                if (packedLength <= 24)
-                {
-                    var input = Avx2.Blend(Vector256.LoadUnsafe(ref packed).AsInt32(), flags, 0xC0);
-                    lowResult = Avx2.PermuteVar8x32(input, Unsafe.Add(ref indicesByByte, mask * 2));
-                    highResult = Avx2.PermuteVar8x32(input, Unsafe.Add(ref indicesByByte, mask * 2 + 1));
-                }
-                else
-                {
-                    uint lowMask = mask & 0xF;
-                    var low = Vector128.LoadUnsafe(ref packed).AsInt32();
-                    var high = Vector128.LoadUnsafe(ref packed, Unsafe.Add(ref packedLengths, lowMask)).AsInt32();
-                    lowResult = Avx2.PermuteVar8x32(Vector256.Create(low, NullableFlags), Unsafe.Add(ref indicesByHalf, lowMask));
-                    highResult = Avx2.PermuteVar8x32(Vector256.Create(high, NullableFlags), Unsafe.Add(ref indicesByHalf, mask >> 4));
-                }
+                var low = Vector128.LoadUnsafe(ref packed).AsInt32();
+                var high = Vector128.LoadUnsafe(ref packed, (nuint)lowLen).AsInt32();
+                var lowResult = Avx2.PermuteVar8x32(Vector256.Create(low, NullableFlags), Unsafe.Add(ref indicesByHalf, lowMask));
+                var highResult = Avx2.PermuteVar8x32(Vector256.Create(high, NullableFlags), Unsafe.Add(ref indicesByHalf, mask >> 4));
                 lowResult.AsByte().StoreUnsafe(ref output);
                 highResult.AsByte().StoreUnsafe(ref output, 32);
                 packed = ref Unsafe.Add(ref packed, packedLength);

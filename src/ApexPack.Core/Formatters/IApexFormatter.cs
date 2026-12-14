@@ -469,7 +469,10 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         {
             int[] values = GC.AllocateUninitializedArray<int>(count);
             ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(values));
-            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            if (body.Length >= 4096)
+                body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
+            else
+                Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
             consumed = reader.Consumed;
             // This formatter implements IApexFormatter<int[]?>, so T is int[].
             return Unsafe.As<int[], T>(ref values);
@@ -673,7 +676,7 @@ internal static class ApexThreadBuffer
 
 internal static class SortedIntDictionaryWire
 {
-#if NET9_0 || NET10_0 || NET11_0
+#if NET9_0_OR_GREATER
     private static readonly bool HasPackedPairs = CheckPackedPairs();
 
     private static bool CheckPackedPairs()
@@ -682,8 +685,7 @@ internal static class SortedIntDictionaryWire
         var probe = new System.Collections.Generic.KeyValuePair<int, int>(0x01020304, 0x05060708);
         return Unsafe.As<System.Collections.Generic.KeyValuePair<int, int>, ulong>(ref probe) == 0x0506070801020304UL;
     }
-#endif
-#if NET9_0 || NET10_0
+
     internal static SortedDictionary<int, int>? Read(ReadOnlySpan<byte> source, out int consumed)
     {
         var reader = new ApexSpanReader(source);
@@ -696,17 +698,17 @@ internal static class SortedIntDictionaryWire
 
         var guard = new TrustedSecurityGuard();
         int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, sizeof(ulong));
+        if (count == 0)
+        {
+            consumed = reader.Consumed;
+            return new SortedDictionary<int, int>();
+        }
         int byteCount = checked(count * sizeof(ulong));
         ref readonly byte body = ref reader.GetSpanRef(byteCount);
-        if (count == SortedDictionaryAscending.TargetCount && SortedDictionaryAscending.TryBuildInt(in body) is { } sorted)
+        if (SortedDictionaryAscending.TryBuildInt(in body, count) is { } sorted)
         {
             consumed = reader.Consumed;
             return sorted;
-        }
-        if (count == SortedDictionaryAscending.SmallCount && SortedDictionaryAscending.TryBuildSmallInt(in body) is { } small)
-        {
-            consumed = reader.Consumed;
-            return small;
         }
 
         var dictionary = new SortedDictionary<int, int>();
@@ -721,7 +723,7 @@ internal static class SortedIntDictionaryWire
     }
 #endif
 
-#if NET9_0 || NET10_0 || NET11_0
+#if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     internal static byte[] Write(System.Collections.Generic.SortedDictionary<int, int>? value)
@@ -730,57 +732,37 @@ internal static class SortedIntDictionaryWire
         int count = value.Count;
         uint header = (uint)count + 1;
         int headerSize = ApexWire.CompactSize(header);
-        var bytes = GC.AllocateUninitializedArray<byte>(checked(count * sizeof(ulong) + headerSize));
+        int totalLength = checked(count * sizeof(ulong) + headerSize);
+        var bytes = GC.AllocateUninitializedArray<byte>(totalLength);
         ref byte first = ref MemoryMarshal.GetArrayDataReference(bytes);
         ApexWire.WriteCompact(ref first, header, le: true);
-        if (count == SortedDictionaryAscending.TargetCount)
-        {
-            WritePooledPairs(value, ref Unsafe.Add(ref first, headerSize), count);
+        if (count == 0) return bytes;
+        if (SortedDictionaryAscending.TryWriteInt(value, ref Unsafe.Add(ref first, headerSize), count))
             return bytes;
-        }
 
         int offset = headerSize;
-        foreach (var entry in value)
+#if NET9_0_OR_GREATER
+        if (HasPackedPairs)
         {
-            if (offset == bytes.Length) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
-            ulong pair = (uint)entry.Key | ((ulong)(uint)entry.Value << 32);
-            Unsafe.WriteUnaligned(ref Unsafe.Add(ref first, offset), pair);
-            offset += sizeof(ulong);
-        }
-        if (offset != bytes.Length) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
-        return bytes;
-    }
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void WritePooledPairs(System.Collections.Generic.SortedDictionary<int, int> value, ref byte body, int count)
-    {
-        using var versionCheck = value.GetEnumerator();
-        var pool = System.Buffers.ArrayPool<System.Collections.Generic.KeyValuePair<int, int>>.Shared;
-        var pairs = pool.Rent(count);
-        try
-        {
-            ((System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<int, int>>)value).CopyTo(pairs, 0);
-            // CopyTo traverses the tree without the enumerator's version check.
-            _ = versionCheck.MoveNext();
-            if (value.Count != count) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
-
-#if NET9_0 || NET10_0 || NET11_0
-            if (HasPackedPairs)
+            foreach (var entry in value)
             {
-                ReadOnlySpan<byte> source = MemoryMarshal.AsBytes(pairs.AsSpan(0, count));
-                source.CopyTo(MemoryMarshal.CreateSpan(ref body, source.Length));
-                return;
+                if (offset == totalLength) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref first, offset), entry);
+                offset += sizeof(ulong);
             }
+        }
+        else
 #endif
-            for (int i = 0; i < count; i++)
+        {
+            foreach (var entry in value)
             {
-                var pair = pairs[i];
-                ulong bits = (uint)pair.Key | ((ulong)(uint)pair.Value << 32);
-                Unsafe.WriteUnaligned(ref Unsafe.Add(ref body, i * sizeof(ulong)), bits);
+                if (offset == totalLength) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+                ulong pair = (uint)entry.Key | ((ulong)(uint)entry.Value << 32);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref first, offset), pair);
+                offset += sizeof(ulong);
             }
         }
-        finally
-        {
-            pool.Return(pairs);
-        }
+        if (offset != totalLength) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
+        return bytes;
     }
 }

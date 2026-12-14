@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using ApexPack.Buffers;
 
 namespace ApexPack;
@@ -104,7 +105,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
     {
         for (int i = head; i >= 0;)
         {
-            ref readonly var entry = ref entries[i];
+            ref readonly var entry = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(entries), i);
             if (ReferenceEquals(entry.Target, obj))
             {
                 id = entry.Id;
@@ -120,7 +121,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
     {
         _writing = true;
         int hashCode = RuntimeHelpers.GetHashCode(obj);
-#if NET9_0 || NET10_0 || NET11_0
+#if NET9_0_OR_GREATER
         if (_entries is { } entries && _buckets is { } buckets)
         {
             ref int head = ref buckets[hashCode & _bucketMask];
@@ -169,7 +170,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void InsertEntry(Entry[] entries, ref int head, object obj, uint id, int hashCode)
     {
-        ref var entry = ref entries[_count];
+        ref var entry = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(entries), _count);
         entry.HashCode = hashCode;
         entry.Next = head;
         entry.Target = obj;
@@ -187,7 +188,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
         }
         var ids = _idToObject;
         if (ids is null || id >= (uint)ids.Length) ids = EnsureReadCapacity(id);
-        ids[id] = obj;
+        Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ids), id) = obj;
         _idLimit = Math.Max(_idLimit, id + 1);
     }
 
@@ -212,7 +213,7 @@ public struct ActiveReferenceTracker : IReferenceTracker, IDisposable
             obj = _firstReadObject;
             return obj != null;
         }
-        obj = _idToObject != null && id < _idToObject.Length ? _idToObject[id] : null;
+        obj = _idToObject is { } ids && id < (uint)ids.Length ? Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ids), id) : null;
         return obj != null;
     }
 

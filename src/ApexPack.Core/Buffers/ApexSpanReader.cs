@@ -131,7 +131,7 @@ public ref struct ApexSpanReader : IApexBufferReader
         return true;
     }
 
-#if NET9_0 || NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool TryReadShortOrMediumCollectionBody(int elementSize, out int count, out ReadOnlySpan<byte> body)
     {

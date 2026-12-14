@@ -39,8 +39,7 @@ public class SortedDictionaryAscendingTests
         var output = ApexPackSerializer.Deserialize<SortedDictionary<int, int>>([..wire, 0x42], out int consumed);
         Assert.Equal(wire.Length, consumed);
         Assert.Equal(input.ToArray(), output.ToArray());
-        if (count == Count) Assert.InRange(Height(output), 10, 11);
-        else Assert.True(Height(output) > 11);
+        Assert.InRange(Height(output), 10, 11);
         output.Remove(0);
         output.Add(0, input[0]);
         Assert.Equal(wire, ApexPackSerializer.Serialize(output));
