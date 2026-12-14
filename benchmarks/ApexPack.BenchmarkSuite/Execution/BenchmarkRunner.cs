@@ -15,6 +15,11 @@ namespace ApexPack.BenchmarkSuite.Execution;
 /// </summary>
 public static class BenchmarkRunner
 {
+    static BenchmarkRunner()
+    {
+        MemoryPackFormatterRegistration.EnsureRegistered();
+    }
+
     public static IReadOnlyList<ScenarioDescriptor> Scenarios => ScenarioCatalog.Descriptors;
 
     public static string CurrentRuntimeDescription
