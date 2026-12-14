@@ -16,7 +16,7 @@ internal static class SortedListAscendingInt
     private const int PairBytes = sizeof(ulong);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static SortedList<int, int>? TryReadIntPairs(ref ApexSpanReader reader, int count)
+    internal static SortedList<int, int>? TryReadIntPairs(ref SpanReader reader, int count)
     {
         if (count <= 0 || SortedListAccessor<int, int>.CreateWithArrays is not { } create
             || SortedListAccessor<int, int>.CommitSize is not { } commit)
@@ -67,7 +67,7 @@ internal static class SortedListAscendingInt
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static SortedList<int, int> FinishNonAscendingIntPairs(
-        ref ApexSpanReader reader,
+        ref SpanReader reader,
         SortedList<int, int> list,
         Action<SortedList<int, int>, int> commit,
         ref readonly byte body,
@@ -91,20 +91,20 @@ internal static class SortedListAscendingInt
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static SortedList<int, TValue>? TryReadIntKeyReferenceValues<TValue>(ref ApexSpanReader reader, int count)
+    internal static SortedList<int, TValue>? TryReadIntKeyReferenceValues<TValue>(ref SpanReader reader, int count)
     {
         if (count <= 0 || SortedListAccessor<int, TValue>.CreateWithArrays is not { } create
             || SortedListAccessor<int, TValue>.CommitSize is not { } commit)
             return null;
 
         var (list, keys, values) = create(count);
-        var valueFormatter = ApexFormatterCache<TValue>.Instance;
+        var valueFormatter = FormatterCache<TValue>.Instance;
         ref int keyDest = ref MemoryMarshal.GetArrayDataReference(keys);
         ref TValue valDest = ref MemoryMarshal.GetArrayDataReference(values);
         int previous = 0;
         for (int i = 0; i < count; i++)
         {
-            int key = ApexWire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
+            int key = Wire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
             TValue val = valueFormatter.ReadFrom(ref reader);
             if (i > 0 && key <= previous)
             {
@@ -112,7 +112,7 @@ internal static class SortedListAscendingInt
                 list.Add(key, val);
                 for (int j = i + 1; j < count; j++)
                 {
-                    int nextKey = ApexWire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
+                    int nextKey = Wire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
                     TValue nextVal = valueFormatter.ReadFrom(ref reader);
                     list.Add(nextKey, nextVal);
                 }
@@ -166,9 +166,9 @@ internal static class SortedListAscendingInt
     internal static bool TryWriteBackingArrays<TKey, TValue, FK, FV, TWriter, TTracker>(
         ref TWriter writer, SortedList<TKey, TValue> list, int count, ref TTracker tracker)
         where TKey : notnull
-        where FK : IApexFormatter<TKey>
-        where FV : IApexFormatter<TValue>
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where FK : IFormatter<TKey>
+        where FV : IFormatter<TValue>
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (SortedListAccessor<TKey, TValue>.GetArrays is not { } getArrays)
@@ -183,10 +183,10 @@ internal static class SortedListAscendingInt
 
         if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker))
         {
-            var valueFormatter = ApexFormatterCache<TValue>.Instance;
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            var valueFormatter = FormatterCache<TValue>.Instance;
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
                 for (int i = 0; i < count; i++)
                 {
                     FK.Write(ref writer, in Unsafe.Add(ref keySource, i), ref tracker);
@@ -195,9 +195,9 @@ internal static class SortedListAscendingInt
                 if (list.Count != count) throw new InvalidOperationException("The dictionary changed while it was being serialized.");
                 return true;
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
                 for (int i = 0; i < count; i++)
                 {
                     FK.Write(ref writer, in Unsafe.Add(ref keySource, i), ref tracker);

@@ -9,11 +9,11 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>実行時 Union の登録の補助。</summary>
-public static class ApexDynamicUnion
+public static class DynamicUnion
 {
     /// <summary>
     /// 開いたジェネリックの基底型(例: <c>IUnion&lt;&gt;</c>)に、開いたジェネリックの具象型(例: <c>CaseA&lt;&gt;</c>)を対応づける。
-    /// 閉じた型(<c>IUnion&lt;int&gt;</c>)を最初に使うとき、同じ型引数で閉じた具象型の <see cref="ApexDynamicUnionFormatter{T}"/> を作る。
+    /// 閉じた型(<c>IUnion&lt;int&gt;</c>)を最初に使うとき、同じ型引数で閉じた具象型の <see cref="DynamicUnionFormatter{T}"/> を作る。
     /// </summary>
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "実行時 Union は対応する型を実行時に受け取るため")]
     [UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "同上")]
@@ -23,7 +23,7 @@ public static class ApexDynamicUnion
         ArgumentNullException.ThrowIfNull(genericUnionDefinition);
         ArgumentNullException.ThrowIfNull(cases);
         var copy = ((ushort Tag, Type GenericCaseDefinition)[])cases.Clone();
-        ApexFormatterRegistry.RegisterGenericFactory(genericUnionDefinition, closed =>
+        FormatterRegistry.RegisterGenericFactory(genericUnionDefinition, closed =>
         {
             var arguments = closed.GetGenericArguments();
             var closedCases = new (ushort Tag, Type Type)[copy.Length];
@@ -31,21 +31,21 @@ public static class ApexDynamicUnion
             {
                 closedCases[i] = (copy[i].Tag, copy[i].GenericCaseDefinition.MakeGenericType(arguments));
             }
-            return Activator.CreateInstance(typeof(ApexDynamicUnionFormatter<>).MakeGenericType(closed), new object[] { closedCases })!;
+            return Activator.CreateInstance(typeof(DynamicUnionFormatter<>).MakeGenericType(closed), new object[] { closedCases })!;
         });
     }
 }
 
 /// <summary>
-/// 実行時 Union。基底型に [ApexUnion] を付けられない場合(別アセンブリの型、実行時に読み込むプラグインの型)に、
-/// タグと具象型の対応表を実行中に作る。<see cref="ApexFormatterCache{T}.Register"/> で登録して使う。
+/// 実行時 Union。基底型に [Union] を付けられない場合(別アセンブリの型、実行時に読み込むプラグインの型)に、
+/// タグと具象型の対応表を実行中に作る。<see cref="FormatterCache{T}.Register"/> で登録して使う。
 /// </summary>
 /// <remarks>
-/// ワイヤ形式は [ApexUnion] と同じ: <c>CompactUInt(タグ + 1)</c>、0 は null、続けて具象型の本体。
+/// ワイヤ形式は [Union] と同じ: <c>CompactUInt(タグ + 1)</c>、0 は null、続けて具象型の本体。
 /// プラグインを外すときは <see cref="Remove"/> で対応を外す。対応表だけが具象型を参照するので、外せば型を解放できる。
 /// 対応表の変更はスレッドセーフだが、直列化と並行して変更した場合の結果は、どちらの状態で処理されたかに依存する。
 /// </remarks>
-public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : class
+public sealed class DynamicUnionFormatter<T> : Formatter<T> where T : class
 {
     /// <summary>タグを配列で引く上限(これより大きいタグは辞書で引く)。</summary>
     private const int DenseTagLimit = 1024;
@@ -55,7 +55,7 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
     /// <summary>対応表。変更時は複製を作って差し替える(読み取り側はロックなし)。</summary>
     private Table _table = Table.Empty;
 
-    public ApexDynamicUnionFormatter(params (ushort Tag, Type Type)[] cases)
+    public DynamicUnionFormatter(params (ushort Tag, Type Type)[] cases)
     {
         foreach (var (tag, type) in cases) Add(tag, type);
     }
@@ -95,7 +95,7 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         var unionCase = _table.FindType(value.GetType());
         if (unionCase is null)
         {
-            ApexThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof(T));
+            ThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof(T));
             return;
         }
         writer.WriteCompactUInt((uint)unionCase.Tag + 1);
@@ -109,7 +109,7 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         var unionCase = _table.FindTag(header - 1);
         if (unionCase is null)
         {
-            ApexThrowHelper.ThrowInvalidUnionTag(header - 1, typeof(T));
+            ThrowHelper.ThrowInvalidUnionTag(header - 1, typeof(T));
             return null!;
         }
         return unionCase.Read(ref reader, ref tracker, ref guard);
@@ -123,21 +123,21 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         var unionCase = _table.FindType(value.GetType());
         if (unionCase is null)
         {
-            ApexThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof(T));
+            ThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof(T));
             return null!;
         }
         byte[] body = unionCase.SerializeBody(value);
         uint header = (uint)unionCase.Tag + 1;
-        int headerSize = ApexWire.CompactSize(header);
+        int headerSize = Wire.CompactSize(header);
         var result = GC.AllocateUninitializedArray<byte>(headerSize + body.Length);
-        ApexWire.WriteCompact(ref MemoryMarshal.GetArrayDataReference(result), header, BitConverter.IsLittleEndian);
+        Wire.WriteCompact(ref MemoryMarshal.GetArrayDataReference(result), header, BitConverter.IsLittleEndian);
         body.CopyTo(result.AsSpan(headerSize));
         return result;
     }
 
     public override T Deserialize(ReadOnlySpan<byte> source, out int consumed)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         uint header = reader.ReadCompactUInt();
         int headerSize = reader.Consumed;
         if (header == 0)
@@ -148,7 +148,7 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         var unionCase = _table.FindTag(header - 1);
         if (unionCase is null)
         {
-            ApexThrowHelper.ThrowInvalidUnionTag(header - 1, typeof(T));
+            ThrowHelper.ThrowInvalidUnionTag(header - 1, typeof(T));
             consumed = 0;
             return null!;
         }
@@ -215,11 +215,11 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         public Type Type { get; }
 
         public abstract void Write<TWriter, TTracker>(ref TWriter writer, T value, ref TTracker tracker)
-            where TWriter : struct, IApexBufferWriter, allows ref struct
+            where TWriter : struct, IPackBufferWriter, allows ref struct
             where TTracker : IReferenceTracker, allows ref struct;
 
         public abstract T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-            where TReader : struct, IApexBufferReader, allows ref struct
+            where TReader : struct, IPackBufferReader, allows ref struct
             where TTracker : IReferenceTracker, allows ref struct
             where TGuard : ISecurityGuard, allows ref struct;
 
@@ -237,19 +237,19 @@ public sealed class ApexDynamicUnionFormatter<T> : ApexFormatter<T> where T : cl
         public override void Write<TWriter, TTracker>(ref TWriter writer, T value, ref TTracker tracker)
         {
             var derived = (TDerived)value;
-            ApexFormatterCache<TDerived>.Instance.Write(ref writer, in derived, ref tracker);
+            FormatterCache<TDerived>.Instance.Write(ref writer, in derived, ref tracker);
         }
 
         public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-            => ApexFormatterCache<TDerived>.Instance.Read(ref reader, ref tracker, ref guard);
+            => FormatterCache<TDerived>.Instance.Read(ref reader, ref tracker, ref guard);
 
         public override byte[] SerializeBody(T value)
         {
             var derived = (TDerived)value;
-            return ApexFormatterCache<TDerived>.Instance.SerializeToArray(in derived);
+            return FormatterCache<TDerived>.Instance.SerializeToArray(in derived);
         }
 
         public override T DeserializeBody(ReadOnlySpan<byte> source, out int consumed)
-            => ApexFormatterCache<TDerived>.Instance.Deserialize(source, out consumed);
+            => FormatterCache<TDerived>.Instance.Deserialize(source, out consumed);
     }
 }

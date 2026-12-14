@@ -1,13 +1,11 @@
-- name: ApexPack
-  href: index.md
-- name: C# ファイル1本で始める
-  href: quickstart.md
+- name: 統合トップ & チャート
+  href: index.html
+- name: QuickStart・使い方
+  href: index.html#quickstart
+- name: WebAssembly 体験版
+  href: demo/index.html
 - name: API リファレンス
   href: api/toc.yml
   homepage: api/index.md
-- name: 性能とデータサイズ
-  href: performance.md
-- name: シナリオ別の測定結果
-  href: benchmark-results.md
-- name: 保存形式
+- name: 保存形式 (WireFormat)
   href: WireFormat.md

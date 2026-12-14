@@ -8,7 +8,7 @@ using Xunit;
 namespace ApexPack.Tests;
 
 /// <summary>メモリ上は後ろに詰め物があり、ワイヤでは詰める固定長構造体(long 8 + int 4。メモリ 16 バイト、ワイヤ 12 バイト)。</summary>
-[ApexPackable]
+[Packable]
 public partial struct TrailingPadded
 {
     public long A;
@@ -44,7 +44,7 @@ public class PaddedLayoutTests
         var values = new (int, int, int)[count];
         for (int i = 0; i < count; i++) values[i] = (i * 3 + 1, -(i * 3 + 2), int.MaxValue - i);
 
-        var bytes = ApexPackSerializer.Serialize(values);
+        var bytes = Serializer.Serialize(values);
 
         var expected = new List<byte>(Header(count));
         var buffer = new byte[4];
@@ -57,8 +57,8 @@ public class PaddedLayoutTests
             }
         }
         Assert.Equal(expected.ToArray(), bytes);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<(int, int, int)[]>(bytes));
-        Assert.Equal(values, ApexPackSerializer.Deserialize<List<(int, int, int)>>(ApexPackSerializer.Serialize(new List<(int, int, int)>(values))));
+        Assert.Equal(values, Serializer.Deserialize<(int, int, int)[]>(bytes));
+        Assert.Equal(values, Serializer.Deserialize<List<(int, int, int)>>(Serializer.Serialize(new List<(int, int, int)>(values))));
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public class PaddedLayoutTests
         var values = new TrailingPadded[count];
         for (int i = 0; i < count; i++) values[i] = new TrailingPadded { A = long.MinValue + i, B = i * 7 - 3 };
 
-        var bytes = ApexPackSerializer.Serialize(values);
+        var bytes = Serializer.Serialize(values);
 
         var expected = new List<byte>(Header(count));
         var buffer = new byte[8];
@@ -80,38 +80,38 @@ public class PaddedLayoutTests
             expected.AddRange(buffer.AsSpan(0, 4).ToArray());
         }
         Assert.Equal(expected.ToArray(), bytes);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<TrailingPadded[]>(bytes));
+        Assert.Equal(values, Serializer.Deserialize<TrailingPadded[]>(bytes));
     }
 
     [Fact]
     public void SingleValues_RoundTripWithPackedBytes()
     {
         var tuple = (1, 2, 3);
-        var tupleBytes = ApexPackSerializer.Serialize(tuple);
+        var tupleBytes = Serializer.Serialize(tuple);
         Assert.Equal(new byte[] { 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0 }, tupleBytes);
-        Assert.Equal(tuple, ApexPackSerializer.Deserialize<(int, int, int)>(tupleBytes));
+        Assert.Equal(tuple, Serializer.Deserialize<(int, int, int)>(tupleBytes));
 
         var padded = new TrailingPadded { A = 0x0102030405060708, B = -1 };
-        var paddedBytes = ApexPackSerializer.Serialize(padded);
+        var paddedBytes = Serializer.Serialize(padded);
         Assert.Equal(12, paddedBytes.Length);
-        Assert.Equal(padded, ApexPackSerializer.Deserialize<TrailingPadded>(paddedBytes));
+        Assert.Equal(padded, Serializer.Deserialize<TrailingPadded>(paddedBytes));
         // 制約なしの経路(実行時解決)も同じ形式
-        Assert.Equal(paddedBytes, ApexPackSerializer.Serialize<TrailingPadded>((object)padded is TrailingPadded p ? p : default));
+        Assert.Equal(paddedBytes, Serializer.Serialize<TrailingPadded>((object)padded is TrailingPadded p ? p : default));
     }
 
     [Fact]
     public void ByRefSerialization_PreservesLargeRawLayoutAndPackedLayout()
     {
         var raw = new LargeRawValue { First = 0x12345678, Last = -456 };
-        byte[] bytes = ApexPackSerializer.SerializeByRef(in raw);
+        byte[] bytes = Serializer.SerializeByRef(in raw);
         Assert.Equal(520, bytes.Length);
-        Assert.Equal(ApexPackSerializer.Serialize(raw), bytes);
-        var restored = ApexPackSerializer.Deserialize<LargeRawValue>(bytes);
+        Assert.Equal(Serializer.Serialize(raw), bytes);
+        var restored = Serializer.Deserialize<LargeRawValue>(bytes);
         Assert.Equal(raw.First, restored.First);
         Assert.Equal(raw.Last, restored.Last);
 
         var packed = new TrailingPadded { A = 0x0102030405060708, B = -1 };
-        Assert.Equal(ApexPackSerializer.Serialize(packed), ApexPackSerializer.SerializeByRef(in packed));
+        Assert.Equal(Serializer.Serialize(packed), Serializer.SerializeByRef(in packed));
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 520)]
@@ -135,9 +135,9 @@ public class PaddedLayoutTests
                 BinaryPrimitives.WriteInt32LittleEndian(packed.AsSpan(i * sizeof(int)), fields[i]);
             }
 
-            Assert.Equal(expected, ApexPackSerializer.Deserialize<T>(packed));
-            Assert.Equal(packed, ApexPackSerializer.Serialize(expected));
-            Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Deserialize<T>(packed.AsSpan(0, packed.Length - 1)));
+            Assert.Equal(expected, Serializer.Deserialize<T>(packed));
+            Assert.Equal(packed, Serializer.Serialize(expected));
+            Assert.Throws<InvalidOperationException>(() => Serializer.Deserialize<T>(packed.AsSpan(0, packed.Length - 1)));
         }
     }
 
@@ -148,7 +148,7 @@ public class PaddedLayoutTests
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 5; j++)
                 values[i, j] = (i, j, i * j);
-        var restored = ApexPackSerializer.Deserialize<(int, int, int)[,]>(ApexPackSerializer.Serialize(values));
+        var restored = Serializer.Deserialize<(int, int, int)[,]>(Serializer.Serialize(values));
         Assert.Equal(values, restored);
     }
 }

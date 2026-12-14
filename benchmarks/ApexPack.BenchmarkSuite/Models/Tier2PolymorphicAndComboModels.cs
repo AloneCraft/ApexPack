@@ -6,10 +6,10 @@ using MemoryPack;
 namespace ApexPack.BenchmarkSuite.Models;
 
 // Tier 2 Models: Polymorphic & Combinatorial
-[ApexPackable]
+[Packable]
 [MemoryPackable]
-[ApexUnion(0, typeof(BenchCircle))]
-[ApexUnion(1, typeof(BenchRect))]
+[Union(0, typeof(BenchCircle))]
+[Union(1, typeof(BenchRect))]
 [MemoryPackUnion(0, typeof(BenchCircle))]
 [MemoryPackUnion(1, typeof(BenchRect))]
 public abstract partial class BenchShape
@@ -18,14 +18,14 @@ public abstract partial class BenchShape
     public double Opacity { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchCircle : BenchShape
 {
     public double Radius { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchRect : BenchShape
 {
@@ -33,7 +33,7 @@ public partial class BenchRect : BenchShape
     public double Height { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchCombinatorialContainer
 {

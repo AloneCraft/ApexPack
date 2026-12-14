@@ -29,9 +29,9 @@ public class WireFormatTests
             BinaryPrimitives.WriteInt32LittleEndian(expected.AsSpan(header.Length + i * sizeof(int)), values[i]);
         }
 
-        byte[] bytes = ApexPackSerializer.Serialize(values);
+        byte[] bytes = Serializer.Serialize(values);
         Assert.Equal(expected, bytes);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<int[]>(bytes, out int consumed));
+        Assert.Equal(values, Serializer.Deserialize<int[]>(bytes, out int consumed));
         Assert.Equal(bytes.Length, consumed);
     }
 
@@ -43,11 +43,11 @@ public class WireFormatTests
     public void IntListWritesCanonicalBytesAtCountBoundaries(int count, byte[] header)
     {
         int[] values = Enumerable.Range(0, count).Select(i => int.MinValue + i * 113).ToArray();
-        byte[] bytes = ApexPackSerializer.Serialize(new List<int>(values));
+        byte[] bytes = Serializer.Serialize(new List<int>(values));
 
         Assert.Equal(header, bytes.AsSpan(0, header.Length).ToArray());
-        Assert.Equal(ApexPackSerializer.Serialize(values), bytes);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<List<int>>([.. bytes, 42], out int consumed));
+        Assert.Equal(Serializer.Serialize(values), bytes);
+        Assert.Equal(values, Serializer.Deserialize<List<int>>([.. bytes, 42], out int consumed));
         Assert.Equal(bytes.Length, consumed);
     }
 
@@ -65,7 +65,7 @@ public class WireFormatTests
         public void Compact(uint value)
         {
             var buffer = new byte[8];
-            var writer = new ApexSpanWriter(buffer);
+            var writer = new SpanWriter(buffer);
             writer.WriteCompactUInt(value);
             Bytes = writer.WrittenSpan.ToArray();
         }
@@ -73,7 +73,7 @@ public class WireFormatTests
         public void String(string? value)
         {
             var buffer = new byte[value is null ? 8 : value.Length * 2 + 8];
-            var writer = new ApexSpanWriter(buffer);
+            var writer = new SpanWriter(buffer);
             writer.WriteString(value);
             Bytes = writer.WrittenSpan.ToArray();
         }
@@ -90,7 +90,7 @@ public class WireFormatTests
     {
         byte[] bytes = Write(w => w.Compact(value));
         Assert.Equal(expected, bytes);
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         Assert.Equal(value, reader.ReadCompactUInt());
         Assert.Equal(0, reader.Remaining);
     }
@@ -98,7 +98,7 @@ public class WireFormatTests
     [Fact]
     public void CompactUInt_MediumHeaderConsumesExactlyThreeBytes()
     {
-        var reader = new ApexSpanReader(new byte[] { 0xFD, 0x34, 0x12, 0x7B });
+        var reader = new SpanReader(new byte[] { 0xFD, 0x34, 0x12, 0x7B });
 
         Assert.Equal(0x1234u, reader.ReadCompactUInt());
         Assert.Equal(3, reader.Consumed);
@@ -111,7 +111,7 @@ public class WireFormatTests
     [InlineData(new byte[] { 0xFD, 0x34 })]
     public void CompactUInt_TruncatedMediumHeaderConsumesOnlyTheMarker(byte[] bytes)
     {
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         InvalidOperationException? error = null;
         try
         {
@@ -184,7 +184,7 @@ public class WireFormatTests
         foreach (var s in new[] { narrow, wide })
         {
             byte[] bytes = Write(w => w.String(s));
-            var reader = new ApexSpanReader(bytes);
+            var reader = new SpanReader(bytes);
             Assert.Equal(s, reader.ReadString());
             Assert.Equal(0, reader.Remaining);
         }
@@ -203,24 +203,24 @@ public class WireFormatTests
     public void StringBuilder_LargeContents_KeepWireFormatAndCapacity(int length, char last)
     {
         string text = new string('a', length - 1) + last;
-        byte[] bytes = ApexPackSerializer.Serialize(text);
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(new StringBuilder(text)));
+        byte[] bytes = Serializer.Serialize(text);
+        Assert.Equal(bytes, Serializer.Serialize(new StringBuilder(text)));
 
-        var restored = ApexPackSerializer.Deserialize<StringBuilder>(bytes);
+        var restored = Serializer.Deserialize<StringBuilder>(bytes);
 
         Assert.Equal(text, restored.ToString());
         Assert.Equal(length, restored.Capacity);
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(restored));
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<StringBuilder>(bytes.AsSpan(0, bytes.Length - 1)));
+        Assert.Equal(bytes, Serializer.Serialize(restored));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<StringBuilder>(bytes.AsSpan(0, bytes.Length - 1)));
     }
 
     [Fact]
     public void Mask_SevenEightNineBits()
     {
         // マスクを持つクラスは bit0 が「非 null」の印
-        Assert.Single(ApexPackSerializer.Serialize(new Bits6()));   // 6 + 1 = 7 ビット → 1 バイト
-        Assert.Single(ApexPackSerializer.Serialize(new Bits7()));   // 7 + 1 = 8 ビット → 1 バイト
-        Assert.Equal(2, ApexPackSerializer.Serialize(new Bits8()).Length);   // 8 + 1 = 9 ビット → 2 バイト
+        Assert.Single(Serializer.Serialize(new Bits6()));   // 6 + 1 = 7 ビット → 1 バイト
+        Assert.Single(Serializer.Serialize(new Bits7()));   // 7 + 1 = 8 ビット → 1 バイト
+        Assert.Equal(2, Serializer.Serialize(new Bits8()).Length);   // 8 + 1 = 9 ビット → 2 バイト
     }
 
     [Fact]
@@ -231,18 +231,18 @@ public class WireFormatTests
         Assert.Equal(65, props.Length);
         for (int i = 0; i < props.Length; i++) props[i].SetValue(value, i % 3 != 0);
 
-        byte[] bytes = ApexPackSerializer.Serialize(value);
+        byte[] bytes = Serializer.Serialize(value);
         Assert.Equal(9, bytes.Length); // 65 + 1 = 66 ビット
-        var restored = ApexPackSerializer.Deserialize<Bits65>(bytes);
+        var restored = Serializer.Deserialize<Bits65>(bytes);
         foreach (var p in props) Assert.Equal(p.GetValue(value), p.GetValue(restored));
     }
 
     [Fact]
     public void NullRoot_IsSingleZeroByte()
     {
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.Serialize<Bits6>(null!));
-        Assert.Null(ApexPackSerializer.Deserialize<Bits6?>(new byte[] { 0 }));
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.Serialize<Comparison.Person>(null!));
+        Assert.Equal(new byte[] { 0 }, Serializer.Serialize<Bits6>(null!));
+        Assert.Null(Serializer.Deserialize<Bits6?>(new byte[] { 0 }));
+        Assert.Equal(new byte[] { 0 }, Serializer.Serialize<Comparison.Person>(null!));
     }
 
     [Fact]
@@ -250,10 +250,10 @@ public class WireFormatTests
     {
         var empty = new NullableAnnotations { Required = "r" };
         // マスク(印 + 4 ビット) 1 バイト + Required 文字列 2 バイト + Child なし
-        Assert.Equal(3, ApexPackSerializer.Serialize(empty).Length);
+        Assert.Equal(3, Serializer.Serialize(empty).Length);
 
         var full = new NullableAnnotations { Required = "r", OptionalText = "o", OptionalList = new List<int> { 1 }, OptionalChild = new Leaf { Value = 5 }, OptionalNumber = 9 };
-        var restored = ApexPackSerializer.Deserialize<NullableAnnotations>(ApexPackSerializer.Serialize(full));
+        var restored = Serializer.Deserialize<NullableAnnotations>(Serializer.Serialize(full));
         Assert.Equal("o", restored.OptionalText);
         Assert.Equal(new List<int> { 1 }, restored.OptionalList);
         Assert.Equal(5, restored.OptionalChild!.Value);
@@ -264,7 +264,7 @@ public class WireFormatTests
     public void NonNullableObjectMember_WithNull_Throws()
     {
         var value = new StrictParent { Child = null! };
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Serialize(value));
+        Assert.Throws<InvalidOperationException>(() => Serializer.Serialize(value));
     }
 
     [Fact]
@@ -272,15 +272,15 @@ public class WireFormatTests
     {
         var value = new ExplicitChildHolder { Child = new() { Value = 42 } };
         byte[] bytes = [1, 43];
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(value));
-        Assert.Equal(42, ApexPackSerializer.Deserialize<ExplicitChildHolder>(bytes).Child.Value);
+        Assert.Equal(bytes, Serializer.Serialize(value));
+        Assert.Equal(42, Serializer.Deserialize<ExplicitChildHolder>(bytes).Child.Value);
     }
 
     [Fact]
     public void ObliviousReferenceMembers_AreTreatedAsNullable()
     {
         var value = new ObliviousModel { Text = null, Child = null };
-        var restored = ApexPackSerializer.Deserialize<ObliviousModel>(ApexPackSerializer.Serialize(value));
+        var restored = Serializer.Deserialize<ObliviousModel>(Serializer.Serialize(value));
         Assert.Null(restored.Text);
         Assert.Null(restored.Child);
     }
@@ -289,9 +289,9 @@ public class WireFormatTests
     public void PaddedStruct_IsPacked()
     {
         var value = new Padded { A = 1, B = 2, C = 3 };
-        byte[] bytes = ApexPackSerializer.Serialize(value);
+        byte[] bytes = Serializer.Serialize(value);
         Assert.Equal(1 + 8 + 2, bytes.Length);
-        Assert.Equal(value, ApexPackSerializer.Deserialize<Padded>(bytes));
+        Assert.Equal(value, Serializer.Deserialize<Padded>(bytes));
         Assert.False(Padded.ApexIsRawLayout);
         Assert.True(Comparison.MpVector3.ApexIsRawLayout);
     }
@@ -301,9 +301,9 @@ public class WireFormatTests
     {
         // 回帰: 要素の最小サイズを本体サイズ(Leaf は 4 バイト)で見積もると、null 要素(1 バイト)だけの配列を誤って拒否していた
         var nulls = new Leaf?[] { null, null, null };
-        Assert.Equal(nulls, ApexPackSerializer.Deserialize<Leaf?[]>(ApexPackSerializer.Serialize(nulls)));
+        Assert.Equal(nulls, Serializer.Deserialize<Leaf?[]>(Serializer.Serialize(nulls)));
         var holder = new NullableLeafArrayHolder { Items = new Leaf?[] { null, null } };
-        Assert.Equal(2, ApexPackSerializer.Deserialize<NullableLeafArrayHolder>(ApexPackSerializer.Serialize(holder)).Items!.Length);
+        Assert.Equal(2, Serializer.Deserialize<NullableLeafArrayHolder>(Serializer.Serialize(holder)).Items!.Length);
     }
 
     [Theory]
@@ -313,14 +313,14 @@ public class WireFormatTests
     public void GeneratedClassArrayMember_PreservesOrderAndChecksLimits(int count)
     {
         var items = Enumerable.Range(0, count).Select(i => i == 1 ? null : new Leaf { Value = i + 10 }).ToArray();
-        byte[] bytes = ApexPackSerializer.Serialize(new NullableLeafArrayHolder { Items = items });
-        var restored = ApexPackSerializer.Deserialize<NullableLeafArrayHolder>(bytes);
+        byte[] bytes = Serializer.Serialize(new NullableLeafArrayHolder { Items = items });
+        var restored = Serializer.Deserialize<NullableLeafArrayHolder>(bytes);
         Assert.Equal(items.Select(item => item?.Value), restored.Items!.Select(item => item?.Value));
 
         if (count > 0)
         {
-            var limit = new ApexSecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
-            Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<NullableLeafArrayHolder>(bytes, in limit));
+            var limit = new SecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
+            Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<NullableLeafArrayHolder>(bytes, in limit));
         }
     }
 
@@ -330,7 +330,7 @@ public class WireFormatTests
         // 参照追跡では同じインスタンスの 2 回目以降は数バイトの後方参照になる
         var shared = new Leaf { Value = 7 };
         var holder = new SharedLeafHolder { Items = new List<Leaf> { shared, shared, shared, shared } };
-        var restored = ApexPackSerializer.DeserializeWithReferences<SharedLeafHolder>(ApexPackSerializer.SerializeWithReferences(holder));
+        var restored = Serializer.DeserializeWithReferences<SharedLeafHolder>(Serializer.SerializeWithReferences(holder));
         Assert.Same(restored.Items[0], restored.Items[3]);
         Assert.Equal(7, restored.Items[3].Value);
     }
@@ -345,30 +345,30 @@ public class WireFormatTests
     public void FixedList_ReadsOnlyThePayloadAndRejectsTruncation(int count)
     {
         var values = Enumerable.Range(-count, count).ToList();
-        byte[] payload = ApexPackSerializer.Serialize(values);
+        byte[] payload = Serializer.Serialize(values);
         byte[] withSuffix = [.. payload, 0x7B];
-        Assert.Equal(values, ApexPackSerializer.Deserialize<List<int>>(withSuffix, out int consumed));
+        Assert.Equal(values, Serializer.Deserialize<List<int>>(withSuffix, out int consumed));
         Assert.Equal(payload.Length, consumed);
 
         if (count == 0) return;
 
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
-        var limit = new ApexSecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<List<int>>(payload, in limit));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
+        var limit = new SecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<List<int>>(payload, in limit));
     }
 
     [Fact]
     public void NullableArray_UsesPresenceBitmap()
     {
         var values = Enumerable.Range(0, 20).Select(i => i % 4 == 0 ? (int?)i : null).ToArray();
-        byte[] bytes = ApexPackSerializer.Serialize(values);
+        byte[] bytes = Serializer.Serialize(values);
         // ヘッダー 1 + ビットマップ 3 + 存在する 5 個 × 4
         Assert.Equal(1 + 3 + 5 * 4, bytes.Length);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<int?[]>(bytes));
+        Assert.Equal(values, Serializer.Deserialize<int?[]>(bytes));
     }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Bits6
 {
     public bool B0 { get; set; }
@@ -379,7 +379,7 @@ public partial class Bits6
     public bool B5 { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Bits7
 {
     public bool B0 { get; set; }
@@ -391,7 +391,7 @@ public partial class Bits7
     public bool B6 { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Bits8
 {
     public bool B0 { get; set; }
@@ -404,7 +404,7 @@ public partial class Bits8
     public int? N7 { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Bits65
 {
     public bool P00 { get; set; } public bool P01 { get; set; } public bool P02 { get; set; } public bool P03 { get; set; } public bool P04 { get; set; }
@@ -422,19 +422,19 @@ public partial class Bits65
     public bool P60 { get; set; } public bool P61 { get; set; } public bool P62 { get; set; } public bool P63 { get; set; } public bool P64 { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Leaf
 {
     public int Value { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class ExplicitChildHolder
 {
     public ExplicitNonNullChild Child = null!;
 }
 
-[ApexPackable]
+[Packable]
 public partial class ExplicitNonNullChild : ISerializePackable<ExplicitNonNullChild>
 {
     public byte Value;
@@ -448,7 +448,7 @@ public partial class ExplicitNonNullChild : ISerializePackable<ExplicitNonNullCh
         => value = new() { Value = (byte)(reader.GetSpanRef(1) - 1) };
 }
 
-[ApexPackable]
+[Packable]
 public partial class NullableAnnotations
 {
     public string Required { get; set; } = "";
@@ -458,26 +458,26 @@ public partial class NullableAnnotations
     public int? OptionalNumber { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class NullableLeafArrayHolder
 {
     public Leaf?[]? Items { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class SharedLeafHolder
 {
     public List<Leaf> Items { get; set; } = new();
 }
 
-[ApexPackable]
+[Packable]
 public partial class StrictParent
 {
     public Leaf Child { get; set; } = new();
 }
 
 #nullable disable
-[ApexPackable]
+[Packable]
 public partial class ObliviousModel
 {
     public string Text { get; set; }
@@ -485,7 +485,7 @@ public partial class ObliviousModel
 }
 #nullable restore
 
-[ApexPackable]
+[Packable]
 public partial struct Padded : IEquatable<Padded>
 {
     public byte A;

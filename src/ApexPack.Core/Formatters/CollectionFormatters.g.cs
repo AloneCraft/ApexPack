@@ -14,23 +14,23 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>T[]。</summary>
-public readonly struct ArrayFormatter<T, TF> : IApexFormatter<T[]?>
-    where TF : IApexFormatter<T>
+public readonly struct ArrayFormatter<T, TF> : IFormatter<T[]?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[]? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static T[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 
     /// <summary>要素のメモリ表現(LE)がワイヤ形式と一致するなら要素のバイト数。</summary>
@@ -38,138 +38,138 @@ public readonly struct ArrayFormatter<T, TF> : IApexFormatter<T[]?>
 
     /// <summary>要素が固定長なら、件数ヘッダー + 件数 × 固定長。</summary>
     public static int ExactSize(scoped in T[]? value)
-        => value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Length + 1) + value.Length * TF.FixedSize : -1;
+        => value is null ? 1 : TF.FixedSize >= 0 ? Wire.CompactSize((uint)value.Length + 1) + value.Length * TF.FixedSize : -1;
 }
 
 /// <summary>List&lt;T&gt;。</summary>
-public readonly struct ListFormatter<T, TF> : IApexFormatter<List<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ListFormatter<T, TF> : IFormatter<List<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in List<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, CollectionsMarshal.AsSpan(value), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, CollectionsMarshal.AsSpan(value), ref tracker);
     }
 
     public static List<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 
     /// <summary>要素が固定長なら、件数ヘッダー + 件数 × 固定長。</summary>
     public static int ExactSize(scoped in List<T>? value)
-        => value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Count + 1) + value.Count * TF.FixedSize : -1;
+        => value is null ? 1 : TF.FixedSize >= 0 ? Wire.CompactSize((uint)value.Count + 1) + value.Count * TF.FixedSize : -1;
 }
 
 /// <summary>Memory&lt;T&gt;(null は空として扱う)。</summary>
-public readonly struct MemoryFormatter<T, TF> : IApexFormatter<Memory<T>>
-    where TF : IApexFormatter<T>
+public readonly struct MemoryFormatter<T, TF> : IFormatter<Memory<T>>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Memory<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Span, ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Span, ref tracker);
     }
 
     public static Memory<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? Memory<T>.Empty : array;
     }
 }
 
 /// <summary>ReadOnlyMemory&lt;T&gt;。</summary>
-public readonly struct ReadOnlyMemoryFormatter<T, TF> : IApexFormatter<ReadOnlyMemory<T>>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlyMemoryFormatter<T, TF> : IFormatter<ReadOnlyMemory<T>>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ReadOnlyMemory<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Span, ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Span, ref tracker);
     }
 
     public static ReadOnlyMemory<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? ReadOnlyMemory<T>.Empty : array;
     }
 }
 
 /// <summary>ArraySegment&lt;T&gt;(Array が null なら null)。</summary>
-public readonly struct ArraySegmentFormatter<T, TF> : IApexFormatter<ArraySegment<T>>
-    where TF : IApexFormatter<T>
+public readonly struct ArraySegmentFormatter<T, TF> : IFormatter<ArraySegment<T>>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ArraySegment<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value.Array is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.AsSpan(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.AsSpan(), ref tracker);
     }
 
     public static ArraySegment<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? default : new ArraySegment<T>(array);
     }
 }
 
 /// <summary>ReadOnlySequence&lt;T&gt;。</summary>
-public readonly struct ReadOnlySequenceFormatter<T, TF> : IApexFormatter<ReadOnlySequence<T>>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlySequenceFormatter<T, TF> : IFormatter<ReadOnlySequence<T>>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ReadOnlySequence<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        if (value.IsSingleSegment) { ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.FirstSpan, ref tracker); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        if (value.IsSingleSegment) { Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.FirstSpan, ref tracker); return; }
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
     }
 
     public static ReadOnlySequence<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? ReadOnlySequence<T>.Empty : new ReadOnlySequence<T>(array);
     }
 }
 
 /// <summary>LinkedList&lt;T&gt;。</summary>
-public readonly struct LinkedListFormatter<T, TF> : IApexFormatter<LinkedList<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct LinkedListFormatter<T, TF> : IFormatter<LinkedList<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in LinkedList<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static LinkedList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 
     public static int ExactSize(scoped in LinkedList<T>? value)
@@ -177,17 +177,17 @@ public readonly struct LinkedListFormatter<T, TF> : IApexFormatter<LinkedList<T>
         if (value is null) return 1;
         if (TF.FixedSize < 0) return -1;
         int count = value.Count;
-        long length = ApexWire.CompactSize((uint)count + 1) + (long)count * TF.FixedSize;
+        long length = Wire.CompactSize((uint)count + 1) + (long)count * TF.FixedSize;
         return length <= Array.MaxLength ? (int)length : -1;
     }
 }
 
 /// <summary>Queue&lt;T&gt;。</summary>
-public readonly struct QueueFormatter<T, TF> : IApexFormatter<Queue<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct QueueFormatter<T, TF> : IFormatter<Queue<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Queue<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -196,7 +196,7 @@ public readonly struct QueueFormatter<T, TF> : IApexFormatter<Queue<T>?>
         try
         {
             value.CopyTo(rented, 0);
-            ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, new global::System.ReadOnlySpan<T>(rented, 0, count), ref tracker);
+            Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, new global::System.ReadOnlySpan<T>(rented, 0, count), ref tracker);
         }
         finally
         {
@@ -205,16 +205,16 @@ public readonly struct QueueFormatter<T, TF> : IApexFormatter<Queue<T>?>
     }
 
     public static Queue<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         T[] rented = global::System.Buffers.ArrayPool<T>.Shared.Rent(count);
         try
         {
-            ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, new global::System.Span<T>(rented, 0, count), ref tracker, ref guard);
+            Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, new global::System.Span<T>(rented, 0, count), ref tracker, ref guard);
             return new Queue<T>(new global::System.ArraySegment<T>(rented, 0, count));
         }
         finally
@@ -225,11 +225,11 @@ public readonly struct QueueFormatter<T, TF> : IApexFormatter<Queue<T>?>
 }
 
 /// <summary>Stack&lt;T&gt;(上から順に書き、逆順に積み直す)。</summary>
-public readonly struct StackFormatter<T, TF> : IApexFormatter<Stack<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct StackFormatter<T, TF> : IFormatter<Stack<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Stack<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -238,7 +238,7 @@ public readonly struct StackFormatter<T, TF> : IApexFormatter<Stack<T>?>
         try
         {
             value.CopyTo(rented, 0);
-            ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, new global::System.ReadOnlySpan<T>(rented, 0, count), ref tracker);
+            Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, new global::System.ReadOnlySpan<T>(rented, 0, count), ref tracker);
         }
         finally
         {
@@ -247,19 +247,19 @@ public readonly struct StackFormatter<T, TF> : IApexFormatter<Stack<T>?>
     }
 
     public static Stack<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         if (count == 0) return new Stack<T>();
-        if (count <= ApexSequence.SmallCollectionCapacity && global::System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 32)
-            return ApexSequence.ReadSmallStack<TReader, TTracker, TGuard, T, TF>(ref reader, count, ref tracker, ref guard);
+        if (count <= Sequence.SmallCollectionCapacity && global::System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 32)
+            return Sequence.ReadSmallStack<TReader, TTracker, TGuard, T, TF>(ref reader, count, ref tracker, ref guard);
         T[] rented = global::System.Buffers.ArrayPool<T>.Shared.Rent(count);
         try
         {
-            ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, new global::System.Span<T>(rented, 0, count), ref tracker, ref guard);
+            Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, new global::System.Span<T>(rented, 0, count), ref tracker, ref guard);
             global::System.Array.Reverse(rented, 0, count);
             return new Stack<T>(new global::System.ArraySegment<T>(rented, 0, count));
         }
@@ -271,11 +271,11 @@ public readonly struct StackFormatter<T, TF> : IApexFormatter<Stack<T>?>
 }
 
 /// <summary>HashSet&lt;T&gt;。</summary>
-public readonly struct HashSetFormatter<T, TF> : IApexFormatter<HashSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct HashSetFormatter<T, TF> : IFormatter<HashSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in HashSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -284,11 +284,11 @@ public readonly struct HashSetFormatter<T, TF> : IApexFormatter<HashSet<T>?>
     }
 
     public static HashSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         var collection = new HashSet<T>(count);
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
@@ -297,11 +297,11 @@ public readonly struct HashSetFormatter<T, TF> : IApexFormatter<HashSet<T>?>
 }
 
 /// <summary>SortedSet&lt;T&gt;。</summary>
-public readonly struct SortedSetFormatter<T, TF> : IApexFormatter<SortedSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct SortedSetFormatter<T, TF> : IFormatter<SortedSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -310,11 +310,11 @@ public readonly struct SortedSetFormatter<T, TF> : IApexFormatter<SortedSet<T>?>
     }
 
     public static SortedSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         var collection = new SortedSet<T>();
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
@@ -323,133 +323,133 @@ public readonly struct SortedSetFormatter<T, TF> : IApexFormatter<SortedSet<T>?>
 }
 
 /// <summary>Collection&lt;T&gt;。</summary>
-public readonly struct CollectionFormatter<T, TF> : IApexFormatter<Collection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct CollectionFormatter<T, TF> : IFormatter<Collection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Collection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static Collection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var list = ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var list = Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return list is null ? null : new Collection<T>(list);
     }
 }
 
 /// <summary>ReadOnlyCollection&lt;T&gt;。</summary>
-public readonly struct ReadOnlyCollectionFormatter<T, TF> : IApexFormatter<ReadOnlyCollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlyCollectionFormatter<T, TF> : IFormatter<ReadOnlyCollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ReadOnlyCollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ReadOnlyCollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : new ReadOnlyCollection<T>(array);
     }
 }
 
 /// <summary>ObservableCollection&lt;T&gt;。</summary>
-public readonly struct ObservableCollectionFormatter<T, TF> : IApexFormatter<ObservableCollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ObservableCollectionFormatter<T, TF> : IFormatter<ObservableCollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ObservableCollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ObservableCollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var list = ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var list = Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return list is null ? null : new ObservableCollection<T>(list);
     }
 }
 
 /// <summary>ReadOnlyObservableCollection&lt;T&gt;。</summary>
-public readonly struct ReadOnlyObservableCollectionFormatter<T, TF> : IApexFormatter<ReadOnlyObservableCollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlyObservableCollectionFormatter<T, TF> : IFormatter<ReadOnlyObservableCollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ReadOnlyObservableCollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteCollection<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ReadOnlyObservableCollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var list = ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var list = Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return list is null ? null : new ReadOnlyObservableCollection<T>(new ObservableCollection<T>(list));
     }
 }
 
 /// <summary>ConcurrentQueue&lt;T&gt;(書き込み時点のスナップショット)。</summary>
-public readonly struct ConcurrentQueueFormatter<T, TF> : IApexFormatter<ConcurrentQueue<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ConcurrentQueueFormatter<T, TF> : IFormatter<ConcurrentQueue<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ConcurrentQueue<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
     }
 
     public static ConcurrentQueue<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : new ConcurrentQueue<T>(array);
     }
 }
 
 /// <summary>ConcurrentStack&lt;T&gt;(先頭から順に書き、逆順に積み直す)。</summary>
-public readonly struct ConcurrentStackFormatter<T, TF> : IApexFormatter<ConcurrentStack<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ConcurrentStackFormatter<T, TF> : IFormatter<ConcurrentStack<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ConcurrentStack<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
     }
 
     public static ConcurrentStack<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         if (array is null) return null;
         Array.Reverse(array);
         return new ConcurrentStack<T>(array);
@@ -457,45 +457,45 @@ public readonly struct ConcurrentStackFormatter<T, TF> : IApexFormatter<Concurre
 }
 
 /// <summary>ConcurrentBag&lt;T&gt;。</summary>
-public readonly struct ConcurrentBagFormatter<T, TF> : IApexFormatter<ConcurrentBag<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ConcurrentBagFormatter<T, TF> : IFormatter<ConcurrentBag<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ConcurrentBag<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
     }
 
     public static ConcurrentBag<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : new ConcurrentBag<T>(array);
     }
 }
 
 /// <summary>BlockingCollection&lt;T&gt;。</summary>
-public readonly struct BlockingCollectionFormatter<T, TF> : IApexFormatter<BlockingCollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct BlockingCollectionFormatter<T, TF> : IFormatter<BlockingCollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in BlockingCollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
     }
 
     public static BlockingCollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         if (array is null) return null;
         var collection = new BlockingCollection<T>();
         foreach (var item in array) collection.Add(item);
@@ -504,122 +504,122 @@ public readonly struct BlockingCollectionFormatter<T, TF> : IApexFormatter<Block
 }
 
 /// <summary>IEnumerable&lt;T&gt;(配列として復元)。</summary>
-public readonly struct EnumerableFormatter<T, TF> : IApexFormatter<IEnumerable<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct EnumerableFormatter<T, TF> : IFormatter<IEnumerable<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IEnumerable<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IEnumerable<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
 /// <summary>IReadOnlyCollection&lt;T&gt;(配列として復元)。</summary>
-public readonly struct ReadOnlyCollectionInterfaceFormatter<T, TF> : IApexFormatter<IReadOnlyCollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlyCollectionInterfaceFormatter<T, TF> : IFormatter<IReadOnlyCollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IReadOnlyCollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IReadOnlyCollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
 /// <summary>IReadOnlyList&lt;T&gt;(配列として復元)。</summary>
-public readonly struct ReadOnlyListInterfaceFormatter<T, TF> : IApexFormatter<IReadOnlyList<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlyListInterfaceFormatter<T, TF> : IFormatter<IReadOnlyList<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IReadOnlyList<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IReadOnlyList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
 /// <summary>ICollection&lt;T&gt;(List として復元)。</summary>
-public readonly struct CollectionInterfaceFormatter<T, TF> : IApexFormatter<ICollection<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct CollectionInterfaceFormatter<T, TF> : IFormatter<ICollection<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ICollection<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ICollection<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
 /// <summary>IList&lt;T&gt;(List として復元)。</summary>
-public readonly struct ListInterfaceFormatter<T, TF> : IApexFormatter<IList<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ListInterfaceFormatter<T, TF> : IFormatter<IList<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IList<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexSequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        return Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 }
 
 /// <summary>ISet&lt;T&gt;(HashSet として復元)。</summary>
-public readonly struct SetInterfaceFormatter<T, TF> : IApexFormatter<ISet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct SetInterfaceFormatter<T, TF> : IFormatter<ISet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ISet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ISet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         var collection = new HashSet<T>(count);
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
@@ -628,22 +628,22 @@ public readonly struct SetInterfaceFormatter<T, TF> : IApexFormatter<ISet<T>?>
 }
 
 /// <summary>IReadOnlySet&lt;T&gt;(HashSet として復元)。</summary>
-public readonly struct ReadOnlySetInterfaceFormatter<T, TF> : IApexFormatter<IReadOnlySet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ReadOnlySetInterfaceFormatter<T, TF> : IFormatter<IReadOnlySet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IReadOnlySet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IReadOnlySet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         var collection = new HashSet<T>(count);
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
@@ -652,33 +652,33 @@ public readonly struct ReadOnlySetInterfaceFormatter<T, TF> : IApexFormatter<IRe
 }
 
 /// <summary>ImmutableArray&lt;T&gt;(default は null)。</summary>
-public readonly struct ImmutableArrayFormatter<T, TF> : IApexFormatter<ImmutableArray<T>>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableArrayFormatter<T, TF> : IFormatter<ImmutableArray<T>>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableArray<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value.IsDefault) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.AsSpan(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.AsSpan(), ref tracker);
     }
 
     public static ImmutableArray<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? default : ImmutableCollectionsMarshal.AsImmutableArray(array);
     }
 }
 
 /// <summary>ImmutableList&lt;T&gt;。</summary>
-public readonly struct ImmutableListFormatter<T, TF> : IApexFormatter<ImmutableList<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableListFormatter<T, TF> : IFormatter<ImmutableList<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableList<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -687,53 +687,53 @@ public readonly struct ImmutableListFormatter<T, TF> : IApexFormatter<ImmutableL
     }
 
     public static ImmutableList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableList.Create<T>(array);
     }
 }
 
 /// <summary>ImmutableQueue&lt;T&gt;。</summary>
-public readonly struct ImmutableQueueFormatter<T, TF> : IApexFormatter<ImmutableQueue<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableQueueFormatter<T, TF> : IFormatter<ImmutableQueue<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableQueue<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ImmutableQueue<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableQueue.Create<T>(array);
     }
 }
 
 /// <summary>ImmutableStack&lt;T&gt;(先頭から順に書き、逆順に積み直す)。</summary>
-public readonly struct ImmutableStackFormatter<T, TF> : IApexFormatter<ImmutableStack<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableStackFormatter<T, TF> : IFormatter<ImmutableStack<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableStack<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static ImmutableStack<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         if (array is null) return null;
         Array.Reverse(array);
         return ImmutableStack.Create<T>(array);
@@ -741,11 +741,11 @@ public readonly struct ImmutableStackFormatter<T, TF> : IApexFormatter<Immutable
 }
 
 /// <summary>ImmutableHashSet&lt;T&gt;。</summary>
-public readonly struct ImmutableHashSetFormatter<T, TF> : IApexFormatter<ImmutableHashSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableHashSetFormatter<T, TF> : IFormatter<ImmutableHashSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableHashSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -754,21 +754,21 @@ public readonly struct ImmutableHashSetFormatter<T, TF> : IApexFormatter<Immutab
     }
 
     public static ImmutableHashSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableHashSet.Create<T>(array);
     }
 }
 
 /// <summary>ImmutableSortedSet&lt;T&gt;。</summary>
-public readonly struct ImmutableSortedSetFormatter<T, TF> : IApexFormatter<ImmutableSortedSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableSortedSetFormatter<T, TF> : IFormatter<ImmutableSortedSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableSortedSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -777,74 +777,74 @@ public readonly struct ImmutableSortedSetFormatter<T, TF> : IApexFormatter<Immut
     }
 
     public static ImmutableSortedSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableSortedSet.Create<T>(array);
     }
 }
 
 /// <summary>IImmutableList&lt;T&gt;。</summary>
-public readonly struct ImmutableListInterfaceFormatter<T, TF> : IApexFormatter<IImmutableList<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableListInterfaceFormatter<T, TF> : IFormatter<IImmutableList<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IImmutableList<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IImmutableList<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableList.Create<T>(array);
     }
 }
 
 /// <summary>IImmutableQueue&lt;T&gt;。</summary>
-public readonly struct ImmutableQueueInterfaceFormatter<T, TF> : IApexFormatter<IImmutableQueue<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableQueueInterfaceFormatter<T, TF> : IFormatter<IImmutableQueue<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IImmutableQueue<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IImmutableQueue<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableQueue.Create<T>(array);
     }
 }
 
 /// <summary>IImmutableStack&lt;T&gt;。</summary>
-public readonly struct ImmutableStackInterfaceFormatter<T, TF> : IApexFormatter<IImmutableStack<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableStackInterfaceFormatter<T, TF> : IFormatter<IImmutableStack<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IImmutableStack<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IImmutableStack<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         if (array is null) return null;
         Array.Reverse(array);
         return ImmutableStack.Create<T>(array);
@@ -852,71 +852,71 @@ public readonly struct ImmutableStackInterfaceFormatter<T, TF> : IApexFormatter<
 }
 
 /// <summary>IImmutableSet&lt;T&gt;(ImmutableHashSet として復元)。</summary>
-public readonly struct ImmutableSetInterfaceFormatter<T, TF> : IApexFormatter<IImmutableSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct ImmutableSetInterfaceFormatter<T, TF> : IFormatter<IImmutableSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IImmutableSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        ApexSequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
     public static IImmutableSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        var array = ApexSequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : ImmutableHashSet.Create<T>(array);
     }
 }
 
 /// <summary>FrozenSet&lt;T&gt;。</summary>
-public readonly struct FrozenSetFormatter<T, TF> : IApexFormatter<FrozenSet<T>?>
-    where TF : IApexFormatter<T>
+public readonly struct FrozenSetFormatter<T, TF> : IFormatter<FrozenSet<T>?>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in FrozenSet<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
-        ApexSequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Items.AsSpan(), ref tracker);
+        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.Items.AsSpan(), ref tracker);
     }
 
     public static FrozenSet<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int count = ApexSequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
         if (count < 0) return null;
         if (count == 0) return FrozenSet<T>.Empty;
-        if (count <= ApexSequence.SmallCollectionCapacity && global::System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 32)
-            return ApexSequence.ReadSmallFrozenSet<TReader, TTracker, TGuard, T, TF>(ref reader, count, ref tracker, ref guard);
-        var array = ApexSequence.AllocateArray<T, TF>(count);
-        ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);
+        if (count <= Sequence.SmallCollectionCapacity && global::System.Runtime.CompilerServices.Unsafe.SizeOf<T>() <= 32)
+            return Sequence.ReadSmallFrozenSet<TReader, TTracker, TGuard, T, TF>(ref reader, count, ref tracker, ref guard);
+        var array = Sequence.AllocateArray<T, TF>(count);
+        Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);
         return FrozenSet.ToFrozenSet<T>(array);
     }
 }
 
 /// <summary>Dictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<Dictionary<TKey, TValue>?>
+public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<Dictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
 #if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Dictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
         int count = value.Count;
         writer.WriteCollectionHeader(count);
-        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        if (typeof(TWriter) == typeof(SpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
             const int pairSize = 2 * sizeof(int);
             int body = checked(count * pairSize);
@@ -938,16 +938,16 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         }
         if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker))
         {
-            var valueFormatter = ApexFormatterCache<TValue>.Instance;
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            var valueFormatter = FormatterCache<TValue>.Instance;
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
                 foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref bw, in item); }
                 return;
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
                 foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref sw, in item); }
                 return;
             }
@@ -959,16 +959,16 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static Dictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
         var dictionary = new Dictionary<TKey, TValue>(count);
-        if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        if (typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
         #if NET9_0_OR_GREATER
-            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            ref var spanReader = ref Unsafe.As<TReader, SpanReader>(ref reader);
             const int pairSize = 2 * sizeof(int);
             int bytes = checked(count * pairSize);
             ref readonly byte source = ref spanReader.GetSpanReference(bytes);
@@ -1001,11 +1001,11 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         }
         #if NET9_0_OR_GREATER
         if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && count > 0
-            && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+            && typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
             && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {
-            var valueFormatter = ApexFormatterCache<TValue>.Instance;
-            ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            var valueFormatter = FormatterCache<TValue>.Instance;
+            ref var source = ref Unsafe.As<TReader, SpanReader>(ref reader);
             for (int i = 0; i < count; i++)
             {
                 TKey key = FK.Read(ref reader, ref tracker, ref guard);
@@ -1029,7 +1029,7 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
         if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
         if (value is null) return 1;
         int count = value.Count;
-        int header = ApexWire.CompactSize((uint)count + 1);
+        int header = Wire.CompactSize((uint)count + 1);
         const int bytesPerPair = 2 * sizeof(int);
         return count <= (Array.MaxLength - header) / bytesPerPair
             ? header + count * bytesPerPair
@@ -1038,22 +1038,22 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatte
 }
 
 /// <summary>SortedDictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<SortedDictionary<TKey, TValue>?>
+public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<SortedDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
 #if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
         int count = value.Count;
         writer.WriteCollectionHeader(count);
-        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        if (typeof(TWriter) == typeof(SpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
             const int pairSize = 2 * sizeof(int);
             int body = checked(count * pairSize);
@@ -1075,16 +1075,16 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         }
         if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker))
         {
-            var valueFormatter = ApexFormatterCache<TValue>.Instance;
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            var valueFormatter = FormatterCache<TValue>.Instance;
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
                 foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref bw, in item); }
                 return;
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
                 foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref sw, in item); }
                 return;
             }
@@ -1093,7 +1093,7 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
     }
 
     public static SortedDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1101,10 +1101,10 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         if (count > 0 && ((typeof(FK) == typeof(ScalarFormatter<int>)
             && (typeof(FV) == typeof(ScalarFormatter<int>) || (!typeof(TValue).IsValueType && FV.ReadsLikeRoot)))
             || (typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))
-            && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian
+            && typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {
-            var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);
+            var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, SpanReader>(ref reader), count);
             if (sorted is not null) return sorted;
         }
         var dictionary = new SortedDictionary<TKey, TValue>();
@@ -1122,7 +1122,7 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
         if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
         if (value is null) return 1;
         int count = value.Count;
-        int header = ApexWire.CompactSize((uint)count + 1);
+        int header = Wire.CompactSize((uint)count + 1);
         const int bytesPerPair = 2 * sizeof(int);
         return count <= (Array.MaxLength - header) / bytesPerPair
             ? header + count * bytesPerPair
@@ -1131,22 +1131,22 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
 }
 
 /// <summary>SortedList&lt;TKey, TValue&gt;。</summary>
-public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatter<SortedList<TKey, TValue>?>
+public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IFormatter<SortedList<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
 #if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedList<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
         int count = value.Count;
         writer.WriteCollectionHeader(count);
-        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>) && count <= Unsafe.As<TWriter, ApexSpanWriter>(ref writer).Remaining / (2 * sizeof(int)))
+        if (typeof(TWriter) == typeof(SpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>) && count <= Unsafe.As<TWriter, SpanWriter>(ref writer).Remaining / (2 * sizeof(int)))
         {
             const int pairSize = 2 * sizeof(int);
             int body = checked(count * pairSize);
@@ -1179,30 +1179,30 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static SortedList<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
-        if (count > 0 && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>))
+        if (count > 0 && typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>))
         {
             if (typeof(FV) == typeof(ScalarFormatter<int>))
             {
-                var sorted = SortedListAscendingInt.TryReadIntPairs(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);
+                var sorted = SortedListAscendingInt.TryReadIntPairs(ref Unsafe.As<TReader, SpanReader>(ref reader), count);
                 if (sorted is not null) return Unsafe.As<SortedList<int, int>, SortedList<TKey, TValue>>(ref sorted);
             }
             else if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot
                 && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
             {
-                var sorted = SortedListAscendingInt.TryReadIntKeyReferenceValues<TValue>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);
+                var sorted = SortedListAscendingInt.TryReadIntKeyReferenceValues<TValue>(ref Unsafe.As<TReader, SpanReader>(ref reader), count);
                 if (sorted is not null) return Unsafe.As<SortedList<int, TValue>, SortedList<TKey, TValue>>(ref sorted);
             }
         }
         var dictionary = new SortedList<TKey, TValue>(count);
-        if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
+        if (typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))
         {
         #if NET9_0_OR_GREATER
-            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            ref var spanReader = ref Unsafe.As<TReader, SpanReader>(ref reader);
             const int pairSize = 2 * sizeof(int);
             int bytes = checked(count * pairSize);
             ref readonly byte source = ref spanReader.GetSpanReference(bytes);
@@ -1232,11 +1232,11 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         }
         #if NET9_0_OR_GREATER
         if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && count > 0
-            && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+            && typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
             && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {
-            var valueFormatter = ApexFormatterCache<TValue>.Instance;
-            ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            var valueFormatter = FormatterCache<TValue>.Instance;
+            ref var source = ref Unsafe.As<TReader, SpanReader>(ref reader);
             for (int i = 0; i < count; i++)
             {
                 TKey key = FK.Read(ref reader, ref tracker, ref guard);
@@ -1260,7 +1260,7 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
         if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
         if (value is null) return 1;
         int count = value.Count;
-        int header = ApexWire.CompactSize((uint)count + 1);
+        int header = Wire.CompactSize((uint)count + 1);
         const int bytesPerPair = 2 * sizeof(int);
         return count <= (Array.MaxLength - header) / bytesPerPair
             ? header + count * bytesPerPair
@@ -1269,13 +1269,13 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IApexFormatte
 }
 
 /// <summary>ConcurrentDictionary&lt;TKey, TValue&gt;(書き込み時点のスナップショット)。</summary>
-public readonly struct ConcurrentDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<ConcurrentDictionary<TKey, TValue>?>
+public readonly struct ConcurrentDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<ConcurrentDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ConcurrentDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1285,7 +1285,7 @@ public readonly struct ConcurrentDictionaryFormatter<TKey, TValue, FK, FV> : IAp
     }
 
     public static ConcurrentDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1302,13 +1302,13 @@ public readonly struct ConcurrentDictionaryFormatter<TKey, TValue, FK, FV> : IAp
 }
 
 /// <summary>ReadOnlyDictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct ReadOnlyDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<ReadOnlyDictionary<TKey, TValue>?>
+public readonly struct ReadOnlyDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<ReadOnlyDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ReadOnlyDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1317,7 +1317,7 @@ public readonly struct ReadOnlyDictionaryFormatter<TKey, TValue, FK, FV> : IApex
     }
 
     public static ReadOnlyDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1334,13 +1334,13 @@ public readonly struct ReadOnlyDictionaryFormatter<TKey, TValue, FK, FV> : IApex
 }
 
 /// <summary>IDictionary&lt;TKey, TValue&gt;(Dictionary として復元)。</summary>
-public readonly struct DictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IApexFormatter<IDictionary<TKey, TValue>?>
+public readonly struct DictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IFormatter<IDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1349,7 +1349,7 @@ public readonly struct DictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IApe
     }
 
     public static IDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1366,13 +1366,13 @@ public readonly struct DictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IApe
 }
 
 /// <summary>IReadOnlyDictionary&lt;TKey, TValue&gt;(Dictionary として復元)。</summary>
-public readonly struct ReadOnlyDictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IApexFormatter<IReadOnlyDictionary<TKey, TValue>?>
+public readonly struct ReadOnlyDictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IFormatter<IReadOnlyDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IReadOnlyDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1381,7 +1381,7 @@ public readonly struct ReadOnlyDictionaryInterfaceFormatter<TKey, TValue, FK, FV
     }
 
     public static IReadOnlyDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1398,13 +1398,13 @@ public readonly struct ReadOnlyDictionaryInterfaceFormatter<TKey, TValue, FK, FV
 }
 
 /// <summary>ImmutableDictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct ImmutableDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<ImmutableDictionary<TKey, TValue>?>
+public readonly struct ImmutableDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<ImmutableDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1413,7 +1413,7 @@ public readonly struct ImmutableDictionaryFormatter<TKey, TValue, FK, FV> : IApe
     }
 
     public static ImmutableDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1430,13 +1430,13 @@ public readonly struct ImmutableDictionaryFormatter<TKey, TValue, FK, FV> : IApe
 }
 
 /// <summary>ImmutableSortedDictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct ImmutableSortedDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<ImmutableSortedDictionary<TKey, TValue>?>
+public readonly struct ImmutableSortedDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<ImmutableSortedDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ImmutableSortedDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1445,7 +1445,7 @@ public readonly struct ImmutableSortedDictionaryFormatter<TKey, TValue, FK, FV> 
     }
 
     public static ImmutableSortedDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1462,13 +1462,13 @@ public readonly struct ImmutableSortedDictionaryFormatter<TKey, TValue, FK, FV> 
 }
 
 /// <summary>IImmutableDictionary&lt;TKey, TValue&gt;(ImmutableDictionary として復元)。</summary>
-public readonly struct ImmutableDictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IApexFormatter<IImmutableDictionary<TKey, TValue>?>
+public readonly struct ImmutableDictionaryInterfaceFormatter<TKey, TValue, FK, FV> : IFormatter<IImmutableDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IImmutableDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1477,7 +1477,7 @@ public readonly struct ImmutableDictionaryInterfaceFormatter<TKey, TValue, FK, F
     }
 
     public static IImmutableDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1494,13 +1494,13 @@ public readonly struct ImmutableDictionaryInterfaceFormatter<TKey, TValue, FK, F
 }
 
 /// <summary>FrozenDictionary&lt;TKey, TValue&gt;。</summary>
-public readonly struct FrozenDictionaryFormatter<TKey, TValue, FK, FV> : IApexFormatter<FrozenDictionary<TKey, TValue>?>
+public readonly struct FrozenDictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<FrozenDictionary<TKey, TValue>?>
     where TKey : notnull
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in FrozenDictionary<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1509,7 +1509,7 @@ public readonly struct FrozenDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
     }
 
     public static FrozenDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1526,12 +1526,12 @@ public readonly struct FrozenDictionaryFormatter<TKey, TValue, FK, FV> : IApexFo
 }
 
 /// <summary>PriorityQueue&lt;TElement, TPriority&gt;(要素と優先度の組。順序は保存しない)。</summary>
-public readonly struct PriorityQueueFormatter<TKey, TValue, FK, FV> : IApexFormatter<PriorityQueue<TKey, TValue>?>
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+public readonly struct PriorityQueueFormatter<TKey, TValue, FK, FV> : IFormatter<PriorityQueue<TKey, TValue>?>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in PriorityQueue<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -1540,7 +1540,7 @@ public readonly struct PriorityQueueFormatter<TKey, TValue, FK, FV> : IApexForma
     }
 
     public static PriorityQueue<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {

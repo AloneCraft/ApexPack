@@ -14,14 +14,14 @@ namespace ApexPack;
 /// 型引数で合成するフォーマッタ(構造体)の契約。<c>ListFormatter&lt;T, ScalarFormatter&lt;int&gt;&gt;</c> のように組み合わせ、
 /// 仮想呼び出しなしで任意のネストを表現する。インスタンスを持たないので型を握らない。
 /// </summary>
-public interface IApexFormatter<T>
+public interface IFormatter<T>
 {
     static abstract void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct;
 
     static abstract T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct;
 
@@ -54,8 +54,8 @@ public interface IApexFormatter<T>
     static virtual int RawElementSize => -1;
 
     /// <summary>
-    /// 要素の読み方が、型に登録されたルート用フォーマッタ(<see cref="ApexFormatterCache{T}.Instance"/>)の
-    /// <see cref="ApexFormatter{T}.TryReadElements"/> と同じなら true([ApexPackable] の null を取り得る位置)。
+    /// 要素の読み方が、型に登録されたルート用フォーマッタ(<see cref="FormatterCache{T}.Instance"/>)の
+    /// <see cref="Formatter{T}.TryReadElements"/> と同じなら true([Packable] の null を取り得る位置)。
     /// 参照型の要素の並びは、そちらへまとめて任せる(共有ジェネリックコードの要素ごとの実行時の検索を省く)。
     /// </summary>
     static virtual bool ReadsLikeRoot => false;
@@ -69,16 +69,16 @@ public interface IApexFormatter<T>
 
 /// <summary>
 /// 実行時に解決されるフォーマッタ(ルート API と、ジェネリック型引数のメンバー用)。
-/// 利用者が独自フォーマッタを作るときはこれを継承して <see cref="ApexFormatterCache{T}.Register"/> に渡す。
+/// 利用者が独自フォーマッタを作るときはこれを継承して <see cref="FormatterCache{T}.Register"/> に渡す。
 /// </summary>
-public abstract class ApexFormatter<T>
+public abstract class Formatter<T>
 {
     public abstract void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct;
 
     public abstract T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct;
 
@@ -86,19 +86,19 @@ public abstract class ApexFormatter<T>
     // ジェネリックな仮想メソッド(Write / Read)は呼び出しのたびに実行時の検索が要るので、
     // 実行時に解決するフォーマッタ(CachedFormatter)からはこちらを呼ぶ。FormatterAdapter は具象のフォーマッタを直接呼ぶ。
 
-    public virtual void WriteTo(ref ApexBufferWriter writer, scoped in T value)
+    public virtual void WriteTo(ref BufferWriter writer, scoped in T value)
     {
         var tracker = new NullReferenceTracker();
         Write(ref writer, in value, ref tracker);
     }
 
-    public virtual void WriteTo(ref ApexSpanWriter writer, scoped in T value)
+    public virtual void WriteTo(ref SpanWriter writer, scoped in T value)
     {
         var tracker = new NullReferenceTracker();
         Write(ref writer, in value, ref tracker);
     }
 
-    public virtual T ReadFrom(ref ApexSpanReader reader)
+    public virtual T ReadFrom(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -110,18 +110,18 @@ public abstract class ApexFormatter<T>
     /// 型を具体的に書いたコードで読めるときだけ実装して true を返す。既定は何もせず false(呼び出し側が要素ごとに読む)。
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public virtual bool TryReadElements(ref ApexSpanReader reader, scoped Span<T> destination) => false;
+    public virtual bool TryReadElements(ref SpanReader reader, scoped Span<T> destination) => false;
 
     /// <summary>
     /// 生成コード用: 追跡なしで、要素(null を取り得る位置の形式)を <paramref name="source"/> の数だけ書く。
     /// 型を具体的に書いたコードで書けるときだけ実装して true を返す。既定は何もせず false(呼び出し側が要素ごとに書く)。
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public virtual bool TryWriteElements(ref ApexBufferWriter writer, scoped ReadOnlySpan<T> source) => false;
+    public virtual bool TryWriteElements(ref BufferWriter writer, scoped ReadOnlySpan<T> source) => false;
 
-    /// <inheritdoc cref="TryWriteElements(ref ApexBufferWriter, ReadOnlySpan{T})"/>
+    /// <inheritdoc cref="TryWriteElements(ref BufferWriter, ReadOnlySpan{T})"/>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public virtual bool TryWriteElements(ref ApexSpanWriter writer, scoped ReadOnlySpan<T> source) => false;
+    public virtual bool TryWriteElements(ref SpanWriter writer, scoped ReadOnlySpan<T> source) => false;
 
     /// <summary>ルートで自動的に参照追跡を有効にするなら true。</summary>
     public virtual bool PreserveReferences => false;
@@ -148,8 +148,8 @@ public abstract class ApexFormatter<T>
 
     public virtual byte[] SerializeToArray(scoped in T value)
     {
-        var buffer = ApexThreadBuffer.Rent();
-        var writer = new ApexBufferWriter(buffer);
+        var buffer = ThreadBuffer.Rent();
+        var writer = new BufferWriter(buffer);
         try
         {
             WriteRoot(ref writer, in value);
@@ -158,51 +158,51 @@ public abstract class ApexFormatter<T>
         finally
         {
             writer.Dispose();
-            ApexThreadBuffer.Return(buffer);
+            ThreadBuffer.Return(buffer);
         }
     }
 
     public virtual int SerializeToSpan(Span<byte> destination, scoped in T value)
     {
-        var writer = new ApexSpanWriter(destination);
+        var writer = new SpanWriter(destination);
         WriteRoot(ref writer, in value);
         return writer.BytesWritten;
     }
 
     public virtual void SerializeToBufferWriter(IBufferWriter<byte> destination, scoped in T value)
     {
-        var writer = new ApexBufferWriterAdapter<IBufferWriter<byte>>(ref destination);
+        var writer = new BufferWriterAdapter<IBufferWriter<byte>>(ref destination);
         WriteRoot(ref writer, in value);
         writer.Flush();
     }
 
     public virtual T Deserialize(ReadOnlySpan<byte> source, out int consumed)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var guard = new TrustedSecurityGuard();
         T value = ReadRoot(ref reader, ref guard);
         consumed = reader.Consumed;
         return value;
     }
 
-    public virtual T DeserializeSafe(ReadOnlySpan<byte> source, in ApexSecurityOptions options, Func<string, Type?>? typeResolver)
+    public virtual T DeserializeSafe(ReadOnlySpan<byte> source, in SecurityOptions options, Func<string, Type?>? typeResolver)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var guard = new UntrustedSecurityGuard(options, typeResolver);
         return ReadRoot(ref reader, ref guard);
     }
 
     public virtual T DeserializeResolving(ReadOnlySpan<byte> source, Func<string, Type?> typeResolver)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var guard = new TrustedResolvingGuard(typeResolver);
         return ReadRoot(ref reader, ref guard);
     }
 
     public virtual byte[] SerializeWithReferences(scoped in T value)
     {
-        var buffer = ApexThreadBuffer.Rent();
-        var writer = new ApexBufferWriter(buffer);
+        var buffer = ThreadBuffer.Rent();
+        var writer = new BufferWriter(buffer);
         var tracker = new ActiveReferenceTracker();
         try
         {
@@ -213,13 +213,13 @@ public abstract class ApexFormatter<T>
         {
             tracker.Dispose();
             writer.Dispose();
-            ApexThreadBuffer.Return(buffer);
+            ThreadBuffer.Return(buffer);
         }
     }
 
     public virtual T DeserializeWithReferences(ReadOnlySpan<byte> source)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var tracker = new ActiveReferenceTracker();
         var guard = new TrustedSecurityGuard();
         try
@@ -235,7 +235,7 @@ public abstract class ApexFormatter<T>
     /// <summary>ルートとして書く(参照追跡が必要な型なら追跡を有効にする)。任意の writer で使える。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteRoot<TWriter>(ref TWriter writer, scoped in T value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         if (PreserveReferences)
         {
@@ -257,7 +257,7 @@ public abstract class ApexFormatter<T>
     /// <summary>ルートとして読む(参照追跡が必要な型なら追跡を有効にする)。任意の reader で使える。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T ReadRoot<TReader, TGuard>(ref TReader reader, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         if (PreserveReferences)
@@ -278,10 +278,10 @@ public abstract class ApexFormatter<T>
 }
 
 /// <summary>
-/// 合成フォーマッタを <see cref="ApexFormatter{T}"/> として包む。ルート API を具象型で上書きし、汎用仮想呼び出しを避ける。
+/// 合成フォーマッタを <see cref="Formatter{T}"/> として包む。ルート API を具象型で上書きし、汎用仮想呼び出しを避ける。
 /// </summary>
-public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
-    where TFormatter : IApexFormatter<T>
+public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
+    where TFormatter : IFormatter<T>
 {
     private readonly bool _preserveReferences;
 
@@ -317,19 +317,19 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
     public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => TFormatter.Read(ref reader, ref tracker, ref guard);
 
-    public override void WriteTo(ref ApexBufferWriter writer, scoped in T value)
+    public override void WriteTo(ref BufferWriter writer, scoped in T value)
     {
         var tracker = new NullReferenceTracker();
         TFormatter.Write(ref writer, in value, ref tracker);
     }
 
-    public override void WriteTo(ref ApexSpanWriter writer, scoped in T value)
+    public override void WriteTo(ref SpanWriter writer, scoped in T value)
     {
         var tracker = new NullReferenceTracker();
         TFormatter.Write(ref writer, in value, ref tracker);
     }
 
-    public override T ReadFrom(ref ApexSpanReader reader)
+    public override T ReadFrom(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -346,11 +346,11 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             var list = Unsafe.As<T, System.Collections.Generic.List<int>?>(ref Unsafe.AsRef(in value));
             if (list is not null)
             {
-                const int firstMediumLength = (int)ApexWire.CompactOneByteMax;
+                const int firstMediumLength = (int)Wire.CompactOneByteMax;
                 const int lastMediumLength = ushort.MaxValue - 1;
                 int count = list.Count;
                 if (count is >= firstMediumLength and <= lastMediumLength)
-                    return ApexPackSerializer.SerializeMediumIntList(list, count);
+                    return Serializer.SerializeMediumIntList(list, count);
             }
         }
 #endif
@@ -367,20 +367,20 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
 #if NET9_0
             if (elementSize == 16)
             {
-                if (array is { Length: 32 }) return ApexPackSerializer.SerializeRaw16Array32(array);
-                if (array is { Length: 1024 }) return ApexPackSerializer.SerializeRaw16Array1024(array);
+                if (array is { Length: 32 }) return Serializer.SerializeRaw16Array32(array);
+                if (array is { Length: 1024 }) return Serializer.SerializeRaw16Array1024(array);
             }
 #else
             if (elementSize == 16 && array is { Length: 1 })
-                return ApexPackSerializer.SerializeRaw16Single(array);
+                return Serializer.SerializeRaw16Single(array);
 #endif
 
-            return ApexPackSerializer.SerializeRawArray(array, elementSize);
+            return Serializer.SerializeRawArray(array, elementSize);
         }
 #else
         if (TFormatter.RawElementSize > 0 && BitConverter.IsLittleEndian)
         {
-            return ApexPackSerializer.SerializeRawArray(Unsafe.As<Array>((object?)value), TFormatter.RawElementSize);
+            return Serializer.SerializeRawArray(Unsafe.As<Array>((object?)value), TFormatter.RawElementSize);
         }
 #endif
 
@@ -400,7 +400,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         if (exact >= 0)
         {
             var result = GC.AllocateUninitializedArray<byte>(exact);
-            var direct = new ApexSpanWriter(result);
+            var direct = new SpanWriter(result);
             var directTracker = new NullReferenceTracker();
             TFormatter.Write(ref direct, in value, ref directTracker);
             if (direct.BytesWritten != exact)
@@ -414,8 +414,8 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             return chunkBytes;
         }
 
-        var buffer = ApexThreadBuffer.Rent();
-        var writer = new ApexBufferWriter(buffer);
+        var buffer = ThreadBuffer.Rent();
+        var writer = new BufferWriter(buffer);
         try
         {
             var tracker = new NullReferenceTracker();
@@ -425,7 +425,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         finally
         {
             writer.Dispose();
-            ApexThreadBuffer.Return(buffer);
+            ThreadBuffer.Return(buffer);
         }
     }
 
@@ -433,7 +433,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
     {
         if (_preserveReferences)
         {
-            var r = new ApexSpanReader(source);
+            var r = new SpanReader(source);
             var active = new ActiveReferenceTracker();
             var g = new TrustedSecurityGuard();
             try
@@ -451,15 +451,15 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
         int fixedSize = TFormatter.FixedSize;
         if (fixedSize >= 0)
         {
-            if (source.Length < fixedSize) ApexSpanReader.ThrowUnexpectedEndOfBuffer();
+            if (source.Length < fixedSize) SpanReader.ThrowUnexpectedEndOfBuffer();
             consumed = fixedSize;
             return TFormatter.ReadFixed(in MemoryMarshal.GetReference(source), BitConverter.IsLittleEndian);
         }
 
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
 #if NET9_0
         // A canonical three-byte count starts at 252 elements. Short inputs can skip the header probe.
-        const int minimumMediumIntArraySize = 3 + (int)ApexWire.CompactOneByteMax * sizeof(int);
+        const int minimumMediumIntArraySize = 3 + (int)Wire.CompactOneByteMax * sizeof(int);
 #endif
         if (typeof(TFormatter) == typeof(ArrayFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian
 #if NET9_0
@@ -474,7 +474,7 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
             consumed = reader.Consumed;
-            // This formatter implements IApexFormatter<int[]?>, so T is int[].
+            // This formatter implements IFormatter<int[]?>, so T is int[].
             return Unsafe.As<int[], T>(ref values);
         }
         var tracker = new NullReferenceTracker();
@@ -489,15 +489,15 @@ public sealed class FormatterAdapter<T, TFormatter> : ApexFormatter<T>
 /// 型ごとの実行時フォーマッタ。保持先はこのジェネリック型の static だけで、<see cref="Type"/> をキーにした表は作らない。
 /// collectible な型 T で閉じたこのクラスの static は T と同じローダーに属し、T と一緒に解放される。
 /// </summary>
-public static class ApexFormatterCache<T>
+public static class FormatterCache<T>
 {
-    private static ApexFormatter<T>? s_registered;
+    private static Formatter<T>? s_registered;
     private static int s_created;
 
     /// <summary>
     /// フォーマッタを登録する。最初の使用より前(生成コードのモジュール初期化子など)に呼ぶこと。既に使用済みなら false。
     /// </summary>
-    public static bool Register(ApexFormatter<T> formatter)
+    public static bool Register(Formatter<T> formatter)
     {
         ArgumentNullException.ThrowIfNull(formatter);
         if (Volatile.Read(ref s_created) != 0) return false;
@@ -506,7 +506,7 @@ public static class ApexFormatterCache<T>
     }
 
     /// <summary>この型のフォーマッタ。未登録なら既知の型から組み立てる。</summary>
-    public static ApexFormatter<T> Instance
+    public static Formatter<T> Instance
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Holder.Value;
@@ -514,12 +514,12 @@ public static class ApexFormatterCache<T>
 
     private static class Holder
     {
-        public static readonly ApexFormatter<T> Value = Create();
+        public static readonly Formatter<T> Value = Create();
 
-        private static ApexFormatter<T> Create()
+        private static Formatter<T> Create()
         {
             Volatile.Write(ref s_created, 1);
-            return s_registered ?? ApexFormatterRegistry.TryCreate<T>() ?? ApexFormatterResolver.Create<T>();
+            return s_registered ?? FormatterRegistry.TryCreate<T>() ?? FormatterResolver.Create<T>();
         }
     }
 }
@@ -528,21 +528,21 @@ public static class ApexFormatterCache<T>
 /// ルート API 用の型ごとの定数。static readonly なので Tier1 の JIT では定数として畳み込まれ、
 /// 固定長型は仮想呼び出しなしで読める。保持先は型ごとのジェネリック static だけ(型と一緒に解放される)。
 /// </summary>
-internal static class ApexRootInfo<T>
+internal static class RootInfo<T>
 {
-    public static readonly int FixedSize = ApexFormatterCache<T>.Instance.RootFixedSize;
-    public static readonly bool IsRawLayout = ApexFormatterCache<T>.Instance.RootIsRawLayout;
-    public static readonly int RawArrayElementSize = ApexFormatterCache<T>.Instance.RootRawArrayElementSize;
-    public static readonly int RawPrefixSize = ApexFormatterCache<T>.Instance.RootRawPrefixSize;
+    public static readonly int FixedSize = FormatterCache<T>.Instance.RootFixedSize;
+    public static readonly bool IsRawLayout = FormatterCache<T>.Instance.RootIsRawLayout;
+    public static readonly int RawArrayElementSize = FormatterCache<T>.Instance.RootRawArrayElementSize;
+    public static readonly int RawPrefixSize = FormatterCache<T>.Instance.RootRawPrefixSize;
 #if NET10_0_OR_GREATER
     public static readonly bool CanCopyUnmanagedRoot = IsRawLayout && FixedSize == Unsafe.SizeOf<T>();
 #endif
 }
 
 /// <summary>
-/// <see cref="ApexFormatterCache{T}"/> へ委譲する合成フォーマッタ(型引数メンバーや独自登録型用)。
+/// <see cref="FormatterCache{T}"/> へ委譲する合成フォーマッタ(型引数メンバーや独自登録型用)。
 /// </summary>
-public readonly struct CachedFormatter<T> : IApexFormatter<T>
+public readonly struct CachedFormatter<T> : IFormatter<T>
 {
     // 実行時に解決したフォーマッタが固定長なら、固定長として扱う(型ごとの static readonly なので Tier1 では定数になる)。
     // ジェネリック型の T のメンバーで、T が int などのときに一括コピーや仮想呼び出しなしの経路を使える。
@@ -550,10 +550,10 @@ public readonly struct CachedFormatter<T> : IApexFormatter<T>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        int size = ApexRootInfo<T>.FixedSize;
+        int size = RootInfo<T>.FixedSize;
         if (size >= 0)
         {
             WriteFixed(ref writer.GetSpanRef(size), in value, TWriter.IsHostLittleEndian);
@@ -562,77 +562,77 @@ public readonly struct CachedFormatter<T> : IApexFormatter<T>
         // 追跡なしで、よく使う writer なら非ジェネリックな仮想メソッドを呼ぶ(型の比較は JIT 時に定数になる)
         if (typeof(TTracker) == typeof(NullReferenceTracker))
         {
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ApexFormatterCache<T>.Instance.WriteTo(ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer), in value);
+                FormatterCache<T>.Instance.WriteTo(ref Unsafe.As<TWriter, BufferWriter>(ref writer), in value);
                 return;
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ApexFormatterCache<T>.Instance.WriteTo(ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer), in value);
+                FormatterCache<T>.Instance.WriteTo(ref Unsafe.As<TWriter, SpanWriter>(ref writer), in value);
                 return;
             }
         }
-        ApexFormatterCache<T>.Instance.Write(ref writer, in value, ref tracker);
+        FormatterCache<T>.Instance.Write(ref writer, in value, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        int size = ApexRootInfo<T>.FixedSize;
+        int size = RootInfo<T>.FixedSize;
         if (size >= 0) return ReadFixed(in reader.GetSpanRef(size), TReader.IsHostLittleEndian);
-        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
+        if (typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
         {
-            return ApexFormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+            return FormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, SpanReader>(ref reader));
         }
-        return ApexFormatterCache<T>.Instance.Read(ref reader, ref tracker, ref guard);
+        return FormatterCache<T>.Instance.Read(ref reader, ref tracker, ref guard);
     }
 
     public static int FixedSize
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexRootInfo<T>.FixedSize;
+        get => RootInfo<T>.FixedSize;
     }
 
     public static bool IsRawLayout
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexRootInfo<T>.IsRawLayout;
+        get => RootInfo<T>.IsRawLayout;
     }
 
-    public static int MinWireSize => ApexRootInfo<T>.FixedSize > 0 ? ApexRootInfo<T>.FixedSize : 0;
+    public static int MinWireSize => RootInfo<T>.FixedSize > 0 ? RootInfo<T>.FixedSize : 0;
 
     public static int RawPrefixSize
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexRootInfo<T>.RawPrefixSize;
+        get => RootInfo<T>.RawPrefixSize;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteFixed(ref byte destination, scoped in T value, bool littleEndian)
     {
-        if (littleEndian && ApexRootInfo<T>.IsRawLayout)
+        if (littleEndian && RootInfo<T>.IsRawLayout)
         {
             Unsafe.WriteUnaligned(ref destination, value);
             return;
         }
-        if (littleEndian && ApexRootInfo<T>.RawPrefixSize > 0)
+        if (littleEndian && RootInfo<T>.RawPrefixSize > 0)
         {
-            ApexWire.CopySmall(ref destination, ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), ApexRootInfo<T>.RawPrefixSize);
+            Wire.CopySmall(ref destination, ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), RootInfo<T>.RawPrefixSize);
             return;
         }
-        ApexFormatterCache<T>.Instance.WriteFixedRoot(ref destination, in value, littleEndian);
+        FormatterCache<T>.Instance.WriteFixedRoot(ref destination, in value, littleEndian);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T ReadFixed(ref readonly byte source, bool littleEndian)
     {
-        if (littleEndian && ApexRootInfo<T>.IsRawLayout) return Unsafe.ReadUnaligned<T>(in source);
-        if (littleEndian && ApexRootInfo<T>.RawPrefixSize > 0) return ApexWire.ReadPrefix<T>(in source, ApexRootInfo<T>.RawPrefixSize);
-        return ApexFormatterCache<T>.Instance.ReadFixedRoot(in source, littleEndian);
+        if (littleEndian && RootInfo<T>.IsRawLayout) return Unsafe.ReadUnaligned<T>(in source);
+        if (littleEndian && RootInfo<T>.RawPrefixSize > 0) return Wire.ReadPrefix<T>(in source, RootInfo<T>.RawPrefixSize);
+        return FormatterCache<T>.Instance.ReadFixedRoot(in source, littleEndian);
     }
 }
 
@@ -641,19 +641,19 @@ public readonly struct CachedFormatter<T> : IApexFormatter<T>
 /// 中身はバイトだけで、利用者のオブジェクトや型は保持しない。
 /// </summary>
 /// <summary>
-/// 生成コード用: スレッドごとの作業バッファ(<see cref="ApexThreadBuffer"/>)の貸し借り。
+/// 生成コード用: スレッドごとの作業バッファ(<see cref="ThreadBuffer"/>)の貸し借り。
 /// </summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-public static class ApexWorkBuffer
+public static class WorkBuffer
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static byte[] Rent() => ApexThreadBuffer.Rent();
+    public static byte[] Rent() => ThreadBuffer.Rent();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Return(byte[] buffer) => ApexThreadBuffer.Return(buffer);
+    public static void Return(byte[] buffer) => ThreadBuffer.Return(buffer);
 }
 
-internal static class ApexThreadBuffer
+internal static class ThreadBuffer
 {
     private const int Size = 262144;
 
@@ -688,7 +688,7 @@ internal static class SortedIntDictionaryWire
 
     internal static SortedDictionary<int, int>? Read(ReadOnlySpan<byte> source, out int consumed)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         uint header = reader.ReadCompactUInt();
         if (header == 0)
         {
@@ -731,11 +731,11 @@ internal static class SortedIntDictionaryWire
         if (value is null) return [0];
         int count = value.Count;
         uint header = (uint)count + 1;
-        int headerSize = ApexWire.CompactSize(header);
+        int headerSize = Wire.CompactSize(header);
         int totalLength = checked(count * sizeof(ulong) + headerSize);
         var bytes = GC.AllocateUninitializedArray<byte>(totalLength);
         ref byte first = ref MemoryMarshal.GetArrayDataReference(bytes);
-        ApexWire.WriteCompact(ref first, header, le: true);
+        Wire.WriteCompact(ref first, header, le: true);
         if (count == 0) return bytes;
         if (SortedDictionaryAscending.TryWriteInt(value, ref Unsafe.Add(ref first, headerSize), count))
             return bytes;

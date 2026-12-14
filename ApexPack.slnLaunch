@@ -36,5 +36,15 @@
         "Action": "Start"
       }
     ]
+  },
+  {
+    "Name": ".NET: Launch GitHub Pages (Static HTML)",
+    "Projects": [
+      {
+        "Path": "benchmarks\\ApexPack.BenchmarkGui\\ApexPack.BenchmarkGui.csproj",
+        "Action": "Start",
+        "DebugTarget": "ApexPack.GitHubPages (Static HTML)"
+      }
+    ]
   }
 ]

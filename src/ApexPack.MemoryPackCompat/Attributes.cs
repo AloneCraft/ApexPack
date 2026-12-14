@@ -105,7 +105,7 @@ public sealed class GenerateTypeScriptAttribute : Attribute;
 
 /// <summary>
 /// ApexPack が持たない機能を表す属性の基底。メンバーにこの派生属性があると、ジェネレーターは型ごと
-/// 「対象外」(直列化で ApexFeatureNotSupportedException を投げる)にする。
+/// 「対象外」(直列化で FeatureNotSupportedException を投げる)にする。
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public abstract class ApexUnsupportedAttribute : Attribute;
@@ -114,7 +114,7 @@ public abstract class ApexUnsupportedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public sealed class SuppressDefaultInitializationAttribute : ApexUnsupportedAttribute;
 
-/// <summary>MemoryPack の利用者定義の属性フォーマッタ。ApexPack では対象外(独自の書き方は ApexFormatter で登録する)。</summary>
+/// <summary>MemoryPack の利用者定義の属性フォーマッタ。ApexPack では対象外(独自の書き方は Formatter で登録する)。</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public abstract class MemoryPackCustomFormatterAttribute<T> : ApexUnsupportedAttribute
 {

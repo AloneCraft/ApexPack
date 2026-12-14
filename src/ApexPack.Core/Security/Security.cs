@@ -7,18 +7,18 @@ namespace ApexPack;
 /// <summary>
 /// 悪意のある、または壊れたペイロードが安全上の制約に違反したときの例外。
 /// </summary>
-public sealed class ApexSecurityException : Exception
+public sealed class PackSecurityException : Exception
 {
-    public ApexSecurityException(string message) : base(message) { }
+    public PackSecurityException(string message) : base(message) { }
 }
 
 /// <summary>
 /// ApexPack が持たない機能が要求されたときの例外。<see cref="Feature"/> に機能名を入れる。
 /// MemoryPack 互換層(ApexPack.MemoryPackCompat)も、対象外の機能でこの例外を投げる。
 /// </summary>
-public sealed class ApexFeatureNotSupportedException : NotSupportedException
+public sealed class FeatureNotSupportedException : NotSupportedException
 {
-    public ApexFeatureNotSupportedException(string feature)
+    public FeatureNotSupportedException(string feature)
         : base($"ApexPack does not support: {feature}")
     {
         Feature = feature;
@@ -31,13 +31,13 @@ public sealed class ApexFeatureNotSupportedException : NotSupportedException
 /// <summary>
 /// 信頼できない入力を読むときの上限。
 /// </summary>
-public readonly struct ApexSecurityOptions
+public readonly struct SecurityOptions
 {
     public int MaxDepth { get; init; }
     public int MaxTotalElements { get; init; }
     public int MaxCollectionLength { get; init; }
 
-    public static ApexSecurityOptions Default => new()
+    public static SecurityOptions Default => new()
     {
         MaxDepth = 64,
         MaxTotalElements = 10_000_000,
@@ -48,10 +48,10 @@ public readonly struct ApexSecurityOptions
 /// <summary>
 /// 呼び出し単位の設定。グローバルな登録表を持たないため、利用側がこのインスタンスを捨てれば何も残らない。
 /// </summary>
-public sealed class ApexSerializerOptions
+public sealed class SerializerOptions
 {
     /// <summary>信頼できない入力の上限。null なら上限なし(信頼済み入力)。</summary>
-    public ApexSecurityOptions? Security { get; init; }
+    public SecurityOptions? Security { get; init; }
 
     /// <summary>
     /// <see cref="Type"/> 値を復元するときの名前解決。null なら呼び出し側の <see cref="System.Runtime.Loader.AssemblyLoadContext"/> で解決する。
@@ -95,7 +95,7 @@ public readonly struct TrustedSecurityGuard : ISecurityGuard
     /// <see cref="System.Runtime.Loader.AssemblyLoadContext.EnterContextualReflection(System.Reflection.Assembly)"/> の範囲内で解決される。
     /// 名前から型へのキャッシュは持たない(アンロード可能性の不変条件)。
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2057", Justification = "型名はデータ由来。トリミング環境では ApexSerializerOptions.TypeResolver で解決する。")]
+    [UnconditionalSuppressMessage("Trimming", "IL2057", Justification = "型名はデータ由来。トリミング環境では SerializerOptions.TypeResolver で解決する。")]
     public Type? ResolveType(string name) => Type.GetType(name, throwOnError: false);
 }
 
@@ -129,13 +129,13 @@ public struct UntrustedSecurityGuard : ISecurityGuard
 {
     public static bool IsActive => true;
 
-    private readonly ApexSecurityOptions _options;
+    private readonly SecurityOptions _options;
     private readonly Func<string, Type?>? _typeResolver;
     private int _currentDepth;
     private int _totalElements;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public UntrustedSecurityGuard(ApexSecurityOptions options, Func<string, Type?>? typeResolver = null)
+    public UntrustedSecurityGuard(SecurityOptions options, Func<string, Type?>? typeResolver = null)
     {
         _options = options;
         _typeResolver = typeResolver;
@@ -148,7 +148,7 @@ public struct UntrustedSecurityGuard : ISecurityGuard
     {
         if (_typeResolver is null)
         {
-            throw new ApexSecurityException($"Resolving type name '{name}' from untrusted input requires ApexSerializerOptions.TypeResolver.");
+            throw new PackSecurityException($"Resolving type name '{name}' from untrusted input requires SerializerOptions.TypeResolver.");
         }
         return _typeResolver(name);
     }
@@ -159,7 +159,7 @@ public struct UntrustedSecurityGuard : ISecurityGuard
         _currentDepth++;
         if (_currentDepth > _options.MaxDepth)
         {
-            ApexThrowHelper.ThrowRecursionLimitExceeded(_options.MaxDepth);
+            ThrowHelper.ThrowRecursionLimitExceeded(_options.MaxDepth);
         }
     }
 
@@ -174,16 +174,16 @@ public struct UntrustedSecurityGuard : ISecurityGuard
     {
         if (count < 0)
         {
-            ApexThrowHelper.ThrowInvalidCollectionLength(count);
+            ThrowHelper.ThrowInvalidCollectionLength(count);
         }
         if (count > _options.MaxCollectionLength)
         {
-            ApexThrowHelper.ThrowCollectionLengthExceeded(count, _options.MaxCollectionLength);
+            ThrowHelper.ThrowCollectionLengthExceeded(count, _options.MaxCollectionLength);
         }
         _totalElements += count;
         if (_totalElements > _options.MaxTotalElements || _totalElements < 0)
         {
-            ApexThrowHelper.ThrowTotalElementsExceeded(_totalElements, _options.MaxTotalElements);
+            ThrowHelper.ThrowTotalElementsExceeded(_totalElements, _options.MaxTotalElements);
         }
     }
 }
@@ -192,9 +192,9 @@ public struct UntrustedSecurityGuard : ISecurityGuard
 /// 書き込み側の再帰の上限。参照保持(PreserveReferences)なしで循環したグラフを書くと再帰が終わらず、
 /// スタックあふれでプロセスが落ちる(捕捉できない)。スタックの残りが少なくなったら例外にする。
 /// </summary>
-public static class ApexRecursionGuard
+public static class RecursionGuard
 {
-    /// <summary>スタックの残りを確かめる。不足なら <see cref="ApexSecurityException"/>。</summary>
+    /// <summary>スタックの残りを確かめる。不足なら <see cref="PackSecurityException"/>。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void EnsureStack(Type type)
     {
@@ -207,55 +207,55 @@ public static class ApexRecursionGuard
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowTooDeep(Type type)
-        => throw new ApexSecurityException(
+        => throw new PackSecurityException(
             $"Serializing '{type.FullName}' nested too deeply. The object graph is probably circular; mark the type with PreserveReferences to keep shared and circular references.");
 }
 
 /// <summary>
 /// 例外送出をホットパスから切り離し、インライン化を妨げない。
 /// </summary>
-public static class ApexThrowHelper
+public static class ThrowHelper
 {
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidLength(int length)
     {
-        throw new ApexSecurityException($"Invalid element length or allocation bomb detected: {length}");
+        throw new PackSecurityException($"Invalid element length or allocation bomb detected: {length}");
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowRecursionLimitExceeded(int maxDepth)
     {
-        throw new ApexSecurityException($"Payload recursion depth exceeded maximum allowed depth of {maxDepth}.");
+        throw new PackSecurityException($"Payload recursion depth exceeded maximum allowed depth of {maxDepth}.");
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidCollectionLength(int length)
     {
-        throw new ApexSecurityException($"Negative collection length: {length}");
+        throw new PackSecurityException($"Negative collection length: {length}");
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowCollectionLengthExceeded(int length, int maxAllowed)
     {
-        throw new ApexSecurityException($"Collection length {length} exceeded maximum allowed length of {maxAllowed}.");
+        throw new PackSecurityException($"Collection length {length} exceeded maximum allowed length of {maxAllowed}.");
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowTotalElementsExceeded(int current, int maxAllowed)
     {
-        throw new ApexSecurityException($"Total element count {current} exceeded quota limit of {maxAllowed}.");
+        throw new PackSecurityException($"Total element count {current} exceeded quota limit of {maxAllowed}.");
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidCompactHeader(byte value)
     {
-        throw new ApexSecurityException($"Invalid length header byte 0x{value:X2}.");
+        throw new PackSecurityException($"Invalid length header byte 0x{value:X2}.");
     }
 
     [DoesNotReturn]
@@ -269,7 +269,7 @@ public static class ApexThrowHelper
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowUnregisteredUnionType(Type actualType, Type unionType)
     {
-        throw new InvalidOperationException($"Type '{actualType.FullName}' is not registered as an [ApexUnion] case of '{unionType.FullName}'.");
+        throw new InvalidOperationException($"Type '{actualType.FullName}' is not registered as an [Union] case of '{unionType.FullName}'.");
     }
 
     [DoesNotReturn]
@@ -292,7 +292,7 @@ public static class ApexThrowHelper
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowUnexpectedNull(Type type)
     {
-        throw new ApexSecurityException($"Payload contains null for non-nullable '{type.FullName}'.");
+        throw new PackSecurityException($"Payload contains null for non-nullable '{type.FullName}'.");
     }
 
     [DoesNotReturn]
@@ -301,9 +301,9 @@ public static class ApexThrowHelper
     {
         if (IsAnonymousType(type))
         {
-            throw new NotSupportedException($"ApexPack does not serialize anonymous type '{type.FullName}'. Declare a named [ApexPackable] type instead.");
+            throw new NotSupportedException($"ApexPack does not serialize anonymous type '{type.FullName}'. Declare a named [Packable] type instead.");
         }
-        throw new NotSupportedException($"ApexPack has no formatter for '{type.FullName}'. Mark it [ApexPackable] or register one with ApexFormatterCache<T>.Register.");
+        throw new NotSupportedException($"ApexPack has no formatter for '{type.FullName}'. Mark it [Packable] or register one with FormatterCache<T>.Register.");
     }
 
     private static bool IsAnonymousType(Type type)
@@ -314,6 +314,6 @@ public static class ApexThrowHelper
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowTypeNotResolved(string name)
     {
-        throw new ApexSecurityException($"Type '{name}' could not be resolved.");
+        throw new PackSecurityException($"Type '{name}' could not be resolved.");
     }
 }

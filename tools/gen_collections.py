@@ -5,14 +5,14 @@
 """
 import sys
 
-W = """        where TWriter : struct, IApexBufferWriter, allows ref struct
+W = """        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct"""
-R = """        where TReader : struct, IApexBufferReader, allows ref struct
+R = """        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct"""
 
 NULL_W = "if (value is null) { writer.WriteNullCollectionHeader(); return; }"
-SEQ = "ApexSequence"
+SEQ = "Sequence"
 
 
 def span_w(expr):
@@ -99,10 +99,10 @@ def arr_r(expr, null="null"):
 
 
 E = ["T", "TF"]
-EC = ["where TF : IApexFormatter<T>"]
+EC = ["where TF : IFormatter<T>"]
 DK = ["TKey", "TValue", "FK", "FV"]
-DC = ["where TKey : notnull", "where FK : IApexFormatter<TKey>", "where FV : IApexFormatter<TValue>"]
-DCN = ["where FK : IApexFormatter<TKey>", "where FV : IApexFormatter<TValue>"]
+DC = ["where TKey : notnull", "where FK : IFormatter<TKey>", "where FV : IFormatter<TValue>"]
+DCN = ["where FK : IFormatter<TKey>", "where FV : IFormatter<TValue>"]
 
 DICT_COUNT_R = "uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);"
 
@@ -113,8 +113,8 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False, index
         lines.extend([
             "int count = value.Count;",
             "writer.WriteCollectionHeader(count);",
-            "if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>)"
-            + (" && count <= Unsafe.As<TWriter, ApexSpanWriter>(ref writer).Remaining / (2 * sizeof(int))" if indexed_pairs else "") + ")",
+            "if (typeof(TWriter) == typeof(SpanWriter) && TWriter.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>)"
+            + (" && count <= Unsafe.As<TWriter, SpanWriter>(ref writer).Remaining / (2 * sizeof(int))" if indexed_pairs else "") + ")",
             "{",
             "    const int pairSize = 2 * sizeof(int);",
             "    int body = checked(count * pairSize);",
@@ -164,16 +164,16 @@ def dict_w(count_expr="value.Count", source="value", bulk_int_pairs=False, index
             lines.extend([
                 "if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker))",
                 "{",
-                "    var valueFormatter = ApexFormatterCache<TValue>.Instance;",
-                "    if (typeof(TWriter) == typeof(ApexBufferWriter))",
+                "    var valueFormatter = FormatterCache<TValue>.Instance;",
+                "    if (typeof(TWriter) == typeof(BufferWriter))",
                 "    {",
-                "        ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);",
+                "        ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);",
                 "        foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref bw, in item); }",
                 "        return;",
                 "    }",
-                "    if (typeof(TWriter) == typeof(ApexSpanWriter))",
+                "    if (typeof(TWriter) == typeof(SpanWriter))",
                 "    {",
-                "        ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);",
+                "        ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);",
                 "        foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); valueFormatter.WriteTo(ref sw, in item); }",
                 "        return;",
                 "    }",
@@ -195,26 +195,26 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
             "if (count > 0 && ((typeof(FK) == typeof(ScalarFormatter<int>)",
             "    && (typeof(FV) == typeof(ScalarFormatter<int>) || (!typeof(TValue).IsValueType && FV.ReadsLikeRoot)))",
             "    || (typeof(FK) == typeof(ScalarFormatter<sbyte>) && typeof(FV) == typeof(ScalarFormatter<int>)))",
-            "    && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian",
+            "    && typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian",
             "    && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
             "{",
-            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);",
+            "    var sorted = SortedDictionaryAscending.TryRead<TKey, TValue, FK, FV>(ref Unsafe.As<TReader, SpanReader>(ref reader), count);",
             "    if (sorted is not null) return sorted;",
             "}",
         ])
     if append_sorted_int:
         lines.extend([
-            "if (count > 0 && typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>))",
+            "if (count > 0 && typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>))",
             "{",
             "    if (typeof(FV) == typeof(ScalarFormatter<int>))",
             "    {",
-            "        var sorted = SortedListAscendingInt.TryReadIntPairs(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);",
+            "        var sorted = SortedListAscendingInt.TryReadIntPairs(ref Unsafe.As<TReader, SpanReader>(ref reader), count);",
             "        if (sorted is not null) return Unsafe.As<SortedList<int, int>, SortedList<TKey, TValue>>(ref sorted);",
             "    }",
             "    else if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot",
             "        && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))",
             "    {",
-            "        var sorted = SortedListAscendingInt.TryReadIntKeyReferenceValues<TValue>(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), count);",
+            "        var sorted = SortedListAscendingInt.TryReadIntKeyReferenceValues<TValue>(ref Unsafe.As<TReader, SpanReader>(ref reader), count);",
             "        if (sorted is not null) return Unsafe.As<SortedList<int, TValue>, SortedList<TKey, TValue>>(ref sorted);",
             "    }",
             "}",
@@ -222,14 +222,14 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
     lines.append(f"var dictionary = {create};")
     if read_int_pairs:
         lines.extend([
-            "if (typeof(TReader) == typeof(ApexSpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
+            "if (typeof(TReader) == typeof(SpanReader) && TReader.IsHostLittleEndian && typeof(FK) == typeof(ScalarFormatter<int>) && typeof(FV) == typeof(ScalarFormatter<int>))",
             "{",
         ])
         if bulk_read_int_pairs:
             is_std_dict = "new Dictionary<" in create
             lines.extend([
                 "#if NET9_0_OR_GREATER",
-                "    ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);",
+                "    ref var spanReader = ref Unsafe.As<TReader, SpanReader>(ref reader);",
                 "    const int pairSize = 2 * sizeof(int);",
                 "    int bytes = checked(count * pairSize);",
                 "    ref readonly byte source = ref spanReader.GetSpanReference(bytes);",
@@ -279,11 +279,11 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
         lines.extend([
             "#if NET9_0_OR_GREATER",
             "if (!typeof(TValue).IsValueType && FV.ReadsLikeRoot && count > 0",
-            "    && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)",
+            "    && typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)",
             "    && typeof(TGuard) == typeof(TrustedSecurityGuard))",
             "{",
-            "    var valueFormatter = ApexFormatterCache<TValue>.Instance;",
-            "    ref var source = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);",
+            "    var valueFormatter = FormatterCache<TValue>.Instance;",
+            "    ref var source = ref Unsafe.As<TReader, SpanReader>(ref reader);",
             "    for (int i = 0; i < count; i++)",
             "    {",
             "        TKey key = FK.Read(ref reader, ref tracker, ref guard);",
@@ -318,7 +318,7 @@ SPECS = [
     ("ReadOnlySequenceFormatter", E, EC, "ReadOnlySequence<T>", "ReadOnlySequence&lt;T&gt;",
      ["if (value.IsSingleSegment) { " + span_w("value.FirstSpan") + " return; }", span_w("value.ToArray()")],
      arr_r("new ReadOnlySequence<T>(array)", "ReadOnlySequence<T>.Empty")),
-    ("LinkedListFormatter", E, EC, "LinkedList<T>?", "LinkedList&lt;T&gt;", [NULL_W, f"{SEQ}.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);"], ["return ApexSequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);"]),
+    ("LinkedListFormatter", E, EC, "LinkedList<T>?", "LinkedList&lt;T&gt;", [NULL_W, f"{SEQ}.WriteLinkedList<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);"], ["return Sequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);"]),
     ("QueueFormatter", E, EC, "Queue<T>?", "Queue&lt;T&gt;", copy_w("value.Count"),
      pooled_r("new Queue<T>({items})")),
     ("StackFormatter", E, EC, "Stack<T>?", "Stack&lt;T&gt;(上から順に書き、逆順に積み直す)", copy_w("value.Count"),
@@ -394,8 +394,8 @@ SPECS = [
 
 
 EXACT = {
-    "ArrayFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Length + 1) + value.Length * TF.FixedSize : -1",
-    "ListFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? ApexWire.CompactSize((uint)value.Count + 1) + value.Count * TF.FixedSize : -1",
+    "ArrayFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? Wire.CompactSize((uint)value.Length + 1) + value.Length * TF.FixedSize : -1",
+    "ListFormatter": "value is null ? 1 : TF.FixedSize >= 0 ? Wire.CompactSize((uint)value.Count + 1) + value.Count * TF.FixedSize : -1",
 }
 EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter", "SortedListFormatter"}
 
@@ -408,7 +408,7 @@ OPTIMIZED_READ_TFMS = {
 def emit(spec, out):
     name, gparams, cons, target, doc, write, read = spec
     out.append(f"/// <summary>{doc}。</summary>")
-    out.append(f"public readonly struct {name}<{', '.join(gparams)}> : IApexFormatter<{target}>")
+    out.append(f"public readonly struct {name}<{', '.join(gparams)}> : IFormatter<{target}>")
     for c in cons:
         out.append(f"    {c}")
     out.append("{")
@@ -455,7 +455,7 @@ def emit(spec, out):
             "        if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;",
             "        if (value is null) return 1;",
             "        int count = value.Count;",
-            "        int header = ApexWire.CompactSize((uint)count + 1);",
+            "        int header = Wire.CompactSize((uint)count + 1);",
             "        const int bytesPerPair = 2 * sizeof(int);",
             "        return count <= (Array.MaxLength - header) / bytesPerPair",
             "            ? header + count * bytesPerPair",
@@ -470,7 +470,7 @@ def emit(spec, out):
             "        if (value is null) return 1;",
             "        if (TF.FixedSize < 0) return -1;",
             "        int count = value.Count;",
-            "        long length = ApexWire.CompactSize((uint)count + 1) + (long)count * TF.FixedSize;",
+            "        long length = Wire.CompactSize((uint)count + 1) + (long)count * TF.FixedSize;",
             "        return length <= Array.MaxLength ? (int)length : -1;",
             "    }",
         ])

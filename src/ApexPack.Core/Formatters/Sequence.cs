@@ -11,14 +11,14 @@ namespace ApexPack;
 /// <summary>
 /// 連続領域の要素列の読み書き。固定長要素は領域確保 1 回で済ませ、LE 機かつメモリ表現が正規形なら一括コピーする。
 /// </summary>
-public static class ApexSequence
+public static class Sequence
 {
     /// <summary>件数ヘッダー(count + 1)と要素を書く。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteSpan<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         if (TFormatter.FixedSize >= 0)
         {
@@ -40,9 +40,9 @@ public static class ApexSequence
     /// <summary>件数ヘッダーなしで要素だけを書く(件数を別に書いた場合)。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteElements<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int size = TFormatter.FixedSize;
         if (size >= 0)
@@ -64,32 +64,32 @@ public static class ApexSequence
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         if (!typeof(T).IsValueType && typeof(TTracker) == typeof(NullReferenceTracker)
             && TFormatter.ReadsLikeRoot && span.Length > 0)
         {
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
                 if (span.Length == 1)
                 {
-                    ApexFormatterCache<T>.Instance.WriteTo(ref bw, in MemoryMarshal.GetReference(span));
+                    FormatterCache<T>.Instance.WriteTo(ref bw, in MemoryMarshal.GetReference(span));
                     return true;
                 }
-                return ApexFormatterCache<T>.Instance.TryWriteElements(ref bw, span);
+                return FormatterCache<T>.Instance.TryWriteElements(ref bw, span);
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
                 if (span.Length == 1)
                 {
-                    ApexFormatterCache<T>.Instance.WriteTo(ref sw, in MemoryMarshal.GetReference(span));
+                    FormatterCache<T>.Instance.WriteTo(ref sw, in MemoryMarshal.GetReference(span));
                     return true;
                 }
-                return ApexFormatterCache<T>.Instance.TryWriteElements(ref sw, span);
+                return FormatterCache<T>.Instance.TryWriteElements(ref sw, span);
             }
         }
         return false;
@@ -97,22 +97,22 @@ public static class ApexSequence
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void WriteFixedSpan<TWriter, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TWriter : struct, IPackBufferWriter, allows ref struct
+        where TFormatter : IFormatter<T>
     {
         bool le = TWriter.IsHostLittleEndian;
         int count = span.Length;
         int body = checked(count * TFormatter.FixedSize);
         // ヘッダーの長さは件数から決まるので、ちょうどの大きさを確保する(正確なサイズの配列へ直接書く経路でも足りるように)
-        int headerSize = ApexWire.CompactSize((uint)count + 1);
+        int headerSize = Wire.CompactSize((uint)count + 1);
         ref byte p = ref writer.GetSpanRef(checked(headerSize + body));
-        ApexWire.WriteCompact(ref p, (uint)count + 1, le);
+        Wire.WriteCompact(ref p, (uint)count + 1, le);
         CopyFixedOut<T, TFormatter>(ref Unsafe.Add(ref p, headerSize), span, le);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void CopyFixedOut<T, TFormatter>(ref byte dst, scoped ReadOnlySpan<T> span, bool le)
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int size = TFormatter.FixedSize;
         if (le && TFormatter.IsRawLayout)
@@ -126,7 +126,7 @@ public static class ApexSequence
         if (le && size > 0 && TFormatter.RawPrefixSize == size)
         {
             // メモリの先頭はワイヤと同じで、後ろに詰め物がある型(例: (int, int, int))。詰め物を飛ばしてまとめて写す
-            ApexWire.PackStrided(ref dst, ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(span)), span.Length, Unsafe.SizeOf<T>(), size);
+            Wire.PackStrided(ref dst, ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(span)), span.Length, Unsafe.SizeOf<T>(), size);
             return;
         }
         for (int i = 0; i < span.Length; i++)
@@ -138,10 +138,10 @@ public static class ApexSequence
     /// <summary>件数が分かった後で要素を <paramref name="destination"/> に読む。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ReadElements<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, scoped Span<T> destination, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int size = TFormatter.FixedSize;
         if (size >= 0)
@@ -159,7 +159,7 @@ public static class ApexSequence
             }
             if (le && size > 0 && TFormatter.RawPrefixSize == size)
             {
-                ApexWire.UnpackStrided(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(destination)), ref Unsafe.AsRef(in src), destination.Length, Unsafe.SizeOf<T>(), size);
+                Wire.UnpackStrided(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(destination)), ref Unsafe.AsRef(in src), destination.Length, Unsafe.SizeOf<T>(), size);
                 return;
             }
             for (int i = 0; i < destination.Length; i++)
@@ -170,28 +170,28 @@ public static class ApexSequence
         }
 
 #if NET11_0_OR_GREATER
-        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+        if (typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
             && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && typeof(TFormatter) == typeof(ValueTupleFormatter<string?, string?, StringFormatter, StringFormatter>))
         {
             ref var first = ref Unsafe.As<T, (string?, string?)>(ref MemoryMarshal.GetReference(destination));
-            ApexStringCodec.ReadPairs(ref Unsafe.As<TReader, ApexSpanReader>(ref reader), MemoryMarshal.CreateSpan(ref first, destination.Length));
+            StringCodec.ReadPairs(ref Unsafe.As<TReader, SpanReader>(ref reader), MemoryMarshal.CreateSpan(ref first, destination.Length));
             return;
         }
 #endif
 
         // 参照型の要素は共有ジェネリックコードになり、要素ごとの呼び出しに実行時の検索が入る。
         // よく使う組み合わせ(SpanReader・追跡なし・信頼済み)では、型を具体的に書いた生成コードにまとめて読ませる
-        if (!typeof(T).IsValueType && typeof(TReader) == typeof(ApexSpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
+        if (!typeof(T).IsValueType && typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
             && typeof(TGuard) == typeof(TrustedSecurityGuard) && TFormatter.ReadsLikeRoot && destination.Length > 0)
         {
-            ref var spanReader = ref Unsafe.As<TReader, ApexSpanReader>(ref reader);
+            ref var spanReader = ref Unsafe.As<TReader, SpanReader>(ref reader);
             if (destination.Length == 1)
             {
-                MemoryMarshal.GetReference(destination) = ApexFormatterCache<T>.Instance.ReadFrom(ref spanReader);
+                MemoryMarshal.GetReference(destination) = FormatterCache<T>.Instance.ReadFrom(ref spanReader);
                 return;
             }
-            if (ApexFormatterCache<T>.Instance.TryReadElements(ref spanReader, destination))
+            if (FormatterCache<T>.Instance.TryReadElements(ref spanReader, destination))
                 return;
         }
 
@@ -204,14 +204,14 @@ public static class ApexSequence
     /// <summary>件数ヘッダーを読む(null は -1)。要素の最小サイズで割り当て爆弾を事前に拒否する。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ReadCount<TReader, TGuard, T, TFormatter>(ref TReader reader, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
         => reader.ReadCollectionHeader(ref guard, TFormatter.MinWireSize);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T[] AllocateArray<T, TFormatter>(int count)
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         if (count == 0) return Array.Empty<T>();
         return TFormatter.FixedSize >= 0 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
@@ -221,16 +221,16 @@ public static class ApexSequence
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T[]? ReadArray<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
 #if NET10_0
-        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+        if (typeof(TReader) == typeof(SpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && TReader.IsHostLittleEndian && Unsafe.SizeOf<T>() == 128 && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
             && TFormatter.FixedSize == 128 && TFormatter.IsRawLayout && (uint)TFormatter.MinWireSize <= 128
-            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadFixedBody(33, 4096, out var block))
+            && Unsafe.As<TReader, SpanReader>(ref reader).TryReadFixedBody(33, 4096, out var block))
         {
             var result = GC.AllocateUninitializedArray<T>(32);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
@@ -278,10 +278,10 @@ public static class ApexSequence
         {
             var single = new T[1];
             // ここで確保した正確な型の配列へ書くため、共変配列の型チェックは不要。
-            if (TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
+            if (TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(SpanReader)
                 && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
             {
-                MemoryMarshal.GetArrayDataReference(single) = ApexFormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, ApexSpanReader>(ref reader));
+                MemoryMarshal.GetArrayDataReference(single) = FormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, SpanReader>(ref reader));
             }
             else
             {
@@ -325,17 +325,17 @@ public static class ApexSequence
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static List<T>? ReadList<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
 #if NET9_0_OR_GREATER
-        if (typeof(TReader) == typeof(ApexSpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+        if (typeof(TReader) == typeof(SpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
             && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
             && TFormatter.MinWireSize == TFormatter.FixedSize
-            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadShortOrMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var body))
+            && Unsafe.As<TReader, SpanReader>(ref reader).TryReadShortOrMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var body))
         {
             var rawList = new List<T>(rawCount);
             CollectionsMarshal.SetCount(rawList, rawCount);
@@ -370,15 +370,15 @@ public static class ApexSequence
 #endif
     internal static void WriteLinkedList<TWriter, TTracker, T, TFormatter>(
         ref TWriter writer, LinkedList<T> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int count = value.Count;
         writer.WriteCollectionHeader(count);
-        if (typeof(TWriter) == typeof(ApexSpanWriter) && TWriter.IsHostLittleEndian
+        if (typeof(TWriter) == typeof(SpanWriter) && TWriter.IsHostLittleEndian
             && typeof(TFormatter) == typeof(ScalarFormatter<int>) && count != 0
-            && count <= Unsafe.As<TWriter, ApexSpanWriter>(ref writer).Remaining / sizeof(int))
+            && count <= Unsafe.As<TWriter, SpanWriter>(ref writer).Remaining / sizeof(int))
         {
             int bytes = count * sizeof(int);
             ref byte body = ref writer.Reserve(bytes);
@@ -396,17 +396,17 @@ public static class ApexSequence
 
         if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TTracker) == typeof(NullReferenceTracker) && count > 0)
         {
-            var formatter = ApexFormatterCache<T>.Instance;
-            if (typeof(TWriter) == typeof(ApexBufferWriter))
+            var formatter = FormatterCache<T>.Instance;
+            if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, ApexBufferWriter>(ref writer);
+                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
                 foreach (var item in value)
                     formatter.WriteTo(ref bw, in item);
                 return;
             }
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, ApexSpanWriter>(ref writer);
+                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
                 foreach (var item in value)
                     formatter.WriteTo(ref sw, in item);
                 return;
@@ -419,15 +419,15 @@ public static class ApexSequence
 
     internal static LinkedList<T>? ReadLinkedList<TReader, TTracker, TGuard, T, TFormatter>(
         ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
         var result = new LinkedList<T>();
-        if (typeof(TFormatter) == typeof(ScalarFormatter<int>) && typeof(TReader) == typeof(ApexSpanReader)
+        if (typeof(TFormatter) == typeof(ScalarFormatter<int>) && typeof(TReader) == typeof(SpanReader)
             && TReader.IsHostLittleEndian && count != 0)
         {
             ref readonly byte body = ref reader.GetSpanRef(checked(count * sizeof(int)));
@@ -435,11 +435,11 @@ public static class ApexSequence
                 result.AddLast(TFormatter.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in body), i * sizeof(int)), true));
             return result;
         }
-        if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(ApexSpanReader)
+        if (!typeof(T).IsValueType && TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(SpanReader)
             && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && count > 0)
         {
-            AppendNodes<T>(result, ref Unsafe.As<TReader, ApexSpanReader>(ref reader), ref count);
+            AppendNodes<T>(result, ref Unsafe.As<TReader, SpanReader>(ref reader), ref count);
         }
         for (int i = 0; i < count; i++)
             result.AddLast(TFormatter.Read(ref reader, ref tracker, ref guard));
@@ -447,9 +447,9 @@ public static class ApexSequence
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AppendNodes<T>(LinkedList<T> result, ref ApexSpanReader reader, ref int remaining)
+    private static void AppendNodes<T>(LinkedList<T> result, ref SpanReader reader, ref int remaining)
     {
-        var formatter = ApexFormatterCache<T>.Instance;
+        var formatter = FormatterCache<T>.Instance;
         while (remaining > 0)
         {
             result.AddLast(formatter.ReadFrom(ref reader));
@@ -460,10 +460,10 @@ public static class ApexSequence
     // 大きな構造体の読み取り経路に、一時領域のスタック確保を持ち込まない。
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static Stack<T> ReadSmallStack<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, int count, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         SmallCollectionBuffer<T> buffer = default;
         Span<T> elements = buffer[..count];
@@ -479,10 +479,10 @@ public static class ApexSequence
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static FrozenSet<T> ReadSmallFrozenSet<TReader, TTracker, TGuard, T, TFormatter>(ref TReader reader, int count, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         SmallCollectionBuffer<T> buffer = default;
         Span<T> elements = buffer[..count];
@@ -492,9 +492,9 @@ public static class ApexSequence
 
     /// <summary>件数が既知の列挙を書く(件数とは別に要素数が食い違えば例外)。</summary>
     public static void WriteCollection<TWriter, TTracker, T, TFormatter>(ref TWriter writer, ICollection<T> source, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         int count = source.Count;
         if (count <= 0)
@@ -523,9 +523,9 @@ public static class ApexSequence
 
     /// <summary>任意の列挙を書く。件数が取れない場合は一度配列化する。</summary>
     public static void WriteEnumerable<TWriter, TTracker, T, TFormatter>(ref TWriter writer, IEnumerable<T>? source, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         switch (source)
         {
@@ -551,9 +551,9 @@ public static class ApexSequence
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     private static void WriteUnknownCount<TWriter, TTracker, T, TFormatter>(ref TWriter writer, IEnumerable<T> source, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TFormatter : IApexFormatter<T>
+        where TFormatter : IFormatter<T>
     {
         var pool = ArrayPool<T>.Shared;
         bool clear = RuntimeHelpers.IsReferenceOrContainsReferences<T>();

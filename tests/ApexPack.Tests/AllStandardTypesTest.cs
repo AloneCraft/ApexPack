@@ -35,8 +35,8 @@ public class AllStandardTypesTest
             NullableDateTime = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(model);
-        var restored = ApexPackSerializer.Deserialize<AllStandardTypesModel>(bytes);
+        byte[] bytes = Serializer.Serialize(model);
+        var restored = Serializer.Deserialize<AllStandardTypesModel>(bytes);
 
         Assert.Equal(model.ByteVal, restored.ByteVal);
         Assert.Equal(model.SByteVal, restored.SByteVal);

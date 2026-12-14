@@ -136,7 +136,7 @@ public interface IMemoryPackFormatter<T>
 
 /// <summary>
 /// MemoryPack 形式の手書きフォーマッタ。<see cref="MemoryPackFormatterProvider.Register{T}(MemoryPackFormatter{T})"/> で登録すると、
-/// ApexPack の <see cref="ApexFormatterCache{T}"/> に橋渡しして使われる(書き込みは ApexPack の writer の上の <see cref="MemoryPackWriter{TBufferWriter}"/>)。
+/// ApexPack の <see cref="FormatterCache{T}"/> に橋渡しして使われる(書き込みは ApexPack の writer の上の <see cref="MemoryPackWriter{TBufferWriter}"/>)。
 /// </summary>
 public abstract class MemoryPackFormatter<T> : IMemoryPackFormatter<T>, IMemoryPackFormatter
 {

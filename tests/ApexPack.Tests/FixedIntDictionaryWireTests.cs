@@ -29,7 +29,7 @@ public class FixedIntDictionaryWireTests
         AssertWire(dictionary, dictionary);
         AssertWire(sorted, sorted);
         AssertWire(sortedList, sortedList, roundTrip: false);
-        var restored = ApexPackSerializer.Deserialize<SortedList<int, int>>(ApexPackSerializer.Serialize(sortedList));
+        var restored = Serializer.Deserialize<SortedList<int, int>>(Serializer.Serialize(sortedList));
         Assert.Equal(sorted.ToArray(), restored!.ToArray());
     }
 
@@ -38,16 +38,16 @@ public class FixedIntDictionaryWireTests
     {
         var input = new SortedList<int, int> { [0x44332211] = 42 };
         var output = new byte[6];
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Serialize(output.AsSpan(), input));
+        Assert.Throws<InvalidOperationException>(() => Serializer.Serialize(output.AsSpan(), input));
         Assert.Equal(new byte[] { 2, 0x11, 0x22, 0x33, 0x44, 0 }, output);
     }
 
     private static void AssertWire<T>(T input, IReadOnlyCollection<KeyValuePair<int, int>> pairs, bool roundTrip = true)
     {
         uint countHeader = (uint)pairs.Count + 1;
-        int headerSize = ApexWire.CompactSize(countHeader);
+        int headerSize = Wire.CompactSize(countHeader);
         var expected = new byte[headerSize + pairs.Count * 8];
-        ApexWire.WriteCompact(ref expected[0], countHeader, le: true);
+        Wire.WriteCompact(ref expected[0], countHeader, le: true);
         int offset = headerSize;
         foreach (var pair in pairs)
         {
@@ -55,14 +55,14 @@ public class FixedIntDictionaryWireTests
             BinaryPrimitives.WriteInt32LittleEndian(expected.AsSpan(offset + 4), pair.Value);
             offset += 8;
         }
-        Assert.Equal(expected, ApexPackSerializer.Serialize(input));
+        Assert.Equal(expected, Serializer.Serialize(input));
         var buffer = new ArrayBufferWriter<byte>();
-        ApexPackSerializer.Serialize(buffer, input);
+        Serializer.Serialize(buffer, input);
         Assert.Equal(expected, buffer.WrittenSpan.ToArray());
         var exact = new byte[expected.Length];
-        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(exact.AsSpan(), input));
+        Assert.Equal(expected.Length, Serializer.Serialize(exact.AsSpan(), input));
         Assert.Equal(expected, exact);
         if (roundTrip)
-            Assert.Equal(expected, ApexPackSerializer.Serialize(ApexPackSerializer.Deserialize<T>(expected)));
+            Assert.Equal(expected, Serializer.Serialize(Serializer.Deserialize<T>(expected)));
     }
 }

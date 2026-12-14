@@ -7,7 +7,7 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>ワイヤとメモリ表現が一致する値型のルート配列。</summary>
-internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> where T : ISerializePackable<T>
+internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T : ISerializePackable<T>
 {
     private static readonly int s_elementSize = typeof(T).IsValueType && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
         && T.ApexIsRawLayout && T.ApexFixedSize == Unsafe.SizeOf<T>() ? Unsafe.SizeOf<T>() : -1;
@@ -20,7 +20,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
         if (items is not null)
         {
             int length = items.Length;
-            if ((uint)length < ApexWire.CompactOneByteMax)
+            if ((uint)length < Wire.CompactOneByteMax)
             {
                 if (length == 0) return [1];
                 int bodyLength = length * Unsafe.SizeOf<T>();
@@ -42,7 +42,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                 var result = GC.AllocateUninitializedArray<byte>(checked(3 + bodyLength));
                 ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
                 header = 0xFD;
-                ApexWire.WriteUInt16(ref Unsafe.Add(ref header, 1), (ushort)(length + 1), le: true);
+                Wire.WriteUInt16(ref Unsafe.Add(ref header, 1), (ushort)(length + 1), le: true);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
                 if (bodyLength >= 64 * 1024)
                     MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 3), bodyLength));
@@ -51,7 +51,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                 return result;
             }
         }
-        return ApexPackSerializer.SerializeRawArray(items, s_elementSize);
+        return Serializer.SerializeRawArray(items, s_elementSize);
     }
 
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[]? value, ref TTracker tracker)
@@ -60,19 +60,19 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
     public override T[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => ArrayFormatter<T, PackableFormatter<T>>.Read(ref reader, ref tracker, ref guard);
 
-    public override void WriteTo(ref ApexBufferWriter writer, scoped in T[]? value)
+    public override void WriteTo(ref BufferWriter writer, scoped in T[]? value)
     {
         var tracker = new NullReferenceTracker();
         ArrayFormatter<T, PackableFormatter<T>>.Write(ref writer, in value, ref tracker);
     }
 
-    public override void WriteTo(ref ApexSpanWriter writer, scoped in T[]? value)
+    public override void WriteTo(ref SpanWriter writer, scoped in T[]? value)
     {
         var tracker = new NullReferenceTracker();
         ArrayFormatter<T, PackableFormatter<T>>.Write(ref writer, in value, ref tracker);
     }
 
-    public override T[]? ReadFrom(ref ApexSpanReader reader)
+    public override T[]? ReadFrom(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -86,7 +86,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
             if (source.Length > 0)
             {
                 byte header = MemoryMarshal.GetReference(source);
-                if (header <= ApexWire.CompactOneByteMax)
+                if (header <= Wire.CompactOneByteMax)
                 {
                     int length = header - 1;
                     if (length <= 0)
@@ -112,7 +112,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                 }
                 else if (header == 0xFD && source.Length >= 3)
                 {
-                    int length = ApexWire.ReadUInt16(in Unsafe.Add(ref MemoryMarshal.GetReference(source), 1), le: true) - 1;
+                    int length = Wire.ReadUInt16(in Unsafe.Add(ref MemoryMarshal.GetReference(source), 1), le: true) - 1;
                     if (length > 0)
                     {
                         ulong byteCount = (ulong)(uint)length * (uint)Unsafe.SizeOf<T>();
@@ -133,7 +133,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : ApexFormatter<T[]?> whe
                 }
             }
         }
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var value = ReadFrom(ref reader);
         consumed = reader.Consumed;
         return value;

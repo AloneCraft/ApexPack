@@ -25,11 +25,11 @@ public class CollectionsTest
             BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(header.Length + i * sizeof(int)), value);
         }
 
-        Assert.Equal(expected, ApexPackSerializer.Deserialize<List<int>>([.. payload, 42], out int consumed));
+        Assert.Equal(expected, Serializer.Deserialize<List<int>>([.. payload, 42], out int consumed));
         Assert.Equal(payload.Length, consumed);
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
-        var limits = new ApexSecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<List<int>>(payload, in limits));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<List<int>>(payload.AsSpan(0, payload.Length - 1)));
+        var limits = new SecurityOptions { MaxCollectionLength = count - 1, MaxTotalElements = count, MaxDepth = 8 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<List<int>>(payload, in limits));
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public class CollectionsTest
             }
         }
 
-        byte[] bytes = ApexPackSerializer.Serialize(Enumerate());
-        var restored = ApexPackSerializer.Deserialize<Leaf[]>(bytes);
+        byte[] bytes = Serializer.Serialize(Enumerate());
+        var restored = Serializer.Deserialize<Leaf[]>(bytes);
         Assert.Equal(33, restored.Length);
         Assert.All(restored, leaf => Assert.Equal(42, leaf.Value));
     }
@@ -66,7 +66,7 @@ public class CollectionsTest
         byte[] destination = new byte[2048];
         Array.Fill(destination, (byte)0xCC);
         var failure = Assert.Throws<InvalidOperationException>(() =>
-            ApexPackSerializer.Serialize(destination.AsSpan(), Fail()));
+            Serializer.Serialize(destination.AsSpan(), Fail()));
         Assert.Equal("enumeration failed", failure.Message);
         Assert.All(destination, b => Assert.Equal((byte)0xCC, b));
     }
@@ -76,17 +76,17 @@ public class CollectionsTest
     [InlineData(true)]
     public void SingleReferenceArray_PreservesWireValueAndChecksLimits(bool nullElement)
     {
-        byte[] bytes = ApexPackSerializer.Serialize(new Leaf?[] { nullElement ? null : new Leaf { Value = 42 } });
+        byte[] bytes = Serializer.Serialize(new Leaf?[] { nullElement ? null : new Leaf { Value = 42 } });
         byte[] input = new byte[bytes.Length + 1];
         bytes.CopyTo(input, 0);
-        var restored = Assert.IsType<Leaf?[]>(ApexPackSerializer.Deserialize(typeof(Leaf[]), input, out int consumed));
+        var restored = Assert.IsType<Leaf?[]>(Serializer.Deserialize(typeof(Leaf[]), input, out int consumed));
 
         Assert.Equal(bytes.Length, consumed);
         Assert.Equal(nullElement ? null : 42, Assert.Single(restored)?.Value);
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(restored));
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<Leaf?[]>(bytes.AsSpan(0, 1)));
-        var limit = new ApexSecurityOptions { MaxCollectionLength = 0, MaxTotalElements = 1, MaxDepth = 8 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<Leaf?[]>(bytes, in limit));
+        Assert.Equal(bytes, Serializer.Serialize(restored));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<Leaf?[]>(bytes.AsSpan(0, 1)));
+        var limit = new SecurityOptions { MaxCollectionLength = 0, MaxTotalElements = 1, MaxDepth = 8 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<Leaf?[]>(bytes, in limit));
     }
 
     [Fact]
@@ -106,20 +106,20 @@ public class CollectionsTest
     {
         var value = new TrackedArrayElement { Value = true };
         var bytes = AssertArrayWire<TrackedArrayElement>([value, value]);
-        var restored = ApexPackSerializer.Deserialize<TrackedArrayElement[]>(bytes);
+        var restored = Serializer.Deserialize<TrackedArrayElement[]>(bytes);
         Assert.Same(restored[0], restored[1]);
     }
 
     private static byte[] AssertArrayWire<T>(T?[]? value) where T : class
     {
         var buffer = new ArrayBufferWriter<byte>();
-        ApexPackSerializer.Serialize(buffer, value);
+        Serializer.Serialize(buffer, value);
         byte[] expected = buffer.WrittenSpan.ToArray();
-        Assert.Equal(expected, ApexPackSerializer.Serialize(value));
-        Assert.Equal(expected, ApexPackSerializer.Serialize(typeof(T[]), value));
-        var restored = ApexPackSerializer.Deserialize<T?[]?>(expected, out int consumed);
+        Assert.Equal(expected, Serializer.Serialize(value));
+        Assert.Equal(expected, Serializer.Serialize(typeof(T[]), value));
+        var restored = Serializer.Deserialize<T?[]?>(expected, out int consumed);
         Assert.Equal(expected.Length, consumed);
-        Assert.Equal(expected, ApexPackSerializer.Serialize(restored));
+        Assert.Equal(expected, Serializer.Serialize(restored));
         return expected;
     }
 
@@ -128,13 +128,13 @@ public class CollectionsTest
     {
         var value = new int[2, 0, 253];
         byte[] expected = { 3, 0, 0xFD, 0xFD, 0 };
-        Assert.Equal(expected, ApexPackSerializer.Serialize(value));
+        Assert.Equal(expected, Serializer.Serialize(value));
 
         Span<byte> destination = stackalloc byte[5];
-        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(destination, value));
+        Assert.Equal(expected.Length, Serializer.Serialize(destination, value));
         Assert.Equal(expected, destination.ToArray());
 
-        var restored = ApexPackSerializer.Deserialize<int[,,]>(expected);
+        var restored = Serializer.Deserialize<int[,,]>(expected);
         Assert.Equal(2, restored.GetLength(0));
         Assert.Equal(0, restored.GetLength(1));
         Assert.Equal(253, restored.GetLength(2));
@@ -154,8 +154,8 @@ public class CollectionsTest
             }
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(model);
-        var restored = ApexPackSerializer.Deserialize<CollectionContainerModel>(bytes);
+        byte[] bytes = Serializer.Serialize(model);
+        var restored = Serializer.Deserialize<CollectionContainerModel>(bytes);
 
         Assert.NotNull(restored.UnmanagedArray);
         Assert.Equal(model.UnmanagedArray, restored.UnmanagedArray);
@@ -179,8 +179,8 @@ public class CollectionsTest
             EntityList = new List<SimpleEntity>(0)
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(emptyModel);
-        var restored = ApexPackSerializer.Deserialize<CollectionContainerModel>(bytes);
+        byte[] bytes = Serializer.Serialize(emptyModel);
+        var restored = Serializer.Deserialize<CollectionContainerModel>(bytes);
 
         Assert.NotNull(restored.UnmanagedArray);
         Assert.Empty(restored.UnmanagedArray);
@@ -191,13 +191,13 @@ public class CollectionsTest
     }
 }
 
-[ApexPackable]
+[Packable]
 internal partial class GenericArrayElement<T>
 {
     public T Value { get; set; } = default!;
 }
 
-[ApexPackable(PreserveReferences = true)]
+[Packable(PreserveReferences = true)]
 internal partial class TrackedArrayElement
 {
     public bool Value { get; set; }

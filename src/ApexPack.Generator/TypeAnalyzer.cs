@@ -8,8 +8,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace ApexPack.Generator;
 
 /// <summary>
-/// [ApexPackable] 型を解析して <see cref="TypeModel"/> を作る。型からフォーマッタ式への対応もここに置く
-/// (実行時の ApexFormatterResolver と同じ対応を保つこと)。
+/// [Packable] 型を解析して <see cref="TypeModel"/> を作る。型からフォーマッタ式への対応もここに置く
+/// (実行時の FormatterResolver と同じ対応を保つこと)。
 /// </summary>
 internal sealed partial class TypeAnalyzer
 {
@@ -43,16 +43,16 @@ internal sealed partial class TypeAnalyzer
     /// <summary>ApexPack の属性と、同じ役割の MemoryPack 互換属性の対応。</summary>
     private static readonly Dictionary<string, string> CompatAlias = new()
     {
-        ["ApexPack.ApexPackableAttribute"] = "MemoryPack.MemoryPackableAttribute",
-        ["ApexPack.ApexOrderAttribute"] = "MemoryPack.MemoryPackOrderAttribute",
-        ["ApexPack.ApexIgnoreAttribute"] = "MemoryPack.MemoryPackIgnoreAttribute",
-        ["ApexPack.ApexIncludeAttribute"] = "MemoryPack.MemoryPackIncludeAttribute",
-        ["ApexPack.ApexConstructorAttribute"] = "MemoryPack.MemoryPackConstructorAttribute",
-        ["ApexPack.ApexUnionAttribute"] = "MemoryPack.MemoryPackUnionAttribute",
-        ["ApexPack.ApexOnSerializingAttribute"] = "MemoryPack.MemoryPackOnSerializingAttribute",
-        ["ApexPack.ApexOnSerializedAttribute"] = "MemoryPack.MemoryPackOnSerializedAttribute",
-        ["ApexPack.ApexOnDeserializingAttribute"] = "MemoryPack.MemoryPackOnDeserializingAttribute",
-        ["ApexPack.ApexOnDeserializedAttribute"] = "MemoryPack.MemoryPackOnDeserializedAttribute",
+        ["ApexPack.PackableAttribute"] = "MemoryPack.MemoryPackableAttribute",
+        ["ApexPack.OrderAttribute"] = "MemoryPack.MemoryPackOrderAttribute",
+        ["ApexPack.IgnoreAttribute"] = "MemoryPack.MemoryPackIgnoreAttribute",
+        ["ApexPack.IncludeAttribute"] = "MemoryPack.MemoryPackIncludeAttribute",
+        ["ApexPack.ConstructorAttribute"] = "MemoryPack.MemoryPackConstructorAttribute",
+        ["ApexPack.UnionAttribute"] = "MemoryPack.MemoryPackUnionAttribute",
+        ["ApexPack.OnSerializingAttribute"] = "MemoryPack.MemoryPackOnSerializingAttribute",
+        ["ApexPack.OnSerializedAttribute"] = "MemoryPack.MemoryPackOnSerializedAttribute",
+        ["ApexPack.OnDeserializingAttribute"] = "MemoryPack.MemoryPackOnDeserializingAttribute",
+        ["ApexPack.OnDeserializedAttribute"] = "MemoryPack.MemoryPackOnDeserializedAttribute",
     };
 
     internal static bool IsCompat(AttributeData attribute) => attribute.AttributeClass?.ContainingAssembly?.Name == CompatAssembly;
@@ -66,11 +66,11 @@ internal sealed partial class TypeAnalyzer
     }
 
     /// <summary>
-    /// [ApexPackable] または互換の [MemoryPackable]。互換の GenerateType.NoGenerate はコードを作らない印なので、付いていないものとして扱う
+    /// [Packable] または互換の [MemoryPackable]。互換の GenerateType.NoGenerate はコードを作らない印なので、付いていないものとして扱う
     /// (その型は実行時の登録、たとえば後付け Union で扱う)。
     /// </summary>
     public static AttributeData? GetPackableAttribute(ISymbol symbol)
-        => symbol.GetAttributes().FirstOrDefault(a => Is(a, "ApexPack.ApexPackableAttribute") && !IsNoGenerate(a));
+        => symbol.GetAttributes().FirstOrDefault(a => Is(a, "ApexPack.PackableAttribute") && !IsNoGenerate(a));
 
     private static bool IsNoGenerate(AttributeData attribute)
         => IsCompat(attribute) && attribute.ConstructorArguments.Any(arg => arg.Type?.ToDisplayString() == "MemoryPack.GenerateType" && arg.Value is 4);
@@ -81,7 +81,7 @@ internal sealed partial class TypeAnalyzer
     private static AttributeData? GetAttribute(ISymbol symbol, string fullName)
         => symbol.GetAttributes().FirstOrDefault(a => Is(a, fullName));
 
-    /// <summary>[ApexPackable](このコンパイル内で生成中)または ISerializePackable&lt;T&gt; 実装済み(参照先)なら true。</summary>
+    /// <summary>[Packable](このコンパイル内で生成中)または ISerializePackable&lt;T&gt; 実装済み(参照先)なら true。</summary>
     public bool IsPackable(ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol named) return false;
@@ -167,7 +167,7 @@ internal sealed partial class TypeAnalyzer
             or "System.Numerics.Decimal64" or "System.Numerics.Decimal128";
     }
 
-    /// <summary>固定長で表せる型なら情報を返す(スカラー、またはこのコンパイル内の固定長 [ApexPackable] 構造体)。</summary>
+    /// <summary>固定長で表せる型なら情報を返す(スカラー、またはこのコンパイル内の固定長 [Packable] 構造体)。</summary>
     public FixedInfo? GetFixed(ITypeSymbol type)
     {
         var scalar = ScalarInfo(type);
@@ -202,7 +202,7 @@ internal sealed partial class TypeAnalyzer
     };
 
     /// <summary>
-    /// 型に対応する合成フォーマッタの型名を返す。参照型の [ApexPackable] は注釈で null 可否を決める
+    /// 型に対応する合成フォーマッタの型名を返す。参照型の [Packable] は注釈で null 可否を決める
     /// (注釈なし = null を取らない位置)。対応がなければ実行時解決の CachedFormatter を返す。
     /// </summary>
     public string Formatter(ITypeSymbol type, ISymbol diagnosticTarget)
@@ -428,7 +428,7 @@ internal sealed partial class TypeAnalyzer
         }
         if (!ApplyOrder(model)) return null;
 
-        model.Kind = model.IsValueType && !symbol.IsGenericType && model.Members.All(m => GetFixed(m.Type) is not null && !HasAttribute(m.Symbol, "ApexPack.ApexFormatterAttribute"))
+        model.Kind = model.IsValueType && !symbol.IsGenericType && model.Members.All(m => GetFixed(m.Type) is not null && !HasAttribute(m.Symbol, "ApexPack.FormatterAttribute"))
             ? PackKind.FixedStruct
             : PackKind.Object;
 
@@ -476,7 +476,7 @@ internal sealed partial class TypeAnalyzer
                 model.UnionTypeName = Name(unionType);
             }
 
-            foreach (var unionAttr in holder.GetAttributes().Where(a => Is(a, "ApexPack.ApexUnionAttribute")))
+            foreach (var unionAttr in holder.GetAttributes().Where(a => Is(a, "ApexPack.UnionAttribute")))
             {
                 if (unionAttr.ConstructorArguments.Length != 2 || unionAttr.ConstructorArguments[1].Value is not INamedTypeSymbol derived) continue;
                 ushort tag = Convert.ToUInt16(unionAttr.ConstructorArguments[0].Value);
@@ -496,15 +496,15 @@ internal sealed partial class TypeAnalyzer
         return $"{prefix}.{EscapeIdentifier(type.Name)}<{new string(',', type.Arity - 1)}>".Replace("global:.", "global::");
     }
 
-    /// <summary>[ApexPackable(PreserveReferences = true)] または互換の GenerateType.CircularReference なら true。</summary>
+    /// <summary>[Packable(PreserveReferences = true)] または互換の GenerateType.CircularReference なら true。</summary>
     private static bool OwnPreserveReferences(AttributeData attribute)
         => IsCompat(attribute)
             ? attribute.ConstructorArguments.Any(a => a.Type?.ToDisplayString() == "MemoryPack.GenerateType" && a.Value is 2)
             : attribute.NamedArguments.Any(a => a.Key == "PreserveReferences" && a.Value.Value is true);
 
     /// <summary>
-    /// 型(配列の要素、ジェネリック引数、[ApexPackable] のメンバーと Union の case をたどる)に参照保持の型が含まれるか。
-    /// このコンパイルの [ApexPackable] 型だけを見る(参照先アセンブリの型は実行時の ApexFormatterResolver が判定する)。
+    /// 型(配列の要素、ジェネリック引数、[Packable] のメンバーと Union の case をたどる)に参照保持の型が含まれるか。
+    /// このコンパイルの [Packable] 型だけを見る(参照先アセンブリの型は実行時の FormatterResolver が判定する)。
     /// </summary>
     private bool NeedsReferences(ITypeSymbol type, HashSet<ITypeSymbol> visited)
     {
@@ -535,7 +535,7 @@ internal sealed partial class TypeAnalyzer
             }
         }
 
-        foreach (var union in named.GetAttributes().Where(a => Is(a, "ApexPack.ApexUnionAttribute")))
+        foreach (var union in named.GetAttributes().Where(a => Is(a, "ApexPack.UnionAttribute")))
         {
             if (union.ConstructorArguments.Length == 2 && union.ConstructorArguments[1].Value is INamedTypeSymbol derived
                 && NeedsReferences(derived.IsUnboundGenericType ? derived.OriginalDefinition : derived, visited))
@@ -584,7 +584,7 @@ internal sealed partial class TypeAnalyzer
     {
         var symbol = model.Symbol;
         bool valid = true;
-        foreach (var attr in symbol.GetAttributes().Where(a => Is(a, "ApexPack.ApexUnionAttribute")))
+        foreach (var attr in symbol.GetAttributes().Where(a => Is(a, "ApexPack.UnionAttribute")))
         {
             if (attr.ConstructorArguments.Length != 2 || attr.ConstructorArguments[1].Value is not ITypeSymbol caseType) continue;
             var derived = caseType as INamedTypeSymbol;
@@ -699,9 +699,9 @@ internal sealed partial class TypeAnalyzer
             foreach (var member in type.GetMembers())
             {
                 if (member.IsStatic || member.IsImplicitlyDeclared) continue;
-                if (HasAttribute(member, "ApexPack.ApexIgnoreAttribute")) continue;
+                if (HasAttribute(member, "ApexPack.IgnoreAttribute")) continue;
 
-                bool include = member.DeclaredAccessibility == Accessibility.Public || HasAttribute(member, "ApexPack.ApexIncludeAttribute");
+                bool include = member.DeclaredAccessibility == Accessibility.Public || HasAttribute(member, "ApexPack.IncludeAttribute");
                 if (!include) continue;
                 // 基底型の private メンバーは派生型の生成コードから触れない
                 if (!SymbolEqualityComparer.Default.Equals(type, symbol) && member.DeclaredAccessibility == Accessibility.Private) continue;
@@ -750,7 +750,7 @@ internal sealed partial class TypeAnalyzer
     private bool ApplyOrder(TypeModel model)
     {
         var withOrder = model.Members
-            .Select(m => (Member: m, Attr: GetAttribute(m.Symbol, "ApexPack.ApexOrderAttribute")))
+            .Select(m => (Member: m, Attr: GetAttribute(m.Symbol, "ApexPack.OrderAttribute")))
             .ToList();
         int specified = withOrder.Count(x => x.Attr is not null);
         if (specified == 0) return true;
@@ -777,7 +777,7 @@ internal sealed partial class TypeAnalyzer
             .Where(c => !IsCopyConstructor(c, symbol))
             .ToList();
 
-        IMethodSymbol? chosen = ctors.FirstOrDefault(c => HasAttribute(c, "ApexPack.ApexConstructorAttribute"));
+        IMethodSymbol? chosen = ctors.FirstOrDefault(c => HasAttribute(c, "ApexPack.ConstructorAttribute"));
         bool allAssignable = model.Members.All(m => m.CanSetAfterConstruction || m.IsInitOnly);
 
         if (chosen is null)
@@ -880,7 +880,7 @@ internal sealed partial class TypeAnalyzer
 
         foreach (var m in model.Members)
         {
-            var custom = GetAttribute(m.Symbol, "ApexPack.ApexFormatterAttribute");
+            var custom = GetAttribute(m.Symbol, "ApexPack.FormatterAttribute");
             if (custom is not null && custom.ConstructorArguments.Length == 1 && custom.ConstructorArguments[0].Value is ITypeSymbol formatterType)
             {
                 m.Encoding = MemberEncoding.Variable;
@@ -1053,8 +1053,8 @@ internal sealed partial class TypeAnalyzer
         {
             if (member is IFieldSymbol or IPropertySymbol)
             {
-                var include = GetNativeAttribute(member, "ApexPack.ApexIncludeAttribute");
-                if (include is not null && GetNativeAttribute(member, "ApexPack.ApexIgnoreAttribute") is not null)
+                var include = GetNativeAttribute(member, "ApexPack.IncludeAttribute");
+                if (include is not null && GetNativeAttribute(member, "ApexPack.IgnoreAttribute") is not null)
                 {
                     ReportAt(Diagnostics.ConflictingMemberAttributes, member,
                         include.ApplicationSyntaxReference?.GetSyntax().GetLocation(), member.Name);
@@ -1063,7 +1063,7 @@ internal sealed partial class TypeAnalyzer
             else if (member is IMethodSymbol method)
             {
                 if (method.MethodKind == MethodKind.Constructor &&
-                    GetNativeAttribute(method, "ApexPack.ApexConstructorAttribute") is { } constructor)
+                    GetNativeAttribute(method, "ApexPack.ConstructorAttribute") is { } constructor)
                 {
                     if (constructorMarked)
                     {
@@ -1076,8 +1076,8 @@ internal sealed partial class TypeAnalyzer
                 foreach (var attribute in method.GetAttributes())
                 {
                     if (attribute.AttributeClass?.ToDisplayString() is
-                        "ApexPack.ApexOnSerializingAttribute" or "ApexPack.ApexOnSerializedAttribute" or
-                        "ApexPack.ApexOnDeserializingAttribute" or "ApexPack.ApexOnDeserializedAttribute")
+                        "ApexPack.OnSerializingAttribute" or "ApexPack.OnSerializedAttribute" or
+                        "ApexPack.OnDeserializingAttribute" or "ApexPack.OnDeserializedAttribute")
                     {
                         ReportAt(Diagnostics.CallbackHasParameters, method,
                             attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation(), method.Name);
@@ -1102,10 +1102,10 @@ internal sealed partial class TypeAnalyzer
                 && method.Parameters[0].Type.OriginalDefinition.ToDisplayString() is "MemoryPack.MemoryPackWriter<TBufferWriter>" or "MemoryPack.MemoryPackReader";
             if (method.Parameters.Length != 0 && !withStream) continue;
             var callback = new CallbackModel { Name = EscapeIdentifier(method.Name), IsStatic = method.IsStatic, WithStream = withStream };
-            if (HasAttribute(method, "ApexPack.ApexOnSerializingAttribute")) model.OnSerializing.Add(callback);
-            if (HasAttribute(method, "ApexPack.ApexOnSerializedAttribute")) model.OnSerialized.Add(callback);
-            if (HasAttribute(method, "ApexPack.ApexOnDeserializedAttribute")) model.OnDeserialized.Add(callback);
-            if (HasAttribute(method, "ApexPack.ApexOnDeserializingAttribute"))
+            if (HasAttribute(method, "ApexPack.OnSerializingAttribute")) model.OnSerializing.Add(callback);
+            if (HasAttribute(method, "ApexPack.OnSerializedAttribute")) model.OnSerialized.Add(callback);
+            if (HasAttribute(method, "ApexPack.OnDeserializedAttribute")) model.OnDeserialized.Add(callback);
+            if (HasAttribute(method, "ApexPack.OnDeserializingAttribute"))
             {
                 if (!method.IsStatic && !model.CreateEarly && !model.IsCompat)
                 {

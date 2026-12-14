@@ -17,49 +17,49 @@ public class NonGenericApiTests
             Numbers = [1, 2, 3],
             Scores = new() { ["A"] = 17 },
         };
-        var members = ApexPackSerializer.Serialize(value);
-        byte[] numbers = ApexPackSerializer.Serialize(typeof(List<int>), value.Numbers);
-        byte[] scores = ApexPackSerializer.Serialize(typeof(Dictionary<string, int>), value.Scores);
+        var members = Serializer.Serialize(value);
+        byte[] numbers = Serializer.Serialize(typeof(List<int>), value.Numbers);
+        byte[] scores = Serializer.Serialize(typeof(Dictionary<string, int>), value.Scores);
         Assert.True(members.AsSpan().EndsWith(numbers.Concat(scores).ToArray()));
-        var restored = ApexPackSerializer.Deserialize<CollectionMappingFixture>(members);
+        var restored = Serializer.Deserialize<CollectionMappingFixture>(members);
         Assert.Equal(value.Numbers, restored.Numbers);
         Assert.Equal(value.Scores, restored.Scores);
-        Assert.Equal(value.Scores, (Dictionary<string, int>?)ApexPackSerializer.Deserialize(typeof(Dictionary<string, int>), scores));
+        Assert.Equal(value.Scores, (Dictionary<string, int>?)Serializer.Deserialize(typeof(Dictionary<string, int>), scores));
     }
 
     [Fact]
     public void SameBytesAsGeneric()
     {
-        Assert.Equal(ApexPackSerializer.Serialize(42), ApexPackSerializer.Serialize(typeof(int), 42));
-        Assert.Equal(ApexPackSerializer.Serialize("abc"), ApexPackSerializer.Serialize(typeof(string), "abc"));
+        Assert.Equal(Serializer.Serialize(42), Serializer.Serialize(typeof(int), 42));
+        Assert.Equal(Serializer.Serialize("abc"), Serializer.Serialize(typeof(string), "abc"));
         var list = new List<int> { 1, 2, 3 };
-        Assert.Equal(ApexPackSerializer.Serialize(list), ApexPackSerializer.Serialize(typeof(List<int>), list));
+        Assert.Equal(Serializer.Serialize(list), Serializer.Serialize(typeof(List<int>), list));
         var padded = new TrailingPadded { A = 1, B = 2 };
-        Assert.Equal(ApexPackSerializer.Serialize(padded), ApexPackSerializer.Serialize(typeof(TrailingPadded), padded));
+        Assert.Equal(Serializer.Serialize(padded), Serializer.Serialize(typeof(TrailingPadded), padded));
     }
 
     [Fact]
     public void NullWritesDefault()
     {
         // 値型の null は既定値、参照型の null は null として書く
-        Assert.Equal(ApexPackSerializer.Serialize(0), ApexPackSerializer.Serialize(typeof(int), null));
-        Assert.Equal(ApexPackSerializer.Serialize<string?>(null), ApexPackSerializer.Serialize(typeof(string), null));
-        Assert.Equal(ApexPackSerializer.Serialize<int?>(null), ApexPackSerializer.Serialize(typeof(int?), null));
+        Assert.Equal(Serializer.Serialize(0), Serializer.Serialize(typeof(int), null));
+        Assert.Equal(Serializer.Serialize<string?>(null), Serializer.Serialize(typeof(string), null));
+        Assert.Equal(Serializer.Serialize<int?>(null), Serializer.Serialize(typeof(int?), null));
     }
 
     [Fact]
     public void RoundTrip()
     {
-        var bytes = ApexPackSerializer.Serialize(typeof(int[]), new[] { 5, 6 });
-        Assert.Equal(new[] { 5, 6 }, (int[]?)ApexPackSerializer.Deserialize(typeof(int[]), bytes));
-        Assert.Equal(7, ApexPackSerializer.Deserialize(typeof(int), ApexPackSerializer.Serialize(7)));
-        Assert.Null(ApexPackSerializer.Deserialize(typeof(string), ApexPackSerializer.Serialize<string?>(null)));
+        var bytes = Serializer.Serialize(typeof(int[]), new[] { 5, 6 });
+        Assert.Equal(new[] { 5, 6 }, (int[]?)Serializer.Deserialize(typeof(int[]), bytes));
+        Assert.Equal(7, Serializer.Deserialize(typeof(int), Serializer.Serialize(7)));
+        Assert.Null(Serializer.Deserialize(typeof(string), Serializer.Serialize<string?>(null)));
 
         // 消費したバイト数は型引数つきの入口と同じ(後ろに余分なバイトがあっても読まない)
         var tail = new byte[bytes.Length + 3];
         bytes.CopyTo(tail, 0);
-        ApexPackSerializer.Deserialize<int[]>(tail, out int expected);
-        ApexPackSerializer.Deserialize(typeof(int[]), tail, out int consumed);
+        Serializer.Deserialize<int[]>(tail, out int expected);
+        Serializer.Deserialize(typeof(int[]), tail, out int consumed);
         Assert.Equal(expected, consumed);
         Assert.Equal(bytes.Length, consumed);
     }
@@ -67,13 +67,13 @@ public class NonGenericApiTests
     [Fact]
     public void Errors()
     {
-        Assert.Throws<ArgumentNullException>(() => ApexPackSerializer.Serialize((Type)null!, 1));
-        Assert.Throws<ArgumentNullException>(() => ApexPackSerializer.Deserialize((Type)null!, new byte[4]));
-        Assert.Throws<InvalidCastException>(() => ApexPackSerializer.Serialize(typeof(int), "not int"));
+        Assert.Throws<ArgumentNullException>(() => Serializer.Serialize((Type)null!, 1));
+        Assert.Throws<ArgumentNullException>(() => Serializer.Deserialize((Type)null!, new byte[4]));
+        Assert.Throws<InvalidCastException>(() => Serializer.Serialize(typeof(int), "not int"));
     }
 }
 
-[ApexPackable]
+[Packable]
 internal partial struct CollectionMappingFixture
 {
     public List<int> Numbers;

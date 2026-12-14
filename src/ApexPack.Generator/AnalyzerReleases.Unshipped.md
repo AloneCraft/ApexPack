@@ -11,16 +11,16 @@ APX003 | ApexPack | Warning | Formatter resolved at runtime
 APX004 | ApexPack | Warning | Struct is serialized by raw memory copy
 APX005 | ApexPack | Error | No usable constructor
 APX006 | ApexPack | Error | Constructor parameter does not match a member
-APX007 | ApexPack | Error | Abstract type without [ApexUnion]
+APX007 | ApexPack | Error | Abstract type without [Union]
 APX008 | ApexPack | Error | Versioning is not supported
-APX009 | ApexPack | Error | Instance [ApexOnDeserializing] needs early construction
-APX010 | ApexPack | Error | Invalid [ApexOrder]
+APX009 | ApexPack | Error | Instance [OnDeserializing] needs early construction
+APX010 | ApexPack | Error | Invalid [Order]
 APX011 | ApexPack | Error | Duplicate union tag
 APX012 | ApexPack | Error | Invalid collection type
 APX013 | ApexPack | Error | Unsupported type
-APX014 | ApexPack | Error | Invalid [ApexUnion] target
+APX014 | ApexPack | Error | Invalid [Union] target
 APX015 | ApexPack | Error | Conflicting member attributes
-APX016 | ApexPack | Error | Multiple [ApexConstructor] attributes
+APX016 | ApexPack | Error | Multiple [Constructor] attributes
 APX017 | ApexPack | Error | ApexPack callback has parameters
 APX018 | ApexPack | Error | Union cannot use collection generation
-APX019 | ApexPack | Error | Invalid [ApexUnion] case
+APX019 | ApexPack | Error | Invalid [Union] case

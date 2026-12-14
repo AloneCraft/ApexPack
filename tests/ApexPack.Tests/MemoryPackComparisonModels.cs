@@ -6,7 +6,7 @@ namespace ApexPack.Tests.Comparison;
 
 // 1. Quintessential MemoryPack Person model
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class Person
 {
     public int Age { get; set; }
@@ -15,7 +15,7 @@ public partial class Person
 
 // 2. Struct Model (Vector3D)
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial struct MpVector3
 {
     public float X;
@@ -25,7 +25,7 @@ public partial struct MpVector3
 
 // 3. Multi-primitive Model
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class MultiPrimitiveModel
 {
     public int IntVal { get; set; }
@@ -37,7 +37,7 @@ public partial class MultiPrimitiveModel
 
 // 4. Sparse / Nullable Model (where ApexPack's bit-packing excels)
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class SparseNullableModel
 {
     public int Id { get; set; }
@@ -54,7 +54,7 @@ public partial class SparseNullableModel
 
 // 5. Circular Node Model
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class MpNode
 {
     public int Id { get; set; }

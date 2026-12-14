@@ -17,7 +17,7 @@ public class RegBox<T>
 }
 
 /// <summary>ジェネリック型の一括登録に使う手書きフォーマッタ(null は 0、値は 1 + 中身)。</summary>
-public sealed class RegBoxFormatter<T> : ApexFormatter<RegBox<T>>
+public sealed class RegBoxFormatter<T> : Formatter<RegBox<T>>
 {
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in RegBox<T> value, ref TTracker tracker)
     {
@@ -28,13 +28,13 @@ public sealed class RegBoxFormatter<T> : ApexFormatter<RegBox<T>>
         }
         writer.WriteByte(1);
         var inner = value.Value!;
-        ApexFormatterCache<T>.Instance.Write(ref writer, in inner, ref tracker);
+        FormatterCache<T>.Instance.Write(ref writer, in inner, ref tracker);
     }
 
     public override RegBox<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
     {
         if (reader.ReadByte() == 0) return null!;
-        return new RegBox<T> { Value = ApexFormatterCache<T>.Instance.Read(ref reader, ref tracker, ref guard) };
+        return new RegBox<T> { Value = FormatterCache<T>.Instance.Read(ref reader, ref tracker, ref guard) };
     }
 }
 
@@ -47,13 +47,13 @@ public interface IRegDynamic
 {
 }
 
-[ApexPackable]
+[Packable]
 public partial class RegDynamicA : IRegDynamic
 {
     public int A { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class RegDynamicB : IRegDynamic
 {
     public string? B { get; set; }
@@ -63,13 +63,13 @@ public interface IRegGenericDynamic<T>
 {
 }
 
-[ApexPackable]
+[Packable]
 public partial class RegGenericCase<T> : IRegGenericDynamic<T>
 {
     public T? Value { get; set; }
 }
 
-[ApexPackable(PreserveReferences = true)]
+[Packable(PreserveReferences = true)]
 public partial class RegSharedNode
 {
     public int Id { get; set; }
@@ -77,14 +77,14 @@ public partial class RegSharedNode
 }
 
 /// <summary>参照保持の型を含むだけの型(自分は PreserveReferences ではない)。</summary>
-[ApexPackable]
+[Packable]
 public partial class RegHolder
 {
     public List<RegSharedNode>? Nodes { get; set; }
     public RegSharedNode? Single { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class RegCycle
 {
     public int Value { get; set; }
@@ -107,38 +107,38 @@ public class RuntimeRegistrationTests
     [Fact]
     public void RegisterGeneric_AppliesToEveryClosedType()
     {
-        ApexFormatterRegistry.RegisterGeneric(typeof(RegBox<>), typeof(RegBoxFormatter<>));
+        FormatterRegistry.RegisterGeneric(typeof(RegBox<>), typeof(RegBoxFormatter<>));
 
-        var a = ApexPackSerializer.Deserialize<RegBox<int>>(ApexPackSerializer.Serialize(new RegBox<int> { Value = 42 }));
-        var b = ApexPackSerializer.Deserialize<RegBox<string>>(ApexPackSerializer.Serialize(new RegBox<string> { Value = "x" }));
+        var a = Serializer.Deserialize<RegBox<int>>(Serializer.Serialize(new RegBox<int> { Value = 42 }));
+        var b = Serializer.Deserialize<RegBox<string>>(Serializer.Serialize(new RegBox<string> { Value = "x" }));
         Assert.Equal(42, a.Value);
         Assert.Equal("x", b.Value);
         // 形式は登録したフォーマッタのもの(1 + int)
-        Assert.Equal(new byte[] { 1, 42, 0, 0, 0 }, ApexPackSerializer.Serialize(new RegBox<int> { Value = 42 }));
+        Assert.Equal(new byte[] { 1, 42, 0, 0, 0 }, Serializer.Serialize(new RegBox<int> { Value = 42 }));
     }
 
     [Fact]
     public void RegisterGeneric_RejectsClosedOrMismatchedTypes()
     {
-        Assert.Throws<ArgumentException>(() => ApexFormatterRegistry.RegisterGeneric(typeof(RegBox<int>), typeof(RegBoxFormatter<>)));
-        Assert.Throws<ArgumentException>(() => ApexFormatterRegistry.RegisterGeneric(typeof(RegBox<>), typeof(Dictionary<,>)));
+        Assert.Throws<ArgumentException>(() => FormatterRegistry.RegisterGeneric(typeof(RegBox<int>), typeof(RegBoxFormatter<>)));
+        Assert.Throws<ArgumentException>(() => FormatterRegistry.RegisterGeneric(typeof(RegBox<>), typeof(Dictionary<,>)));
     }
 
     [Fact]
     public void RegisterGenericFactory_ReceivesTheClosedType()
     {
         Type? seen = null;
-        ApexFormatterRegistry.RegisterGenericFactory(typeof(RegFactoryBox<>), closed =>
+        FormatterRegistry.RegisterGenericFactory(typeof(RegFactoryBox<>), closed =>
         {
             seen = closed;
             return new FactoryBoxFormatter();
         });
-        var value = ApexPackSerializer.Deserialize<RegFactoryBox<long>>(ApexPackSerializer.Serialize(new RegFactoryBox<long> { Value = 7 }));
+        var value = Serializer.Deserialize<RegFactoryBox<long>>(Serializer.Serialize(new RegFactoryBox<long> { Value = 7 }));
         Assert.Equal(typeof(RegFactoryBox<long>), seen);
         Assert.Equal(7, value.Value);
     }
 
-    private sealed class FactoryBoxFormatter : ApexFormatter<RegFactoryBox<long>>
+    private sealed class FactoryBoxFormatter : Formatter<RegFactoryBox<long>>
     {
         public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in RegFactoryBox<long> value, ref TTracker tracker)
             => writer.WriteInt64(value.Value);
@@ -150,27 +150,27 @@ public class RuntimeRegistrationTests
     [Fact]
     public void DynamicUnion_AddRemove()
     {
-        var formatter = new ApexDynamicUnionFormatter<IRegDynamic>((0, typeof(RegDynamicA)));
-        Assert.True(ApexFormatterCache<IRegDynamic>.Register(formatter));
+        var formatter = new DynamicUnionFormatter<IRegDynamic>((0, typeof(RegDynamicA)));
+        Assert.True(FormatterCache<IRegDynamic>.Register(formatter));
 
-        var a = ApexPackSerializer.Deserialize<IRegDynamic>(ApexPackSerializer.Serialize<IRegDynamic>(new RegDynamicA { A = 5 }));
+        var a = Serializer.Deserialize<IRegDynamic>(Serializer.Serialize<IRegDynamic>(new RegDynamicA { A = 5 }));
         Assert.Equal(5, Assert.IsType<RegDynamicA>(a).A);
 
         // 登録していない具象型は書けない
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
+        Assert.Throws<InvalidOperationException>(() => Serializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
 
         formatter.Add(1, typeof(RegDynamicB));
-        var b = ApexPackSerializer.Deserialize<IRegDynamic>(ApexPackSerializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
+        var b = Serializer.Deserialize<IRegDynamic>(Serializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
         Assert.Equal("b", Assert.IsType<RegDynamicB>(b).B);
 
         // null は 0
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.Serialize<IRegDynamic>(null!));
+        Assert.Equal(new byte[] { 0 }, Serializer.Serialize<IRegDynamic>(null!));
 
         // 外した型は書けず、そのタグは読めない
-        var bytesB = ApexPackSerializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" });
+        var bytesB = Serializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" });
         Assert.True(formatter.Remove(typeof(RegDynamicB)));
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Deserialize<IRegDynamic>(bytesB));
+        Assert.Throws<InvalidOperationException>(() => Serializer.Serialize<IRegDynamic>(new RegDynamicB { B = "b" }));
+        Assert.Throws<InvalidOperationException>(() => Serializer.Deserialize<IRegDynamic>(bytesB));
 
         Assert.Throws<ArgumentException>(() => formatter.Add(0, typeof(RegDynamicB))); // タグの重複
         Assert.Throws<ArgumentException>(() => formatter.Add(9, typeof(string)));     // 基底型に代入できない
@@ -179,9 +179,9 @@ public class RuntimeRegistrationTests
     [Fact]
     public void DynamicUnion_OpenGeneric_ClosesWithTheSameArguments()
     {
-        ApexDynamicUnion.RegisterGeneric(typeof(IRegGenericDynamic<>), (0, typeof(RegGenericCase<>)));
-        var i = ApexPackSerializer.Deserialize<IRegGenericDynamic<int>>(ApexPackSerializer.Serialize<IRegGenericDynamic<int>>(new RegGenericCase<int> { Value = 3 }));
-        var s = ApexPackSerializer.Deserialize<IRegGenericDynamic<string>>(ApexPackSerializer.Serialize<IRegGenericDynamic<string>>(new RegGenericCase<string> { Value = "s" }));
+        DynamicUnion.RegisterGeneric(typeof(IRegGenericDynamic<>), (0, typeof(RegGenericCase<>)));
+        var i = Serializer.Deserialize<IRegGenericDynamic<int>>(Serializer.Serialize<IRegGenericDynamic<int>>(new RegGenericCase<int> { Value = 3 }));
+        var s = Serializer.Deserialize<IRegGenericDynamic<string>>(Serializer.Serialize<IRegGenericDynamic<string>>(new RegGenericCase<string> { Value = "s" }));
         Assert.Equal(3, Assert.IsType<RegGenericCase<int>>(i).Value);
         Assert.Equal("s", Assert.IsType<RegGenericCase<string>>(s).Value);
     }
@@ -193,7 +193,7 @@ public class RuntimeRegistrationTests
         var child = new RegSharedNode { Id = 2, Parent = parent };
         var holder = new RegHolder { Nodes = new List<RegSharedNode> { parent, child, parent }, Single = child };
 
-        var result = ApexPackSerializer.Deserialize<RegHolder>(ApexPackSerializer.Serialize(holder));
+        var result = Serializer.Deserialize<RegHolder>(Serializer.Serialize(holder));
 
         // 兄弟(リストの要素同士、別のメンバー)の間でも同じインスタンスになる
         Assert.Same(result.Nodes![0], result.Nodes[2]);
@@ -206,7 +206,7 @@ public class RuntimeRegistrationTests
     {
         var node = new RegSharedNode { Id = 1 };
         var list = new List<RegSharedNode> { node, node };
-        var result = ApexPackSerializer.Deserialize<List<RegSharedNode>>(ApexPackSerializer.Serialize(list));
+        var result = Serializer.Deserialize<List<RegSharedNode>>(Serializer.Serialize(list));
         Assert.Same(result[0], result[1]);
     }
 
@@ -216,14 +216,14 @@ public class RuntimeRegistrationTests
         var a = new RegCycle { Value = 1 };
         a.Next = a;
         // スタックあふれ(プロセスが落ちる)ではなく、例外で止まる
-        var error = Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Serialize(a));
+        var error = Assert.Throws<PackSecurityException>(() => Serializer.Serialize(a));
         Assert.Contains("PreserveReferences", error.Message);
 
         // 深いが循環していないグラフは書ける
         var head = new RegCycle { Value = 0 };
         var current = head;
         for (int i = 1; i < 500; i++) current = current.Next = new RegCycle { Value = i };
-        var restored = ApexPackSerializer.Deserialize<RegCycle>(ApexPackSerializer.Serialize(head));
+        var restored = Serializer.Deserialize<RegCycle>(Serializer.Serialize(head));
         Assert.Equal(1, restored.Next!.Value);
     }
 
@@ -232,11 +232,11 @@ public class RuntimeRegistrationTests
     {
         var set = new[] { 1, 2, 3 }.ToFrozenSet();
         var dictionary = new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }.ToFrozenDictionary();
-        var set2 = ApexPackSerializer.Deserialize<FrozenSet<int>>(ApexPackSerializer.Serialize(set));
-        var dictionary2 = ApexPackSerializer.Deserialize<FrozenDictionary<string, int>>(ApexPackSerializer.Serialize(dictionary));
+        var set2 = Serializer.Deserialize<FrozenSet<int>>(Serializer.Serialize(set));
+        var dictionary2 = Serializer.Deserialize<FrozenDictionary<string, int>>(Serializer.Serialize(dictionary));
         Assert.True(set2.SetEquals(set));
         Assert.Equal(2, dictionary2["b"]);
-        Assert.Null(ApexPackSerializer.Deserialize<FrozenSet<int>?>(ApexPackSerializer.Serialize<FrozenSet<int>?>(null)));
+        Assert.Null(Serializer.Deserialize<FrozenSet<int>?>(Serializer.Serialize<FrozenSet<int>?>(null)));
     }
 
     [Theory]
@@ -251,8 +251,8 @@ public class RuntimeRegistrationTests
             elements[i] = "item";
         }
 
-        byte[] bytes = ApexPackSerializer.Serialize(elements);
-        var result = ApexPackSerializer.Deserialize<FrozenSet<string?>>(bytes);
+        byte[] bytes = Serializer.Serialize(elements);
+        var result = Serializer.Deserialize<FrozenSet<string?>>(bytes);
 
         Assert.True(result.SetEquals(elements));
         Assert.Equal(count == 0 ? 0 : 2, result.Count);
@@ -262,11 +262,11 @@ public class RuntimeRegistrationTests
     public async Task DeserializeAsync_MemoryStream_AdvancesByConsumedBytes()
     {
         var stream = new MemoryStream();
-        await ApexPackSerializer.SerializeAsync(stream, new[] { 1, 2, 3 });
-        await ApexPackSerializer.SerializeAsync(stream, new[] { 4, 5 });
+        await Serializer.SerializeAsync(stream, new[] { 1, 2, 3 });
+        await Serializer.SerializeAsync(stream, new[] { 4, 5 });
         stream.Position = 0;
-        Assert.Equal(new[] { 1, 2, 3 }, await ApexPackSerializer.DeserializeAsync<int[]>(stream));
-        Assert.Equal(new[] { 4, 5 }, await ApexPackSerializer.DeserializeAsync<int[]>(stream));
+        Assert.Equal(new[] { 1, 2, 3 }, await Serializer.DeserializeAsync<int[]>(stream));
+        Assert.Equal(new[] { 4, 5 }, await Serializer.DeserializeAsync<int[]>(stream));
         Assert.Equal(stream.Length, stream.Position);
     }
 
@@ -274,14 +274,14 @@ public class RuntimeRegistrationTests
     public void Serialize_ToStructBufferWriter_UpdatesCallersVariable()
     {
         var writer = new CountingBufferWriter();
-        ApexPackSerializer.Serialize(ref writer, new RegDynamicA { A = 1 });
-        Assert.Equal(ApexPackSerializer.Serialize(new RegDynamicA { A = 1 }).Length, writer.Written);
+        Serializer.Serialize(ref writer, new RegDynamicA { A = 1 });
+        Assert.Equal(Serializer.Serialize(new RegDynamicA { A = 1 }).Length, writer.Written);
     }
 
     [Fact]
     public void AnonymousType_IsRejectedWithAClearMessage()
     {
-        var error = Assert.Throws<NotSupportedException>(() => ApexPackSerializer.Serialize(new { A = 1 }));
+        var error = Assert.Throws<NotSupportedException>(() => Serializer.Serialize(new { A = 1 }));
         Assert.Contains("anonymous type", error.Message);
     }
 }

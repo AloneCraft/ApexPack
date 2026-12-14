@@ -6,7 +6,7 @@ using Xunit;
 
 namespace ApexPack.Tests;
 
-[ApexPackable]
+[Packable]
 public partial class BclContainer
 {
     public string?[]? Tags { get; set; }
@@ -32,8 +32,8 @@ public class StandardLibraryTypesTests
             Numbers = ImmutableArray.Create(1, 2, 3, 5, 8, 13, 21)
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(container);
-        var restored = ApexPackSerializer.Deserialize<BclContainer>(bytes);
+        byte[] bytes = Serializer.Serialize(container);
+        var restored = Serializer.Deserialize<BclContainer>(bytes);
 
         Assert.NotNull(restored);
         Assert.NotNull(restored.Tags);

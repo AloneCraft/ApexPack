@@ -13,11 +13,11 @@ public class SortedDictionaryAscendingTests
         for (int i = sbyte.MinValue; i <= sbyte.MaxValue; i++)
             input.Add((sbyte)i, i * 100003);
 
-        byte[] wire = ApexPackSerializer.Serialize(input);
+        byte[] wire = Serializer.Serialize(input);
         Assert.Equal(3 + 256 * 5, wire.Length);
-        Assert.Equal(ApexPackSerializer.Serialize(new Dictionary<sbyte, int>(input)), wire);
+        Assert.Equal(Serializer.Serialize(new Dictionary<sbyte, int>(input)), wire);
 
-        var actual = ApexPackSerializer.Deserialize<SortedDictionary<sbyte, int>>([..wire, 0x42], out int consumed);
+        var actual = Serializer.Deserialize<SortedDictionary<sbyte, int>>([..wire, 0x42], out int consumed);
         Assert.Equal(wire.Length, consumed);
         Assert.Equal(input.ToArray(), actual.ToArray());
     }
@@ -33,16 +33,16 @@ public class SortedDictionaryAscendingTests
     {
         var input = new SortedDictionary<int, int>();
         for (int i = 0; i < count; i++) input.Add(i - 500, -i);
-        byte[] wire = ApexPackSerializer.Serialize(input);
-        byte[] expected = ApexPackSerializer.Serialize(new Dictionary<int, int>(input));
+        byte[] wire = Serializer.Serialize(input);
+        byte[] expected = Serializer.Serialize(new Dictionary<int, int>(input));
         Assert.Equal(expected, wire);
-        var output = ApexPackSerializer.Deserialize<SortedDictionary<int, int>>([..wire, 0x42], out int consumed);
+        var output = Serializer.Deserialize<SortedDictionary<int, int>>([..wire, 0x42], out int consumed);
         Assert.Equal(wire.Length, consumed);
         Assert.Equal(input.ToArray(), output.ToArray());
         Assert.InRange(Height(output), 10, 11);
         output.Remove(0);
         output.Add(0, input[0]);
-        Assert.Equal(wire, ApexPackSerializer.Serialize(output));
+        Assert.Equal(wire, Serializer.Serialize(output));
     }
 
     [Fact]
@@ -51,13 +51,13 @@ public class SortedDictionaryAscendingTests
         var input = new SortedDictionary<int, AscendingValue?>();
         for (int i = 0; i < Count; i++)
             input.Add(i - 500, i % 8 == 0 ? null : new AscendingValue { A = i, B = -i });
-        byte[] wire = ApexPackSerializer.Serialize(input);
-        var output = ApexPackSerializer.Deserialize<SortedDictionary<int, AscendingValue?>>([..wire, 0x42], out int consumed);
+        byte[] wire = Serializer.Serialize(input);
+        var output = Serializer.Deserialize<SortedDictionary<int, AscendingValue?>>([..wire, 0x42], out int consumed);
         Assert.Equal(wire.Length, consumed);
         Assert.InRange(Height(output), 10, 11);
         Assert.Null(output[-500]);
         Assert.Equal(-1, output[-499]!.B);
-        Assert.Equal(wire, ApexPackSerializer.Serialize(output));
+        Assert.Equal(wire, Serializer.Serialize(output));
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public class SortedDictionaryAscendingTests
     {
         var source = new Dictionary<int, int>();
         for (int i = Count - 1; i >= 0; i--) source.Add(i, -i);
-        byte[] wire = ApexPackSerializer.Serialize(source);
-        var output = ApexPackSerializer.Deserialize<SortedDictionary<int, int>>(wire, out int consumed);
+        byte[] wire = Serializer.Serialize(source);
+        var output = Serializer.Deserialize<SortedDictionary<int, int>>(wire, out int consumed);
         Assert.Equal(wire.Length, consumed);
         Assert.Equal(source.OrderBy(pair => pair.Key).ToArray(), output.ToArray());
         Assert.Same(Comparer<int>.Default, output.Comparer);
@@ -82,15 +82,15 @@ public class SortedDictionaryAscendingTests
             int key = i == split ? i + 1 : i == split + 1 ? i - 1 : i;
             source.Add(key, key % 4 == 0 ? null : new AscendingValue { A = key });
         }
-        byte[] unsorted = ApexPackSerializer.Serialize(source);
-        var first = ApexPackSerializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted, out int consumed);
+        byte[] unsorted = Serializer.Serialize(source);
+        var first = Serializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted, out int consumed);
         Assert.Equal(unsorted.Length, consumed);
 
-        var second = ApexPackSerializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted);
+        var second = Serializer.Deserialize<SortedDictionary<int, AscendingValue?>>(unsorted);
         second[split + 1]!.A = -1;
         Assert.Equal(split + 1, first[split + 1]!.A);
-        Assert.Equal(ApexPackSerializer.Serialize(new SortedDictionary<int, AscendingValue?>(source)),
-            ApexPackSerializer.Serialize(first));
+        Assert.Equal(Serializer.Serialize(new SortedDictionary<int, AscendingValue?>(source)),
+            Serializer.Serialize(first));
     }
 
     [Fact]
@@ -98,23 +98,23 @@ public class SortedDictionaryAscendingTests
     {
         var source = new Dictionary<int, int>();
         for (int i = 0; i < Count; i++) source.Add(i, i);
-        byte[] bytes = ApexPackSerializer.Serialize(source);
+        byte[] bytes = Serializer.Serialize(source);
         bytes.AsSpan(Header, 4).CopyTo(bytes.AsSpan(Header + 16, 4));
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         Assert.IsType<ArgumentException>(ReadFailure<int, ScalarFormatter<int>>(ref reader, ref tracker, ref guard));
         Assert.Equal(Header + 3 * 8, reader.Consumed);
 
-        var truncated = new ApexSpanReader(bytes.AsSpan(0, bytes.Length - 1));
-        Assert.IsType<ApexSecurityException>(ReadFailure<int, ScalarFormatter<int>>(ref truncated, ref tracker, ref guard));
+        var truncated = new SpanReader(bytes.AsSpan(0, bytes.Length - 1));
+        Assert.IsType<PackSecurityException>(ReadFailure<int, ScalarFormatter<int>>(ref truncated, ref tracker, ref guard));
         Assert.Equal(Header, truncated.Consumed);
 
         int publicConsumed = -42;
-        Assert.Throws<ArgumentException>(() => ApexPackSerializer.Deserialize<SortedDictionary<int, int>>(bytes, out publicConsumed));
+        Assert.Throws<ArgumentException>(() => Serializer.Deserialize<SortedDictionary<int, int>>(bytes, out publicConsumed));
         Assert.Equal(-42, publicConsumed);
-        var limits = new ApexSecurityOptions { MaxCollectionLength = Count - 1 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<SortedDictionary<int, int>>(bytes, in limits));
+        var limits = new SecurityOptions { MaxCollectionLength = Count - 1 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<SortedDictionary<int, int>>(bytes, in limits));
     }
 
     [Theory]
@@ -124,11 +124,11 @@ public class SortedDictionaryAscendingTests
     {
         var values = new SortedDictionary<int, AscendingValue>();
         for (int i = 0; i < Count; i++) values.Add(i, new AscendingValue { A = i, B = -i });
-        byte[] bytes = ApexPackSerializer.Serialize(values);
+        byte[] bytes = Serializer.Serialize(values);
         if (truncated) bytes = bytes[..^1];
         else
         {
-            var inspect = new ApexSpanReader(bytes);
+            var inspect = new SpanReader(bytes);
             var inspectTracker = new NullReferenceTracker();
             var inspectGuard = new TrustedSecurityGuard();
             inspect.ReadCompactUInt();
@@ -139,7 +139,7 @@ public class SortedDictionaryAscendingTests
             }
             bytes.AsSpan(Header, 4).CopyTo(bytes.AsSpan(inspect.Consumed, 4));
         }
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         Exception legacyFailure = LegacyFailure(bytes, out int consumed);
@@ -149,8 +149,8 @@ public class SortedDictionaryAscendingTests
         Assert.Equal(bytes.Length - consumed, reader.Remaining);
     }
 
-    private static Exception? ReadFailure<T, F>(ref ApexSpanReader reader, ref NullReferenceTracker tracker, ref TrustedSecurityGuard guard)
-        where F : IApexFormatter<T>
+    private static Exception? ReadFailure<T, F>(ref SpanReader reader, ref NullReferenceTracker tracker, ref TrustedSecurityGuard guard)
+        where F : IFormatter<T>
     {
         try { SortedDictionaryFormatter<int, T, ScalarFormatter<int>, F>.Read(ref reader, ref tracker, ref guard); }
         catch (Exception ex) { return ex; }
@@ -159,7 +159,7 @@ public class SortedDictionaryAscendingTests
 
     private static Exception LegacyFailure(byte[] bytes, out int consumed)
     {
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         var result = new SortedDictionary<int, AscendingValue>();
@@ -198,7 +198,7 @@ public class SortedDictionaryAscendingTests
     }
 }
 
-[ApexPackable]
+[Packable]
 internal partial class AscendingValue
 {
     public int A;

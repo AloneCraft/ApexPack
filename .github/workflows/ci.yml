@@ -77,12 +77,16 @@ jobs:
         shell: pwsh
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-        run: ./tools/Test-NuGetPackages.ps1 -Version $env:PACKAGE_VERSION -OutputDirectory artifacts/ci/packages
+        run: |
+          ./tools/Test-NuGetPackages.ps1 -Version $env:PACKAGE_VERSION -OutputDirectory artifacts/ci/packages
+          Compress-Archive -Path artifacts/ci/packages/*.nupkg -DestinationPath "artifacts/ci/packages/ApexPack-$env:PACKAGE_VERSION.zip" -Force
       - name: Upload verified packages
         uses: actions/upload-artifact@v4
         with:
           name: nuget-${{ steps.version.outputs.value }}
-          path: artifacts/ci/packages/*.nupkg
+          path: |
+            artifacts/ci/packages/*.nupkg
+            artifacts/ci/packages/*.zip
           if-no-files-found: error
 
   release:
@@ -104,4 +108,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" packages/*.nupkg --verify-tag --generate-notes
+          gh release create "$GITHUB_REF_NAME" packages/*.nupkg packages/*.zip --verify-tag --generate-notes

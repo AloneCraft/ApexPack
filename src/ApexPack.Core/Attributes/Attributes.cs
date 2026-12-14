@@ -2,8 +2,8 @@ using System;
 
 namespace ApexPack;
 
-/// <summary>[ApexPackable] 型の直列化方法。</summary>
-public enum ApexGenerateType
+/// <summary>[Packable] 型の直列化方法。</summary>
+public enum GenerateType
 {
     /// <summary>メンバーを直列化する(既定)。</summary>
     Object = 0,
@@ -19,7 +19,7 @@ public enum ApexGenerateType
 /// ApexPack で直列化する型(class / struct / record / interface)に付ける。型は partial であること。
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited = false, AllowMultiple = false)]
-public sealed class ApexPackableAttribute : Attribute
+public sealed class PackableAttribute : Attribute
 {
     /// <summary>
     /// true にすると、この型をルートとして直列化するときに参照追跡(循環参照・共有インスタンスの保持)を自動で有効にする。
@@ -28,7 +28,7 @@ public sealed class ApexPackableAttribute : Attribute
     public bool PreserveReferences { get; set; } = false;
 
     /// <summary>直列化方法。</summary>
-    public ApexGenerateType GenerateType { get; set; } = ApexGenerateType.Object;
+    public GenerateType GenerateType { get; set; } = GenerateType.Object;
 
     /// <summary>
     /// 予約。スキーマのバージョン耐性は現在サポートしていない(true にするとコンパイル診断 APX008)。
@@ -40,12 +40,12 @@ public sealed class ApexPackableAttribute : Attribute
 /// 多態(抽象クラス・インターフェース)の具象型とタグを登録する。タグはワイヤ上の識別子なので変更しないこと。
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface, Inherited = false, AllowMultiple = true)]
-public sealed class ApexUnionAttribute : Attribute
+public sealed class UnionAttribute : Attribute
 {
     public ushort Tag { get; }
     public Type DerivedType { get; }
 
-    public ApexUnionAttribute(ushort tag, Type derivedType)
+    public UnionAttribute(ushort tag, Type derivedType)
     {
         Tag = tag;
         DerivedType = derivedType;
@@ -54,13 +54,13 @@ public sealed class ApexUnionAttribute : Attribute
 
 /// <summary>このメンバーを直列化しない。</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
-public sealed class ApexIgnoreAttribute : Attribute
+public sealed class IgnoreAttribute : Attribute
 {
 }
 
 /// <summary>非公開のフィールド・プロパティを直列化対象に含める。</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
-public sealed class ApexIncludeAttribute : Attribute
+public sealed class IncludeAttribute : Attribute
 {
 }
 
@@ -68,11 +68,11 @@ public sealed class ApexIncludeAttribute : Attribute
 /// メンバーの順序を指定する。1 つでも指定したら全メンバーに指定すること。未指定なら宣言順(基底クラスが先)。
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
-public sealed class ApexOrderAttribute : Attribute
+public sealed class OrderAttribute : Attribute
 {
     public int Order { get; }
 
-    public ApexOrderAttribute(int order)
+    public OrderAttribute(int order)
     {
         Order = order;
     }
@@ -80,19 +80,19 @@ public sealed class ApexOrderAttribute : Attribute
 
 /// <summary>逆直列化に使うコンストラクタ。引数名はメンバー名と(大文字小文字を無視して)一致させる。</summary>
 [AttributeUsage(AttributeTargets.Constructor, Inherited = false, AllowMultiple = false)]
-public sealed class ApexConstructorAttribute : Attribute
+public sealed class ConstructorAttribute : Attribute
 {
 }
 
 /// <summary>
-/// このメンバーに独自フォーマッタを使う。<paramref name="formatterType"/> は <see cref="IApexFormatter{T}"/> を実装する構造体。
+/// このメンバーに独自フォーマッタを使う。<paramref name="formatterType"/> は <see cref="IFormatter{T}"/> を実装する構造体。
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
-public sealed class ApexFormatterAttribute : Attribute
+public sealed class FormatterAttribute : Attribute
 {
     public Type FormatterType { get; }
 
-    public ApexFormatterAttribute(Type formatterType)
+    public FormatterAttribute(Type formatterType)
     {
         FormatterType = formatterType;
     }
@@ -100,13 +100,13 @@ public sealed class ApexFormatterAttribute : Attribute
 
 /// <summary>直列化の直前に呼ぶ(引数なし、インスタンスまたは static)。</summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
-public sealed class ApexOnSerializingAttribute : Attribute
+public sealed class OnSerializingAttribute : Attribute
 {
 }
 
 /// <summary>直列化の直後に呼ぶ(引数なし、インスタンスまたは static)。</summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
-public sealed class ApexOnSerializedAttribute : Attribute
+public sealed class OnSerializedAttribute : Attribute
 {
 }
 
@@ -114,12 +114,12 @@ public sealed class ApexOnSerializedAttribute : Attribute
 /// 逆直列化の直前に呼ぶ(引数なし)。インスタンスメソッドは、引数なしコンストラクタで先に生成できる型でだけ使える。
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
-public sealed class ApexOnDeserializingAttribute : Attribute
+public sealed class OnDeserializingAttribute : Attribute
 {
 }
 
 /// <summary>逆直列化の直後に呼ぶ(引数なし、インスタンスまたは static)。</summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
-public sealed class ApexOnDeserializedAttribute : Attribute
+public sealed class OnDeserializedAttribute : Attribute
 {
 }

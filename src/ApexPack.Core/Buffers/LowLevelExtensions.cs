@@ -6,7 +6,7 @@ namespace ApexPack.Buffers;
 /// <summary>
 /// 手書きのフォーマッタ向けの低レベル操作(可変長整数、オブジェクトヘッダー、null の確認)。符号化は ApexPack 形式(docs/WireFormat.md)。
 /// </summary>
-public static class ApexLowLevelExtensions
+public static class LowLevelExtensions
 {
     // ================= 可変長整数: 符号付きは ZigZag、続けて 7 ビットずつ下位から(最上位ビットが継続の印) =================
 
@@ -18,7 +18,7 @@ public static class ApexLowLevelExtensions
 
     /// <summary>符号なしの可変長整数を書く(1〜10 バイト)。</summary>
     public static void WriteVarUInt<TWriter>(ref this TWriter writer, ulong value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         if (value < 0x80)
         {
@@ -39,11 +39,11 @@ public static class ApexLowLevelExtensions
     /// <summary>符号付きの可変長整数を書く(ZigZag で小さな負数も短くなる)。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteVarInt<TWriter>(ref this TWriter writer, long value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         => writer.WriteVarUInt(ZigZag(value));
 
     public static ulong ReadVarUInt<TReader>(ref this TReader reader)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         ulong result = 0;
         for (int shift = 0; shift < 70; shift += 7)
@@ -53,19 +53,19 @@ public static class ApexLowLevelExtensions
             result |= (ulong)(b & 0x7F) << shift;
             if ((b & 0x80) == 0) return result;
         }
-        throw new ApexSecurityException("Malformed variable-length integer.");
+        throw new PackSecurityException("Malformed variable-length integer.");
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long ReadVarInt<TReader>(ref this TReader reader)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         => UnZigZag(reader.ReadVarUInt());
 
     // ================= オブジェクトヘッダー: 1 バイト。0 = null、それ以外はメンバー数 + 1 =================
 
     /// <summary>オブジェクトのヘッダー(メンバー数 0〜254)を書く。</summary>
     public static void WriteObjectHeader<TWriter>(ref this TWriter writer, byte memberCount)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         if (memberCount == byte.MaxValue) throw new ArgumentOutOfRangeException(nameof(memberCount), "Member count must be 254 or less.");
         writer.GetSpanRef(1) = (byte)(memberCount + 1);
@@ -73,12 +73,12 @@ public static class ApexLowLevelExtensions
 
     /// <summary>null のオブジェクトヘッダーを書く。</summary>
     public static void WriteNullObjectHeader<TWriter>(ref this TWriter writer)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         => writer.GetSpanRef(1) = 0;
 
     /// <summary>オブジェクトのヘッダーを読む。null なら false。</summary>
     public static bool TryReadObjectHeader<TReader>(ref this TReader reader, out byte memberCount)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         byte header = reader.GetSpanRef(1);
         memberCount = header == 0 ? (byte)0 : (byte)(header - 1);
@@ -87,12 +87,12 @@ public static class ApexLowLevelExtensions
 
     /// <summary>次のオブジェクトヘッダー・コレクションヘッダーが null なら true(読み進めない)。</summary>
     public static bool PeekIsNull<TReader>(ref this TReader reader)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         => reader.PeekByte() == 0;
 
     /// <summary>コレクションの件数ヘッダーを読む。null なら false。</summary>
     public static bool TryReadCollectionHeader<TReader>(ref this TReader reader, out int length)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         var guard = new TrustedSecurityGuard();
         length = reader.ReadCollectionHeader(ref guard);

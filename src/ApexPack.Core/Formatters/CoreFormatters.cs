@@ -9,77 +9,77 @@ namespace ApexPack;
 /// <summary>
 /// 既知のスカラー型(プリミティブ、enum、日時、Guid、decimal、Half、Int128、数値ベクトルなど)。固定長・LE 正規形。
 /// </summary>
-public readonly struct ScalarFormatter<T> : IApexFormatter<T> where T : unmanaged
+public readonly struct ScalarFormatter<T> : IFormatter<T> where T : unmanaged
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexWire.Write(ref writer.GetSpanRef(ApexWire.SizeOf<T>()), value, TWriter.IsHostLittleEndian);
+        => Wire.Write(ref writer.GetSpanRef(Wire.SizeOf<T>()), value, TWriter.IsHostLittleEndian);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        => ApexWire.Read<T>(in reader.GetSpanRef(ApexWire.SizeOf<T>()), TReader.IsHostLittleEndian);
+        => Wire.Read<T>(in reader.GetSpanRef(Wire.SizeOf<T>()), TReader.IsHostLittleEndian);
 
     public static int FixedSize
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexWire.SizeOf<T>();
+        get => Wire.SizeOf<T>();
     }
 
     public static bool IsRawLayout
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexWire.IsRawLayout<T>();
+        get => Wire.IsRawLayout<T>();
     }
 
     public static int MinWireSize
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => ApexWire.SizeOf<T>();
+        get => Wire.SizeOf<T>();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteFixed(ref byte destination, scoped in T value, bool littleEndian)
-        => ApexWire.Write(ref destination, value, littleEndian);
+        => Wire.Write(ref destination, value, littleEndian);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T ReadFixed(ref readonly byte source, bool littleEndian)
-        => ApexWire.Read<T>(in source, littleEndian);
+        => Wire.Read<T>(in source, littleEndian);
 }
 
 /// <summary>文字列(null はヘッダー 0 で表すので追加コストなし)。</summary>
-public readonly struct StringFormatter : IApexFormatter<string?>
+public readonly struct StringFormatter : IFormatter<string?>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in string? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexStringCodec.Write(ref writer, value);
+        => StringCodec.Write(ref writer, value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        => ApexStringCodec.Read(ref reader);
+        => StringCodec.Read(ref reader);
 }
 
-/// <summary>[ApexPackable] 型(null を取り得る位置)。</summary>
-public readonly struct PackableFormatter<T> : IApexFormatter<T> where T : ISerializePackable<T>
+/// <summary>[Packable] 型(null を取り得る位置)。</summary>
+public readonly struct PackableFormatter<T> : IFormatter<T> where T : ISerializePackable<T>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => T.SerializeWithTracker(ref writer, in value, ref tracker);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -106,18 +106,18 @@ public readonly struct PackableFormatter<T> : IApexFormatter<T> where T : ISeria
     public static T ReadFixed(ref readonly byte source, bool littleEndian) => T.ReadFixed(in source, littleEndian);
 }
 
-/// <summary>[ApexPackable] 型(null を取らない位置。クラスでも null 表現を書かない)。</summary>
-public readonly struct PackableNonNullFormatter<T> : IApexFormatter<T> where T : ISerializePackable<T>
+/// <summary>[Packable] 型(null を取らない位置。クラスでも null 表現を書かない)。</summary>
+public readonly struct PackableNonNullFormatter<T> : IFormatter<T> where T : ISerializePackable<T>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => T.SerializeNonNull(ref writer, in value, ref tracker);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -141,13 +141,13 @@ public readonly struct PackableNonNullFormatter<T> : IApexFormatter<T> where T :
 }
 
 /// <summary>Nullable&lt;T&gt;(コレクション要素などの単独位置用。1 バイトの有無 + 値)。</summary>
-public readonly struct NullableFormatter<T, TFormatter> : IApexFormatter<T?>
+public readonly struct NullableFormatter<T, TFormatter> : IFormatter<T?>
     where T : struct
-    where TFormatter : IApexFormatter<T>
+    where TFormatter : IFormatter<T>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (!value.HasValue)
@@ -162,7 +162,7 @@ public readonly struct NullableFormatter<T, TFormatter> : IApexFormatter<T?>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -172,13 +172,13 @@ public readonly struct NullableFormatter<T, TFormatter> : IApexFormatter<T?>
 }
 
 /// <summary>KeyValuePair&lt;TKey, TValue&gt;。</summary>
-public readonly struct KeyValuePairFormatter<TKey, TValue, TKeyFormatter, TValueFormatter> : IApexFormatter<KeyValuePair<TKey, TValue>>
-    where TKeyFormatter : IApexFormatter<TKey>
-    where TValueFormatter : IApexFormatter<TValue>
+public readonly struct KeyValuePairFormatter<TKey, TValue, TKeyFormatter, TValueFormatter> : IFormatter<KeyValuePair<TKey, TValue>>
+    where TKeyFormatter : IFormatter<TKey>
+    where TValueFormatter : IFormatter<TValue>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in KeyValuePair<TKey, TValue> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         TKey key = value.Key;
@@ -189,7 +189,7 @@ public readonly struct KeyValuePairFormatter<TKey, TValue, TKeyFormatter, TValue
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static KeyValuePair<TKey, TValue> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -215,11 +215,11 @@ public readonly struct KeyValuePairFormatter<TKey, TValue, TKeyFormatter, TValue
 }
 
 /// <summary>Lazy&lt;T&gt;(書き込み時に値を評価する)。</summary>
-public readonly struct LazyFormatter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T, TFormatter> : IApexFormatter<Lazy<T>?>
-    where TFormatter : IApexFormatter<T>
+public readonly struct LazyFormatter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T, TFormatter> : IFormatter<Lazy<T>?>
+    where TFormatter : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Lazy<T>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null)
@@ -233,7 +233,7 @@ public readonly struct LazyFormatter<[DynamicallyAccessedMembers(DynamicallyAcce
     }
 
     public static Lazy<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {

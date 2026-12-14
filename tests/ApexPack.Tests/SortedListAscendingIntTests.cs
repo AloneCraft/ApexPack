@@ -24,27 +24,27 @@ public class SortedListAscendingIntTests
                 _ when i == count - 1 => int.MaxValue,
                 _ => i - 512,
             }, int.MinValue + i);
-        byte[] bytes = ApexPackSerializer.Serialize(input);
-        Assert.Equal(ApexPackSerializer.Serialize(new Dictionary<int, int>(input)), bytes);
+        byte[] bytes = Serializer.Serialize(input);
+        Assert.Equal(Serializer.Serialize(new Dictionary<int, int>(input)), bytes);
         Assert.Equal(HeaderBytes + count * PairBytes, bytes.Length);
         Assert.Equal(int.MinValue, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderBytes)));
         Assert.Equal(int.MinValue, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(HeaderBytes + sizeof(int))));
 
-        var result = ApexPackSerializer.Deserialize<SortedList<int, int>>([.. bytes, 42], out int consumed);
+        var result = Serializer.Deserialize<SortedList<int, int>>([.. bytes, 42], out int consumed);
         Assert.Equal(bytes.Length, consumed);
         Assert.Equal(input.ToArray(), result.ToArray());
         Assert.Same(Comparer<int>.Default, result.Comparer);
         Assert.True(result.Remove(0));
         result.Add(0, input[0]);
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(result));
+        Assert.Equal(bytes, Serializer.Serialize(result));
     }
 
     [Fact]
     public void NullAndEmptyConsumeOneByte()
     {
-        Assert.Null(ApexPackSerializer.Deserialize<SortedList<int, int>>([0, 42], out int consumed));
+        Assert.Null(Serializer.Deserialize<SortedList<int, int>>([0, 42], out int consumed));
         Assert.Equal(1, consumed);
-        Assert.Empty(ApexPackSerializer.Deserialize<SortedList<int, int>>([1, 42], out consumed));
+        Assert.Empty(Serializer.Deserialize<SortedList<int, int>>([1, 42], out consumed));
         Assert.Equal(1, consumed);
     }
 
@@ -54,8 +54,8 @@ public class SortedListAscendingIntTests
         var source = new Dictionary<int, int>(Count);
         for (int i = Count - 1; i >= 0; i--)
             source.Add(i, -i);
-        byte[] bytes = ApexPackSerializer.Serialize(source);
-        var result = ApexPackSerializer.Deserialize<SortedList<int, int>>(bytes, out int consumed);
+        byte[] bytes = Serializer.Serialize(source);
+        var result = Serializer.Deserialize<SortedList<int, int>>(bytes, out int consumed);
         Assert.Equal(bytes.Length, consumed);
         Assert.Equal(source.OrderBy(pair => pair.Key).ToArray(), result.ToArray());
     }
@@ -67,13 +67,13 @@ public class SortedListAscendingIntTests
         for (int i = 0; i < Count; i++)
             input.Add(i, int.MinValue + i);
 
-        byte[] expected = ApexPackSerializer.Serialize(new Dictionary<int, int>(input));
+        byte[] expected = Serializer.Serialize(new Dictionary<int, int>(input));
         Assert.Equal(HeaderBytes + Count * PairBytes, expected.Length);
         Assert.Equal(Count - 1, BinaryPrimitives.ReadInt32LittleEndian(expected.AsSpan(HeaderBytes)));
-        Assert.Equal(expected, ApexPackSerializer.Serialize(input));
+        Assert.Equal(expected, Serializer.Serialize(input));
 
         var destination = new byte[expected.Length];
-        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(destination.AsSpan(), input));
+        Assert.Equal(expected.Length, Serializer.Serialize(destination.AsSpan(), input));
         Assert.Equal(expected, destination);
     }
 
@@ -86,12 +86,12 @@ public class SortedListAscendingIntTests
     {
         byte[] bytes = CreateAscendingWire();
         bytes.AsSpan(HeaderBytes, sizeof(int)).CopyTo(bytes.AsSpan(HeaderBytes + index * PairBytes, sizeof(int)));
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         Assert.IsType<ArgumentException>(ReadFailure(ref reader));
         Assert.Equal(HeaderBytes + (index + 1) * PairBytes, reader.Consumed);
 
         int publicConsumed = -42;
-        Assert.Throws<ArgumentException>(() => ApexPackSerializer.Deserialize<SortedList<int, int>>(bytes, out publicConsumed));
+        Assert.Throws<ArgumentException>(() => Serializer.Deserialize<SortedList<int, int>>(bytes, out publicConsumed));
         Assert.Equal(-42, publicConsumed);
     }
 
@@ -99,15 +99,15 @@ public class SortedListAscendingIntTests
     public void TruncationAndSafeLimitsRejectTheBody()
     {
         byte[] bytes = CreateAscendingWire();
-        var reader = new ApexSpanReader(bytes.AsSpan(0, bytes.Length - 1));
-        Assert.IsType<ApexSecurityException>(ReadFailure(ref reader));
+        var reader = new SpanReader(bytes.AsSpan(0, bytes.Length - 1));
+        Assert.IsType<PackSecurityException>(ReadFailure(ref reader));
         Assert.Equal(HeaderBytes, reader.Consumed);
 
-        var collectionLimit = new ApexSecurityOptions { MaxCollectionLength = Count - 1 };
-        var totalLimit = new ApexSecurityOptions { MaxCollectionLength = Count, MaxTotalElements = Count - 1 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<SortedList<int, int>>(bytes, in collectionLimit));
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<SortedList<int, int>>(bytes, in totalLimit));
-        Assert.Equal(Count, ApexPackSerializer.DeserializeSafe<SortedList<int, int>>(bytes, ApexSecurityOptions.Default).Count);
+        var collectionLimit = new SecurityOptions { MaxCollectionLength = Count - 1 };
+        var totalLimit = new SecurityOptions { MaxCollectionLength = Count, MaxTotalElements = Count - 1 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<SortedList<int, int>>(bytes, in collectionLimit));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<SortedList<int, int>>(bytes, in totalLimit));
+        Assert.Equal(Count, Serializer.DeserializeSafe<SortedList<int, int>>(bytes, SecurityOptions.Default).Count);
     }
 
     private static byte[] CreateAscendingWire()
@@ -115,10 +115,10 @@ public class SortedListAscendingIntTests
         var input = new SortedList<int, int>(Count);
         for (int i = 0; i < Count; i++)
             input.Add(i, -i);
-        return ApexPackSerializer.Serialize(input);
+        return Serializer.Serialize(input);
     }
 
-    private static Exception? ReadFailure(ref ApexSpanReader reader)
+    private static Exception? ReadFailure(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();

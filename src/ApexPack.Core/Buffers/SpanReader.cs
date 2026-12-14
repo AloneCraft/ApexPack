@@ -7,7 +7,7 @@ namespace ApexPack.Buffers;
 /// <summary>
 /// <see cref="ReadOnlySpan{T}"/> から読む reader。範囲外は <see cref="InvalidOperationException"/>。
 /// </summary>
-public ref struct ApexSpanReader : IApexBufferReader
+public ref struct SpanReader : IPackBufferReader
 {
     private ref byte _current;
     private int _remaining;
@@ -16,7 +16,7 @@ public ref struct ApexSpanReader : IApexBufferReader
     public static bool IsHostLittleEndian => BitConverter.IsLittleEndian;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ApexSpanReader(ReadOnlySpan<byte> source)
+    public SpanReader(ReadOnlySpan<byte> source)
     {
         _current = ref MemoryMarshal.GetReference(source);
         _remaining = source.Length;
@@ -33,7 +33,7 @@ public ref struct ApexSpanReader : IApexBufferReader
         uint header;
         if (_remaining >= 3 && _current == 0xFD)
         {
-            header = ApexWire.ReadUInt16(in Unsafe.Add(ref _current, 1), IsHostLittleEndian);
+            header = Wire.ReadUInt16(in Unsafe.Add(ref _current, 1), IsHostLittleEndian);
             _current = ref Unsafe.Add(ref _current, 3);
             _remaining -= 3;
         }
@@ -51,7 +51,7 @@ public ref struct ApexSpanReader : IApexBufferReader
         uint count = header - 1;
         ulong bytes = (ulong)count * (uint)elementSize;
         if (bytes > (uint)_remaining || count > int.MaxValue)
-            ApexThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
+            ThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
 
         body = MemoryMarshal.CreateReadOnlySpan(in _current, (int)bytes);
         _current = ref Unsafe.Add(ref _current, (int)bytes);
@@ -91,7 +91,7 @@ public ref struct ApexSpanReader : IApexBufferReader
             header = Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref source, 1));
             headerSize = 3;
         }
-        else if (header > ApexWire.CompactOneByteMax)
+        else if (header > Wire.CompactOneByteMax)
         {
             return false;
         }
@@ -118,7 +118,7 @@ public ref struct ApexSpanReader : IApexBufferReader
 
         ref byte header = ref _current;
         if (header != 0xFD) return false;
-        int length = ApexWire.ReadUInt16(in Unsafe.Add(ref header, 1), IsHostLittleEndian) - 1;
+        int length = Wire.ReadUInt16(in Unsafe.Add(ref header, 1), IsHostLittleEndian) - 1;
         if (length <= 0) return false;
 
         ulong bytes = (ulong)(uint)length * (uint)elementSize;
@@ -143,7 +143,7 @@ public ref struct ApexSpanReader : IApexBufferReader
         ref byte header = ref _current;
         int headerSize;
         int length;
-        if (header is > 1 and <= (byte)ApexWire.CompactOneByteMax)
+        if (header is > 1 and <= (byte)Wire.CompactOneByteMax)
         {
             headerSize = 1;
             length = header - 1;
@@ -152,7 +152,7 @@ public ref struct ApexSpanReader : IApexBufferReader
         {
             if (header != 0xFD || remaining < 3) return false;
             headerSize = 3;
-            length = ApexWire.ReadUInt16(in Unsafe.Add(ref header, 1), IsHostLittleEndian) - 1;
+            length = Wire.ReadUInt16(in Unsafe.Add(ref header, 1), IsHostLittleEndian) - 1;
         }
         if (length <= 0) return false;
 
@@ -271,15 +271,15 @@ public ref struct ApexSpanReader : IApexBufferReader
 }
 
 /// <summary>
-/// <see cref="ApexBigEndianSimWriter"/> の出力を読む reader(反転経路の検証用)。
+/// <see cref="BigEndianSimWriter"/> の出力を読む reader(反転経路の検証用)。
 /// </summary>
-public ref struct ApexBigEndianSimReader : IApexBufferReader
+public ref struct BigEndianSimReader : IPackBufferReader
 {
-    private ApexSpanReader _inner;
+    private SpanReader _inner;
 
     public static bool IsHostLittleEndian => false;
 
-    public ApexBigEndianSimReader(ReadOnlySpan<byte> source) => _inner = new ApexSpanReader(source);
+    public BigEndianSimReader(ReadOnlySpan<byte> source) => _inner = new SpanReader(source);
 
     public readonly int Consumed => _inner.Consumed;
     public readonly int Remaining => _inner.Remaining;

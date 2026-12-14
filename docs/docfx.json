@@ -19,18 +19,18 @@
   ],
   "build": {
     "content": [
-      "index.md",
-      "quickstart.md",
-      "performance.md",
-      "benchmark-results.md",
       "WireFormat.md",
       "toc.yml",
       "api/index.md",
       "api/*.yml"
     ],
     "resource": [
-      "images/*.png",
+      "index.html",
+      "app.js",
+      "styles.css",
       "data/*.csv",
+      "data/*.json",
+      "demo/index.html",
       "examples/QuickStart.cs"
     ],
     "output": "_site",

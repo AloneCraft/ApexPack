@@ -9,21 +9,21 @@ namespace ApexPack.Tests;
 public class GeneratorAttributeDiagnosticTests
 {
     [Theory]
-    [InlineData("APX015", "[ApexPackable] partial class C { [ApexIgnore, ApexInclude] public int X; }", "ApexInclude")]
-    [InlineData("APX015", "[ApexPackable] partial class C { [ApexInclude, ApexIgnore] private int X { get; set; } }", "ApexInclude")]
-    [InlineData("APX016", "[ApexPackable] partial class C { [ApexConstructor] public C() {} [ApexConstructor] public C(int x) {} }", "ApexConstructor")]
-    [InlineData("APX017", "[ApexPackable] partial class C { [ApexOnSerializing] void M(int x) {} }", "ApexOnSerializing")]
-    [InlineData("APX017", "[ApexPackable] partial class C { [ApexOnSerialized] static void M(int x) {} }", "ApexOnSerialized")]
-    [InlineData("APX017", "[ApexPackable] partial class C { [ApexOnDeserializing] static void M(int x) {} }", "ApexOnDeserializing")]
-    [InlineData("APX017", "[ApexPackable] partial class C { [ApexOnDeserialized] void M(int x) {} }", "ApexOnDeserialized")]
-    [InlineData("APX018", "[ApexPackable(GenerateType = ApexGenerateType.Collection), ApexUnion(0, typeof(Child))] partial interface C {} sealed class Child : C {}",
-        "GenerateType = ApexGenerateType.Collection")]
-    [InlineData("APX018", "[ApexPackable(GenerateType = ApexGenerateType.Collection), ApexUnion(0, typeof(Child))] abstract partial class C {} sealed class Child : C {}",
-        "GenerateType = ApexGenerateType.Collection")]
-    [InlineData("APX019", "[ApexPackable, ApexUnion(0, typeof(string))] abstract partial class C {}", "typeof(string)")]
-    [InlineData("APX019", "[ApexPackable, ApexUnion(derivedType: typeof(Outsider), tag: 0)] partial interface C {} sealed class Outsider {}",
+    [InlineData("APX015", "[Packable] partial class C { [Ignore, Include] public int X; }", "Include")]
+    [InlineData("APX015", "[Packable] partial class C { [Include, Ignore] private int X { get; set; } }", "Include")]
+    [InlineData("APX016", "[Packable] partial class C { [Constructor] public C() {} [Constructor] public C(int x) {} }", "Constructor")]
+    [InlineData("APX017", "[Packable] partial class C { [OnSerializing] void M(int x) {} }", "OnSerializing")]
+    [InlineData("APX017", "[Packable] partial class C { [OnSerialized] static void M(int x) {} }", "OnSerialized")]
+    [InlineData("APX017", "[Packable] partial class C { [OnDeserializing] static void M(int x) {} }", "OnDeserializing")]
+    [InlineData("APX017", "[Packable] partial class C { [OnDeserialized] void M(int x) {} }", "OnDeserialized")]
+    [InlineData("APX018", "[Packable(GenerateType = GenerateType.Collection), Union(0, typeof(Child))] partial interface C {} sealed class Child : C {}",
+        "GenerateType = GenerateType.Collection")]
+    [InlineData("APX018", "[Packable(GenerateType = GenerateType.Collection), Union(0, typeof(Child))] abstract partial class C {} sealed class Child : C {}",
+        "GenerateType = GenerateType.Collection")]
+    [InlineData("APX019", "[Packable, Union(0, typeof(string))] abstract partial class C {}", "typeof(string)")]
+    [InlineData("APX019", "[Packable, Union(derivedType: typeof(Outsider), tag: 0)] partial interface C {} sealed class Outsider {}",
         "typeof(Outsider)")]
-    [InlineData("APX019", "[ApexPackable, ApexUnion(0, typeof(Outsider<>))] partial interface C<T> {} sealed class Outsider<T> {}",
+    [InlineData("APX019", "[Packable, Union(0, typeof(Outsider<>))] partial interface C<T> {} sealed class Outsider<T> {}",
         "typeof(Outsider<>)")]
     public void InvalidAttribute_ReportsErrorAtUserDeclaration(string expectedId, string declaration, string expectedSite)
     {
@@ -31,7 +31,7 @@ public class GeneratorAttributeDiagnosticTests
         var tree = CSharpSyntaxTree.ParseText(source, path: "UserModel.cs");
         string[] platformPaths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
         var references = platformPaths.Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll")
-            .Append(typeof(ApexPackableAttribute).Assembly.Location)
+            .Append(typeof(PackableAttribute).Assembly.Location)
             .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create("ApexPackDiagnosticFixture", [tree], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

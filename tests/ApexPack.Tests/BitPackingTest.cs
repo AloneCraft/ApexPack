@@ -22,7 +22,7 @@ public class BitPackingTest
             OptionalString2 = null
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(entity);
+        byte[] bytes = Serializer.Serialize(entity);
 
         // 期待サイズ:
         // マスク 2 バイト(非 null の印 1 ビット + bool 4 + int? 2 + string? 2 = 9 ビット)。印があるので null 用のタグは不要
@@ -31,7 +31,7 @@ public class BitPackingTest
         // 合計 2 + 4 = 6 バイト
         Assert.Equal(6, bytes.Length);
 
-        var deserialized = ApexPackSerializer.Deserialize<BitPackedEntity>(bytes);
+        var deserialized = Serializer.Deserialize<BitPackedEntity>(bytes);
         Assert.Equal(100, deserialized.Id);
         Assert.False(deserialized.Flag1);
         Assert.False(deserialized.Flag2);
@@ -59,8 +59,8 @@ public class BitPackingTest
             OptionalString2 = "BitPacked!"
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(entity);
-        var deserialized = ApexPackSerializer.Deserialize<BitPackedEntity>(bytes);
+        byte[] bytes = Serializer.Serialize(entity);
+        var deserialized = Serializer.Deserialize<BitPackedEntity>(bytes);
 
         Assert.Equal(200, deserialized.Id);
         Assert.True(deserialized.Flag1);

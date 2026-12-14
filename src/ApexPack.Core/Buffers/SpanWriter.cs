@@ -7,7 +7,7 @@ namespace ApexPack.Buffers;
 /// <summary>
 /// 固定長の <see cref="Span{T}"/> へ書き込む writer。容量不足は <see cref="InvalidOperationException"/>。
 /// </summary>
-public ref struct ApexSpanWriter : IApexBufferWriter
+public ref struct SpanWriter : IPackBufferWriter
 {
     private ref byte _current;
     private int _remaining;
@@ -16,7 +16,7 @@ public ref struct ApexSpanWriter : IApexBufferWriter
     public static bool IsHostLittleEndian => BitConverter.IsLittleEndian;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ApexSpanWriter(Span<byte> destination)
+    public SpanWriter(Span<byte> destination)
     {
         _current = ref MemoryMarshal.GetReference(destination);
         _remaining = destination.Length;
@@ -74,15 +74,15 @@ public ref struct ApexSpanWriter : IApexBufferWriter
 
 /// <summary>
 /// ワイヤ形式の反転経路を LE 機で検証するための writer。ネイティブ表現を BE とみなすため、
-/// 出力は正規形の各数値フィールドをバイト反転したものになる。<see cref="ApexBigEndianSimReader"/> で往復できる。
+/// 出力は正規形の各数値フィールドをバイト反転したものになる。<see cref="BigEndianSimReader"/> で往復できる。
 /// </summary>
-public ref struct ApexBigEndianSimWriter : IApexBufferWriter
+public ref struct BigEndianSimWriter : IPackBufferWriter
 {
-    private ApexSpanWriter _inner;
+    private SpanWriter _inner;
 
     public static bool IsHostLittleEndian => false;
 
-    public ApexBigEndianSimWriter(Span<byte> destination) => _inner = new ApexSpanWriter(destination);
+    public BigEndianSimWriter(Span<byte> destination) => _inner = new SpanWriter(destination);
 
     public readonly int BytesWritten => _inner.BytesWritten;
     public readonly ReadOnlySpan<byte> WrittenSpan => _inner.WrittenSpan;

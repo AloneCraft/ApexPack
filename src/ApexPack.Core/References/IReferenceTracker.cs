@@ -312,7 +312,7 @@ internal static class TrackerArrays
 /// <summary>
 /// 参照追跡時のヘッダー。CompactUInt で 0 = null、1 = 新規インスタンス、n ≥ 2 = ID (n − 2) への後方参照。
 /// </summary>
-public static class ApexReferenceHeader
+public static class ReferenceHeader
 {
     public const uint Null = 0;
     public const uint NewInstance = 1;
@@ -320,7 +320,7 @@ public static class ApexReferenceHeader
     /// <summary>ヘッダーを書く。続けて本体を書くべきなら true。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Write<TWriter, TTracker>(ref TWriter writer, object? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null)
@@ -354,7 +354,7 @@ public static class ApexReferenceHeader
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Read<TReader, TTracker>(ref TReader reader, ref TTracker tracker, out uint newId, out object? existing)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         uint header = reader.ReadCompactUInt();
@@ -372,7 +372,7 @@ public static class ApexReferenceHeader
         }
         if (!tracker.TryGetObject(header - 2, out existing))
         {
-            ApexThrowHelper.ThrowInvalidBackReference(header - 2);
+            ThrowHelper.ThrowInvalidBackReference(header - 2);
         }
         return false;
     }

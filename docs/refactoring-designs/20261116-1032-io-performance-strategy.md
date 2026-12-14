@@ -6,9 +6,9 @@
 
 ## 現状の観察
 
-- `SerializeAsync(Stream)` は結果全体を `byte[]` に作ってから書く。一般の `DeserializeAsync(Stream)` は末尾まで `MemoryStream` に読み込む。バッファを公開する `MemoryStream` には、既存領域を読み、消費した分だけ位置を進める経路がある。 [ApexPackSerializer.cs](../../src/ApexPack.Core/ApexPackSerializer.cs#L163)
-- `IBufferWriter<byte>` への直接書き込みがある。複数セグメントの `ReadOnlySequence<byte>` は、全体をプールした連続領域にコピーしてから復元する。 [ApexPackSerializer.cs](../../src/ApexPack.Core/ApexPackSerializer.cs#L148) · [分割入力の実装](../../src/ApexPack.Core/ApexPackSerializer.cs#L196)
-- 固定長配列は本体全体の連続領域を要求する。書き込み先をPipeにしても、この経路では大きな連続領域が必要になる。MemoryPack互換層のストリームAPIも、要素やバイト列を全体分保持する。 [配列フォーマッタ](../../src/ApexPack.Core/Formatters/ApexSequence.cs#L54) · [MemoryPack互換層](../../src/ApexPack.MemoryPackCompat/Extras.cs#L10)
+- `SerializeAsync(Stream)` は結果全体を `byte[]` に作ってから書く。一般の `DeserializeAsync(Stream)` は末尾まで `MemoryStream` に読み込む。バッファを公開する `MemoryStream` には、既存領域を読み、消費した分だけ位置を進める経路がある。 [Serializer.cs](../../src/ApexPack.Core/Serializer.cs#L163)
+- `IBufferWriter<byte>` への直接書き込みがある。複数セグメントの `ReadOnlySequence<byte>` は、全体をプールした連続領域にコピーしてから復元する。 [Serializer.cs](../../src/ApexPack.Core/Serializer.cs#L148) · [分割入力の実装](../../src/ApexPack.Core/Serializer.cs#L196)
+- 固定長配列は本体全体の連続領域を要求する。書き込み先をPipeにしても、この経路では大きな連続領域が必要になる。MemoryPack互換層のストリームAPIも、要素やバイト列を全体分保持する。 [配列フォーマッタ](../../src/ApexPack.Core/Formatters/Sequence.cs#L54) · [MemoryPack互換層](../../src/ApexPack.MemoryPackCompat/Extras.cs#L10)
 
 ## 過去設計から引き継ぐ仕様
 

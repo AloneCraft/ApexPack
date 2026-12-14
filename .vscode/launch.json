@@ -40,6 +40,14 @@
             "cwd": "${workspaceFolder}/benchmarks/ApexPack.Benchmarks",
             "stopAtEntry": false,
             "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Launch GitHub Pages (Static HTML)",
+            "type": "pwa-msedge",
+            "request": "launch",
+            "preLaunchTask": "serve:github-pages",
+            "url": "http://localhost:5055/",
+            "webRoot": "${workspaceFolder}/docs/_site"
         }
     ]
 }

@@ -32,11 +32,11 @@ public class SegmentedArrayTests
 
         static void Check<T>(T[]? value)
         {
-            byte[] bytes = ApexPackSerializer.Serialize(value);
+            byte[] bytes = Serializer.Serialize(value);
             foreach (int at in Enumerable.Range(0, Math.Min(12, bytes.Length + 1)).Append(bytes.Length))
             {
                 var split = Segment.Split(bytes, at);
-                Assert.Equal(value, ApexPackSerializer.Deserialize<T[]?>(split));
+                Assert.Equal(value, Serializer.Deserialize<T[]?>(split));
             }
         }
     }
@@ -47,10 +47,10 @@ public class SegmentedArrayTests
         byte[][] inputs = [[], [0xFD], [0xFE, 2], [0xFF], [0xFE, 255, 255, 255, 255], [3, 1, 2]];
         foreach (var bytes in inputs)
         {
-            var expected = Record.Exception(() => ApexPackSerializer.Deserialize<int[]>(bytes));
+            var expected = Record.Exception(() => Serializer.Deserialize<int[]>(bytes));
             Assert.NotNull(expected);
             var split = Segment.Split(bytes, bytes.Length / 2);
-            var actual = Record.Exception(() => ApexPackSerializer.Deserialize<int[]>(split));
+            var actual = Record.Exception(() => Serializer.Deserialize<int[]>(split));
             Assert.Equal(expected.GetType(), actual?.GetType());
         }
     }

@@ -11,7 +11,7 @@ namespace MemoryPack;
 /// MemoryPack と同じ署名の入口。中身は ApexPack(ワイヤ形式も ApexPack)。
 /// </summary>
 /// <remarks>
-/// 対象外の機能は <see cref="ApexFeatureNotSupportedException"/>(機能名つき)を投げる:
+/// 対象外の機能は <see cref="FeatureNotSupportedException"/>(機能名つき)を投げる:
 /// 既存インスタンスへの上書き(参照型の ref 引数に値が入っている)、<see cref="MemoryPackSerializerOptions.Utf16"/>。
 /// 壊れた入力など ApexPack の例外は <see cref="MemoryPackSerializationException"/> に包む(MemoryPack と同じ例外で受けられるように)。
 /// </remarks>
@@ -24,7 +24,7 @@ public static class MemoryPackSerializer
         CheckOptions(options);
         try
         {
-            return ApexPackSerializer.SerializeByRef<T>(in value!);
+            return Serializer.SerializeByRef<T>(in value!);
         }
         catch (Exception e) when (ShouldWrap(e))
         {
@@ -39,8 +39,8 @@ public static class MemoryPackSerializer
         CheckOptions(options);
         try
         {
-            var writer = new ApexBufferWriterAdapter<TBufferWriter>(ref Unsafe.AsRef(in bufferWriter));
-            ApexFormatterCache<T>.Instance.WriteRoot(ref writer, in value!);
+            var writer = new BufferWriterAdapter<TBufferWriter>(ref Unsafe.AsRef(in bufferWriter));
+            FormatterCache<T>.Instance.WriteRoot(ref writer, in value!);
             writer.Flush();
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -55,7 +55,7 @@ public static class MemoryPackSerializer
         CheckOptions(writer.Options);
         try
         {
-            ApexFormatterCache<T>.Instance.WriteRoot(ref writer, in value!);
+            FormatterCache<T>.Instance.WriteRoot(ref writer, in value!);
         }
         catch (Exception e) when (ShouldWrap(e))
         {
@@ -77,7 +77,7 @@ public static class MemoryPackSerializer
         CheckOptions(options);
         try
         {
-            return ApexPackSerializer.Serialize(type, value);
+            return Serializer.Serialize(type, value);
         }
         catch (Exception e) when (ShouldWrap(e))
         {
@@ -105,7 +105,7 @@ public static class MemoryPackSerializer
     {
         try
         {
-            return ApexPackSerializer.Deserialize<T>(buffer);
+            return Serializer.Deserialize<T>(buffer);
         }
         catch (Exception e) when (ShouldWrap(e))
         {
@@ -118,7 +118,7 @@ public static class MemoryPackSerializer
         CheckOverwrite(value);
         try
         {
-            value = ApexFormatterCache<T>.Instance.Deserialize(buffer, out int consumed);
+            value = FormatterCache<T>.Instance.Deserialize(buffer, out int consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -183,7 +183,7 @@ public static class MemoryPackSerializer
         if (!type.IsValueType && value is not null) ApexCompatThrow.Overwrite();
         try
         {
-            value = ApexPackSerializer.Deserialize(type, buffer, out int consumed);
+            value = Serializer.Deserialize(type, buffer, out int consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -230,8 +230,8 @@ public static class MemoryPackSerializer
 
     /// <summary>ApexPack の入力エラーを MemoryPack の例外に包む。対象外の機能と利用者コードの例外はそのまま通す。</summary>
     private static bool ShouldWrap(Exception e)
-        => e is not ApexFeatureNotSupportedException and not MemoryPackSerializationException
-           && e is ApexSecurityException or InvalidOperationException or NotSupportedException or IndexOutOfRangeException or ArgumentOutOfRangeException;
+        => e is not FeatureNotSupportedException and not MemoryPackSerializationException
+           && e is PackSecurityException or InvalidOperationException or NotSupportedException or IndexOutOfRangeException or ArgumentOutOfRangeException;
 
     private static MemoryPackSerializationException Wrap(Exception e) => new(e.Message, e);
 }

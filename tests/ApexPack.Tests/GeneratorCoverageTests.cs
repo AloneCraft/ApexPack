@@ -12,7 +12,7 @@ namespace ApexPack.Tests;
 public class GeneratorCoverageTests
 {
     private static T Roundtrip<T>(T value) where T : ISerializePackable<T>
-        => ApexPackSerializer.Deserialize<T>(ApexPackSerializer.Serialize(value));
+        => Serializer.Deserialize<T>(Serializer.Serialize(value));
 
     [Fact]
     public void VariableStructRoot_WithFormatterMemberOrTypeName_RoundTrips()
@@ -92,7 +92,7 @@ public class GeneratorCoverageTests
     public void ExplicitOrder_DeterminesWireLayout()
     {
         // Second(=1) が先、First(=2) が後
-        byte[] bytes = ApexPackSerializer.Serialize(new Ordered { First = 1, Second = 2 });
+        byte[] bytes = Serializer.Serialize(new Ordered { First = 1, Second = 2 });
         Assert.Equal(new byte[] { 1, 2, 0, 0, 0, 1, 0, 0, 0 }, bytes);
     }
 
@@ -100,10 +100,10 @@ public class GeneratorCoverageTests
     public void Callbacks_AreInvoked()
     {
         var value = new WithCallbacks { Value = 1 };
-        var bytes = ApexPackSerializer.Serialize(value);
+        var bytes = Serializer.Serialize(value);
         Assert.Equal(new[] { "serializing", "serialized" }, value.Log);
         WithCallbacks.StaticLog.Clear();
-        var r = ApexPackSerializer.Deserialize<WithCallbacks>(bytes);
+        var r = Serializer.Deserialize<WithCallbacks>(bytes);
         Assert.Equal(new[] { "deserializing" }, WithCallbacks.StaticLog);
         Assert.Equal(new[] { "deserialized" }, r.Log);
     }
@@ -121,7 +121,7 @@ public class GeneratorCoverageTests
     {
         var r = Roundtrip(new WithCustomFormatter { Celsius = 21.5 });
         Assert.Equal(21.5, r.Celsius);
-        Assert.Equal(2, ApexPackSerializer.Serialize(new WithCustomFormatter { Celsius = 21.5 }).Length - 1); // 1 + short(2)
+        Assert.Equal(2, Serializer.Serialize(new WithCustomFormatter { Celsius = 21.5 }).Length - 1); // 1 + short(2)
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class GeneratorCoverageTests
         var a = new SelfLinked { Id = 1 };
         var b = new SelfLinked { Id = 2, Next = a };
         a.Next = b;
-        var r = ApexPackSerializer.Deserialize<SelfLinked>(ApexPackSerializer.Serialize(a));
+        var r = Serializer.Deserialize<SelfLinked>(Serializer.Serialize(a));
         Assert.Same(r, r.Next!.Next);
     }
 
@@ -138,7 +138,7 @@ public class GeneratorCoverageTests
     public void UnionWithDeeperDerivedType_MatchesMostDerived()
     {
         Animal value = new Puppy { Name = "pochi", Age = 1 };
-        var r = ApexPackSerializer.Deserialize<Animal>(ApexPackSerializer.Serialize(value));
+        var r = Serializer.Deserialize<Animal>(Serializer.Serialize(value));
         var puppy = Assert.IsType<Puppy>(r);
         Assert.Equal(1, puppy.Age);
     }
@@ -152,7 +152,7 @@ public class GeneratorCoverageTests
     }
 }
 
-[ApexPackable]
+[Packable]
 public partial class NestedCollections
 {
     public Dictionary<int, string>? IntToString { get; set; }
@@ -166,32 +166,32 @@ public partial class NestedCollections
 
 public partial class Outer
 {
-    [ApexPackable]
+    [Packable]
     public partial class Inner
     {
         public string Name { get; set; } = "";
     }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Box<T>
 {
     public T? Value { get; set; }
     public List<T>? Items { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial record PointRecord(int X, string Name);
 
-[ApexPackable]
+[Packable]
 public partial record struct SizeRecordStruct(int Width, int Height);
 
-[ApexPackable]
+[Packable]
 public partial class CtorSelected
 {
     public CtorSelected() => Label = "";
 
-    [ApexConstructor]
+    [Constructor]
     public CtorSelected(int id, string label)
     {
         Id = id;
@@ -203,118 +203,118 @@ public partial class CtorSelected
     public string Label { get; }
     public int Extra { get; set; }
 
-    [ApexIgnore]
+    [Ignore]
     public bool ConstructedByAttributeCtor { get; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class InitAndPrivate
 {
     public required string Required { get; init; }
     public int Init { get; init; }
 
-    [ApexInclude]
+    [Include]
     private int _secret;
 
     public void SetSecret(int value) => _secret = value;
     public int GetSecret() => _secret;
 }
 
-[ApexPackable]
+[Packable]
 public partial class Ordered
 {
-    [ApexOrder(2)] public int First { get; set; }
-    [ApexOrder(1)] public int Second { get; set; }
+    [Order(2)] public int First { get; set; }
+    [Order(1)] public int Second { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class WithCallbacks
 {
     public static readonly List<string> StaticLog = new();
 
     public int Value { get; set; }
 
-    [ApexIgnore]
+    [Ignore]
     public List<string> Log { get; } = new();
 
-    [ApexOnSerializing] private void OnSerializing() => Log.Add("serializing");
-    [ApexOnSerialized] private void OnSerialized() => Log.Add("serialized");
-    [ApexOnDeserializing] private static void OnDeserializing() => StaticLog.Add("deserializing");
-    [ApexOnDeserialized] private void OnDeserialized() => Log.Add("deserialized");
+    [OnSerializing] private void OnSerializing() => Log.Add("serializing");
+    [OnSerialized] private void OnSerialized() => Log.Add("serialized");
+    [OnDeserializing] private static void OnDeserializing() => StaticLog.Add("deserializing");
+    [OnDeserialized] private void OnDeserialized() => Log.Add("deserialized");
 }
 
-[ApexPackable(GenerateType = ApexGenerateType.Collection)]
+[Packable(GenerateType = GenerateType.Collection)]
 public partial class TagList : List<string>
 {
 }
 
 /// <summary>温度を 0.01 度単位の short で書く独自フォーマッタ。</summary>
-public readonly struct CentiDegreeFormatter : IApexFormatter<double>
+public readonly struct CentiDegreeFormatter : IFormatter<double>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in double value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => writer.WriteInt16((short)Math.Round(value * 100));
 
     public static double Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
         => reader.ReadInt16() / 100.0;
 }
 
-[ApexPackable]
+[Packable]
 public partial class WithCustomFormatter
 {
-    [ApexFormatter(typeof(CentiDegreeFormatter))]
+    [Formatter(typeof(CentiDegreeFormatter))]
     public double Celsius { get; set; }
 }
 
-[ApexPackable(PreserveReferences = true)]
+[Packable(PreserveReferences = true)]
 public partial class SelfLinked
 {
     public int Id { get; set; }
     public SelfLinked? Next { get; set; }
 }
 
-[ApexPackable]
-[ApexUnion(0, typeof(Dog))]
-[ApexUnion(1, typeof(Puppy))]
+[Packable]
+[Union(0, typeof(Dog))]
+[Union(1, typeof(Puppy))]
 public abstract partial class Animal
 {
     public string Name { get; set; } = "";
 }
 
-[ApexPackable]
+[Packable]
 public partial class Dog : Animal
 {
 }
 
-[ApexPackable]
+[Packable]
 public sealed partial class Puppy : Dog
 {
     public int Age { get; set; }
 }
 
-[ApexPackable]
-[ApexUnion(0, typeof(GeneratorUnionCase<>))]
+[Packable]
+[Union(0, typeof(GeneratorUnionCase<>))]
 public partial interface IGeneratorUnion<T>
 {
 }
 
-[ApexPackable]
+[Packable]
 public sealed partial class GeneratorUnionCase<T> : IGeneratorUnion<T>
 {
     public T? Value { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial struct Read
 {
     public string? Text;
 }
 
-[ApexPackable]
+[Packable]
 public partial struct __ApexRootFormatter
 {
     public string? Text;

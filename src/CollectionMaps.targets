@@ -58,7 +58,7 @@
     <ItemGroup>
       <_MapLine Include="// &lt;auto-generated/&gt;" />
       <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="namespace ApexPack.Generator%3B internal sealed partial class TypeAnalyzer {" />
-      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="namespace ApexPack%3B public static partial class ApexFormatterResolver {" />
+      <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Core'" Include="namespace ApexPack%3B public static partial class FormatterResolver {" />
       <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="private static readonly System.Collections.Generic.Dictionary&lt;string, string&gt; OneArg = new() {" />
       <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="@(OneArg-&gt;'[&quot;%(Identity)&lt;%(Parameters)&gt;&quot;] = &quot;%(Formatter)&quot;,')" />
       <_MapLine Condition="'$(MSBuildProjectName)' == 'ApexPack.Generator'" Include="}%3B" />

@@ -7,8 +7,8 @@ using ApexPack;
 
 int?[] readings = [10, null, 30, 40];
 
-byte[] payload = ApexPackSerializer.Serialize(readings);
-int?[] restored = ApexPackSerializer.Deserialize<int?[]>(payload);
+byte[] payload = Serializer.Serialize(readings);
+int?[] restored = Serializer.Deserialize<int?[]>(payload);
 
 if (!readings.SequenceEqual(restored))
     throw new InvalidOperationException("The restored values differ from the input.");

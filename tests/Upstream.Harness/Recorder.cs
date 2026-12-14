@@ -340,7 +340,7 @@ public sealed class ObjectRecord : CallRecord
 
 /// <summary>
 /// 時間の再生で呼ぶ入口。各ライブラリの公開 API を直接呼ぶ: MemoryPack 側は MemoryPackSerializer、
-/// ApexPack 側は互換層を通さず ApexPackSerializer(互換層の、例外を MemoryPack の型に包む処理の分を含めないため)。
+/// ApexPack 側は互換層を通さず Serializer(互換層の、例外を MemoryPack の型に包む処理の分を含めないため)。
 /// テストそのものと、再現性・往復の確認は互換層を通す。
 /// </summary>
 internal static class Direct
@@ -352,7 +352,7 @@ internal static class Direct
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static byte[] Serialize<T>(in T? value, Options? options)
 #if APEXPACK_BACKEND
-        => global::ApexPack.ApexPackSerializer.SerializeByRef<T>(in value!);
+        => global::ApexPack.Serializer.SerializeByRef<T>(in value!);
 #else
         => Backend.Serialize(in value, options);
 #endif
@@ -360,7 +360,7 @@ internal static class Direct
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static T? Deserialize<T>(byte[] bytes, Options? options)
 #if APEXPACK_BACKEND
-        => global::ApexPack.ApexPackSerializer.Deserialize<T>(bytes);
+        => global::ApexPack.Serializer.Deserialize<T>(bytes);
 #else
         => Backend.Deserialize<T>(bytes, options);
 #endif
@@ -368,7 +368,7 @@ internal static class Direct
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static byte[] Serialize(Type type, object? value, Options? options)
 #if APEXPACK_BACKEND
-        => global::ApexPack.ApexPackSerializer.Serialize(type, value);
+        => global::ApexPack.Serializer.Serialize(type, value);
 #else
         => Backend.Serialize(type, value, options);
 #endif
@@ -376,7 +376,7 @@ internal static class Direct
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static object? Deserialize(Type type, byte[] bytes, Options? options)
 #if APEXPACK_BACKEND
-        => global::ApexPack.ApexPackSerializer.Deserialize(type, bytes);
+        => global::ApexPack.Serializer.Deserialize(type, bytes);
 #else
         => Backend.Deserialize(type, bytes, options);
 #endif

@@ -6,7 +6,7 @@ using MemoryPack;
 namespace ApexPack.BenchmarkSuite.Models;
 
 // Tier 1 Models
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial struct BenchmarkPrimitives
 {
@@ -19,7 +19,7 @@ public partial struct BenchmarkPrimitives
     public DateTime DateTimeVal { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial struct BenchmarkVector3
 {
@@ -28,7 +28,7 @@ public partial struct BenchmarkVector3
     public float Z { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchmarkPerson
 {
@@ -38,7 +38,7 @@ public partial class BenchmarkPerson
     public double Salary { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial struct BenchmarkMixedStruct
 {

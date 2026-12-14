@@ -5,7 +5,7 @@ using MemoryPack.Internal;
 namespace MemoryPack
 {
     /// <summary>
-    /// MemoryPack のフォーマッタ登録。登録先は ApexPack の <see cref="ApexFormatterCache{T}"/> と <see cref="ApexFormatterRegistry"/>
+    /// MemoryPack のフォーマッタ登録。登録先は ApexPack の <see cref="FormatterCache{T}"/> と <see cref="FormatterRegistry"/>
     /// (どちらも型を強く握らない。アンロード可能性の不変条件)。
     /// </summary>
     public static class MemoryPackFormatterProvider
@@ -16,10 +16,10 @@ namespace MemoryPack
         public static void Register<T>(MemoryPackFormatter<T> formatter)
         {
             ArgumentNullException.ThrowIfNull(formatter);
-            ApexFormatter<T> apex = formatter is IApexFormatterSource<T> source
+            Formatter<T> apex = formatter is IApexFormatterSource<T> source
                 ? source.CreateApexFormatter()
                 : new MemoryPackFormatterBridge<T>(formatter);
-            if (!ApexFormatterCache<T>.Register(apex))
+            if (!FormatterCache<T>.Register(apex))
             {
                 ApexCompatThrow.Feature(ApexCompatThrow.LateReplaceFeature);
             }
@@ -38,7 +38,7 @@ namespace MemoryPack
         {
             ArgumentNullException.ThrowIfNull(genericType);
             ArgumentNullException.ThrowIfNull(genericFormatterType);
-            ApexFormatterRegistry.RegisterGenericFactory(genericType, closed =>
+            FormatterRegistry.RegisterGenericFactory(genericType, closed =>
             {
                 var formatterType = genericFormatterType.MakeGenericType(closed.GetGenericArguments());
                 var formatter = Activator.CreateInstance(formatterType)!;
@@ -51,27 +51,27 @@ namespace MemoryPack
         /// <summary>独自のコレクション型を登録する(件数 + 要素の形式)。</summary>
         public static void RegisterCollection<TCollection, TElement>()
             where TCollection : ICollection<TElement?>, new()
-            => ApexFormatterCache<TCollection>.Register(new ApexCollectionFormatter<TCollection, TElement>());
+            => FormatterCache<TCollection>.Register(new ApexCollectionFormatter<TCollection, TElement>());
     }
 
     /// <summary>ApexPack のフォーマッタを直接作れる互換フォーマッタ(橋渡しを通さない)。</summary>
     internal interface IApexFormatterSource<T>
     {
-        ApexFormatter<T> CreateApexFormatter();
+        Formatter<T> CreateApexFormatter();
     }
 
-    internal sealed class ApexCollectionFormatter<TCollection, TElement> : ApexFormatter<TCollection>
+    internal sealed class ApexCollectionFormatter<TCollection, TElement> : Formatter<TCollection>
         where TCollection : ICollection<TElement?>, new()
     {
         public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in TCollection value, ref TTracker tracker)
         {
             if (value is null)
             {
-                ApexPack.Buffers.ApexBufferExtensions.WriteNullCollectionHeader(ref writer);
+                ApexPack.Buffers.BufferExtensions.WriteNullCollectionHeader(ref writer);
                 return;
             }
-            ApexPack.Buffers.ApexBufferExtensions.WriteCollectionHeader(ref writer, value.Count);
-            var element = ApexFormatterCache<TElement?>.Instance;
+            ApexPack.Buffers.BufferExtensions.WriteCollectionHeader(ref writer, value.Count);
+            var element = FormatterCache<TElement?>.Instance;
             foreach (var item in value)
             {
                 element.Write(ref writer, in item, ref tracker);
@@ -80,10 +80,10 @@ namespace MemoryPack
 
         public override TCollection Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         {
-            int count = ApexPack.Buffers.ApexBufferExtensions.ReadCollectionHeader(ref reader, ref guard);
+            int count = ApexPack.Buffers.BufferExtensions.ReadCollectionHeader(ref reader, ref guard);
             if (count < 0) return default!;
             var collection = new TCollection();
-            var element = ApexFormatterCache<TElement?>.Instance;
+            var element = FormatterCache<TElement?>.Instance;
             for (int i = 0; i < count; i++)
             {
                 collection.Add(element.Read(ref reader, ref tracker, ref guard));
@@ -96,15 +96,15 @@ namespace MemoryPack
 namespace MemoryPack.Formatters
 {
     /// <summary>
-    /// 実行時 Union(MemoryPack と同じ使い方)。中身は ApexPack の <see cref="ApexDynamicUnionFormatter{T}"/>。
+    /// 実行時 Union(MemoryPack と同じ使い方)。中身は ApexPack の <see cref="ApexPack.DynamicUnionFormatter{T}"/>。
     /// </summary>
     public sealed class DynamicUnionFormatter<T> : MemoryPackFormatter<T>, IApexFormatterSource<T>
         where T : class
     {
-        private readonly ApexDynamicUnionFormatter<T> _inner;
+        private readonly ApexPack.DynamicUnionFormatter<T> _inner;
 
         public DynamicUnionFormatter(params (ushort Tag, Type Type)[] memoryPackUnions)
-            => _inner = new ApexDynamicUnionFormatter<T>(memoryPackUnions);
+            => _inner = new ApexPack.DynamicUnionFormatter<T>(memoryPackUnions);
 
         public override void Serialize<TBufferWriter>(ref MemoryPackWriter<TBufferWriter> writer, scoped ref T? value)
         {
@@ -119,6 +119,6 @@ namespace MemoryPack.Formatters
             value = _inner.Read(ref reader, ref tracker, ref guard);
         }
 
-        ApexFormatter<T> IApexFormatterSource<T>.CreateApexFormatter() => _inner;
+        Formatter<T> IApexFormatterSource<T>.CreateApexFormatter() => _inner;
     }
 }

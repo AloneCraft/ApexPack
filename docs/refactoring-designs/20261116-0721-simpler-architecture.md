@@ -12,16 +12,16 @@
 
 | 観察 | 根拠 |
 | --- | --- |
-| 属性とSerialize/Deserializeによる簡単な入口は既にある | `src/ApexPack.Core/Attributes/ApexAttributes.cs`、`ApexPackSerializer.cs` |
-| 生成型の直接呼び出しと、型別キャッシュ経由の呼び出しがある | `ApexPackSerializer.cs`、`ISerializePackable.cs`、`Formatters/IApexFormatter.cs` |
-| コンパイル時と実行時の型対応を別々に管理している | `TypeAnalyzer.cs`冒頭のコメント、`ApexFormatterResolver.cs`の対応表 |
+| 属性とSerialize/Deserializeによる簡単な入口は既にある | `src/ApexPack.Core/Attributes/Attributes.cs`、`Serializer.cs` |
+| 生成型の直接呼び出しと、型別キャッシュ経由の呼び出しがある | `Serializer.cs`、`ISerializePackable.cs`、`Formatters/IFormatter.cs` |
+| コンパイル時と実行時の型対応を別々に管理している | `TypeAnalyzer.cs`冒頭のコメント、`FormatterResolver.cs`の対応表 |
 | 型の解析結果を保持するTypeModelは既にある | `src/ApexPack.Generator/TypeModel.cs` |
 | 互換パッケージは既に分かれているが、生成器には互換固有の判断がある | `TypeAnalyzer.CompatAlias`、`CodeEmitter.EmitCompatCallbackWrappers` |
 | バイト形式はApexPack独自のv2で、MemoryPack形式とは互換ではない | `docs/WireFormat.md` |
 | 宣言順、nullability、Unionタグなどがバイト形式に関係する | 同上 |
-| バージョン耐性は未対応 | `ApexAttributes.cs`のVersioning、`TypeModel.cs`のUnsupported |
-| アンロード可能性を守る設計と対照試験がある | `ApexFormatterRegistry.cs`、`UnloadabilityTests.cs` |
-| 登録済み生成コードをAOTに使う設計だが、任意の型のAOT動作を今回検証したわけではない | `ApexPackGenerator.cs`、`ApexFormatterResolver.cs` |
+| バージョン耐性は未対応 | `Attributes.cs`のVersioning、`TypeModel.cs`のUnsupported |
+| アンロード可能性を守る設計と対照試験がある | `FormatterRegistry.cs`、`UnloadabilityTests.cs` |
+| 登録済み生成コードをAOTに使う設計だが、任意の型のAOT動作を今回検証したわけではない | `ApexPackGenerator.cs`、`FormatterResolver.cs` |
 
 ```mermaid
 flowchart TD
@@ -92,15 +92,15 @@ flowchart LR
 基本コードは現在の形を維持する。利用者に新しいAPI名を覚えさせない。
 
 ```csharp
-[ApexPackable]
+[Packable]
 public partial class SaveData
 {
     public int Level { get; set; }
     public string Name { get; set; } = "";
 }
 
-byte[] bytes = ApexPackSerializer.Serialize(data);
-SaveData restored = ApexPackSerializer.Deserialize<SaveData>(bytes);
+byte[] bytes = Serializer.Serialize(data);
+SaveData restored = Serializer.Deserialize<SaveData>(bytes);
 ```
 
 利用者が意識するのは例外的な要求だけ。循環・共有参照を保存するなら既存の `PreserveReferences`、外部からの入力なら既存の `DeserializeSafe` を使う。通常の `Deserialize` が安全上限付きへ変わったとは説明しない。Unionの識別タグと外部型の独自変換は明示的に指定する。
@@ -141,7 +141,7 @@ flowchart TB
 
 型の処理は論理的にWrite/Readを中心とし、固定幅・一括コピー可能性などは計画由来の任意の能力情報にする。現在のstatic abstract契約を、無条件に仮想メソッド二つへ置き換える案ではない。追跡器や安全ガードのジェネリック特殊化も、性能確認前に捨てない。
 
-既存の `ISerializePackable<T>` と `IApexFormatter<T>` の接続は、共通テンプレートで生成する薄い橋渡しに寄せる。現状の `FormatterAdapter` を活かし、型ごとの保存形式や安全判断を橋渡しへ重複実装しない。高速な直接経路と動的経路は、同じ計画に従う。
+既存の `ISerializePackable<T>` と `IFormatter<T>` の接続は、共通テンプレートで生成する薄い橋渡しに寄せる。現状の `FormatterAdapter` を活かし、型ごとの保存形式や安全判断を橋渡しへ重複実装しない。高速な直接経路と動的経路は、同じ計画に従う。
 
 MemoryPack互換パッケージは既に存在するため、追加分割それ自体を改善と数えない。生成器の互換属性解釈とコールバック用ラッパーを専用部分へ移し、通常のコード出力からMemoryPack固有分岐を減らす。コールバックの順番・前後のデータ塊など、現行契約は維持する。
 
@@ -188,9 +188,9 @@ Deserializeは成功時だけ結果を返す。ただし利用者のコンスト
 
 | 対象 | 変更方針 |
 | --- | --- |
-| Generator/TypeAnalyzer、Core/ApexFormatterResolver | 組み込み型の対応定義を共有し、各表を生成する |
+| Generator/TypeAnalyzer、Core/FormatterResolver | 組み込み型の対応定義を共有し、各表を生成する |
 | Generator/TypeModel、CodeEmitter | 形式の計画、生成、互換ラッパー、最適化判定の責務を分ける |
-| ISerializePackable、IApexFormatter、Serializer | 公開互換を保ち、橋渡しと共通入口の重複を徐々に減らす |
+| ISerializePackable、IFormatter、Serializer | 公開互換を保ち、橋渡しと共通入口の重複を徐々に減らす |
 | MemoryPackCompat | 現行のAPI互換範囲を維持。通常Coreからの逆依存を作らない |
 | パッケージ構成 | CoreとGeneratorをまとめる導入用パッケージを追加する提案 |
 | tests、benchmarks | 固定バイト・経路間同等性・性能・アンロードで移行を確認 |

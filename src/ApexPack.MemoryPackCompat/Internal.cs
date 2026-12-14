@@ -16,10 +16,10 @@ namespace MemoryPack
         public const string LateReplaceFeature = "使った後のフォーマッタ差し替え";
 
         [DoesNotReturn]
-        public static void Overwrite() => throw new ApexFeatureNotSupportedException(OverwriteFeature);
+        public static void Overwrite() => throw new FeatureNotSupportedException(OverwriteFeature);
 
         [DoesNotReturn]
-        public static void Feature(string feature) => throw new ApexFeatureNotSupportedException(feature);
+        public static void Feature(string feature) => throw new FeatureNotSupportedException(feature);
     }
 }
 
@@ -55,7 +55,7 @@ namespace MemoryPack.Internal
         }
 
         public static void Write<TWriter>(ref TWriter writer, ArrayBufferWriter<byte> buffer)
-            where TWriter : struct, IApexBufferWriter, allows ref struct
+            where TWriter : struct, IPackBufferWriter, allows ref struct
         {
             var span = buffer.WrittenSpan;
             writer.WriteCompactUInt((uint)span.Length);
@@ -64,7 +64,7 @@ namespace MemoryPack.Internal
 
         /// <summary>塊を読む。返す範囲は入力そのもの(写さない)なので、続けて reader を読む前に使い終えること。</summary>
         public static ReadOnlySpan<byte> Read<TReader>(ref TReader reader)
-            where TReader : struct, IApexBufferReader, allows ref struct
+            where TReader : struct, IPackBufferReader, allows ref struct
         {
             int length = checked((int)reader.ReadCompactUInt());
             return reader.ReadRaw(length);
@@ -79,7 +79,7 @@ namespace MemoryPack.Internal
     /// 書き込みは一時バッファの <see cref="MemoryPackWriter{TBufferWriter}"/> に書いてから写す。
     /// 読み取りは残りの入力の上に <see cref="MemoryPackReader"/> を作り、読んだ分だけ元の reader を進める。
     /// </summary>
-    internal sealed class MemoryPackFormatterBridge<T> : ApexFormatter<T>
+    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>
     {
         private readonly MemoryPackFormatter<T> _formatter;
 
@@ -123,13 +123,13 @@ namespace MemoryPack.Internal
         }
 
         // sealed なので、ここからの Write / Read は仮想呼び出しにならない(入れ子で実行時に解決される位置の入口)
-        public override void WriteTo(ref ApexBufferWriter writer, scoped in T value)
+        public override void WriteTo(ref BufferWriter writer, scoped in T value)
         {
             var tracker = new NullReferenceTracker();
             Write(ref writer, in value, ref tracker);
         }
 
-        public override T ReadFrom(ref ApexSpanReader reader)
+        public override T ReadFrom(ref SpanReader reader)
         {
             var tracker = new NullReferenceTracker();
             var guard = new TrustedSecurityGuard();

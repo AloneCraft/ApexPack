@@ -5,51 +5,51 @@ using Xunit;
 
 namespace ApexPack.Tests;
 
-[ApexPackable]
-[ApexUnion(0, typeof(CircleShape))]
-[ApexUnion(1, typeof(RectangleShape))]
+[Packable]
+[Union(0, typeof(CircleShape))]
+[Union(1, typeof(RectangleShape))]
 public abstract partial class Shape
 {
     public string? Label { get; set; }
     public double Opacity { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class CircleShape : Shape
 {
     public double Radius { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class RectangleShape : Shape
 {
     public double Width { get; set; }
     public double Height { get; set; }
 }
 
-[ApexPackable]
-[ApexUnion(0, typeof(JumpAction))]
-[ApexUnion(1, typeof(AttackAction))]
+[Packable]
+[Union(0, typeof(JumpAction))]
+[Union(1, typeof(AttackAction))]
 public partial interface IAction
 {
     string ActionName { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class JumpAction : IAction
 {
     public string ActionName { get; set; } = "Jump";
     public float JumpHeight { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class AttackAction : IAction
 {
     public string ActionName { get; set; } = "Attack";
     public int Damage { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class CanvasScene
 {
     public Shape? Background { get; set; }
@@ -69,8 +69,8 @@ public class PolymorphismAndComboTests
             Radius = 42.5
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(shape);
-        Shape restored = ApexPackSerializer.Deserialize<Shape>(bytes);
+        byte[] bytes = Serializer.Serialize(shape);
+        Shape restored = Serializer.Deserialize<Shape>(bytes);
 
         Assert.NotNull(restored);
         var circle = Assert.IsType<CircleShape>(restored);
@@ -88,8 +88,8 @@ public class PolymorphismAndComboTests
             Damage = 150
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(action);
-        IAction restored = ApexPackSerializer.Deserialize<IAction>(bytes);
+        byte[] bytes = Serializer.Serialize(action);
+        IAction restored = Serializer.Deserialize<IAction>(bytes);
 
         Assert.NotNull(restored);
         var attack = Assert.IsType<AttackAction>(restored);
@@ -115,8 +115,8 @@ public class PolymorphismAndComboTests
             }
         };
 
-        byte[] bytes = ApexPackSerializer.Serialize(scene);
-        var restored = ApexPackSerializer.Deserialize<CanvasScene>(bytes);
+        byte[] bytes = Serializer.Serialize(scene);
+        var restored = Serializer.Deserialize<CanvasScene>(bytes);
 
         Assert.NotNull(restored);
         Assert.NotNull(restored.Background);

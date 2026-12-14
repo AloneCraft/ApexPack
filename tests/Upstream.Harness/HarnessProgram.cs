@@ -291,12 +291,12 @@ public static class HarnessProgram
         }
     }
 
-    /// <summary>例外の連鎖から ApexFeatureNotSupportedException を探し、機能名を返す(このアセンブリは ApexPack を参照しない場合もあるので名前で探す)。</summary>
+    /// <summary>例外の連鎖から FeatureNotSupportedException を探し、機能名を返す(このアセンブリは ApexPack を参照しない場合もあるので名前で探す)。</summary>
     private static string? FindFeature(Exception? e)
     {
         for (; e is not null; e = e.InnerException)
         {
-            if (e.GetType().Name == "ApexFeatureNotSupportedException")
+            if (e.GetType().Name == "FeatureNotSupportedException")
             {
                 return e.GetType().GetProperty("Feature")?.GetValue(e) as string ?? e.Message;
             }

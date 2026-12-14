@@ -15,10 +15,10 @@ internal static class SortedDictionaryAscending
     private const int PairBytes = sizeof(ulong);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static SortedDictionary<TKey, TValue>? TryRead<TKey, TValue, FK, FV>(ref ApexSpanReader reader, int count)
+    internal static SortedDictionary<TKey, TValue>? TryRead<TKey, TValue, FK, FV>(ref SpanReader reader, int count)
         where TKey : notnull
-        where FK : IApexFormatter<TKey>
-        where FV : IApexFormatter<TValue>
+        where FK : IFormatter<TKey>
+        where FV : IFormatter<TValue>
     {
         if (count <= 0) return null;
 
@@ -60,7 +60,7 @@ internal static class SortedDictionaryAscending
             || Tree<TKey, TValue>.Create is not { } build)
             return null;
 
-        var valueFormatter = ApexFormatterCache<TValue>.Instance;
+        var valueFormatter = FormatterCache<TValue>.Instance;
         var poolRef = ArrayPool<KeyValuePair<TKey, TValue>>.Shared;
         var pairs = poolRef.Rent(count);
         try
@@ -68,7 +68,7 @@ internal static class SortedDictionaryAscending
             int previous = 0;
             for (int i = 0; i < count; i++)
             {
-                int current = ApexWire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
+                int current = Wire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
                 TValue value = valueFormatter.ReadFrom(ref reader);
                 TKey key = Unsafe.As<int, TKey>(ref current);
                 if (i > 0 && current <= previous)
@@ -78,7 +78,7 @@ internal static class SortedDictionaryAscending
                     dictionary.Add(key, value);
                     for (int j = i + 1; j < count; j++)
                     {
-                        int nextInt = ApexWire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
+                        int nextInt = Wire.Read<int>(in reader.GetSpanRef(sizeof(int)), true);
                         TValue nextValue = valueFormatter.ReadFrom(ref reader);
                         dictionary.Add(Unsafe.As<int, TKey>(ref nextInt), nextValue);
                     }

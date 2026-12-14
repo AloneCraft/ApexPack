@@ -14,8 +14,8 @@ public class CircularReferenceTest
         var node2 = new Node { Value = 2 };
         node1.Next = node2;
 
-        byte[] bytes = ApexPackSerializer.Serialize(node1);
-        var result = ApexPackSerializer.Deserialize<Node>(bytes);
+        byte[] bytes = Serializer.Serialize(node1);
+        var result = Serializer.Deserialize<Node>(bytes);
 
         Assert.Equal(1, result.Value);
         Assert.NotNull(result.Next);
@@ -31,8 +31,8 @@ public class CircularReferenceTest
         nodeA.Next = nodeB;
         nodeB.Next = nodeA; // Circular reference: A -> B -> A
 
-        byte[] bytes = ApexPackSerializer.SerializeWithReferences(nodeA);
-        var restoredA = ApexPackSerializer.DeserializeWithReferences<Node>(bytes);
+        byte[] bytes = Serializer.SerializeWithReferences(nodeA);
+        var restoredA = Serializer.DeserializeWithReferences<Node>(bytes);
 
         Assert.Equal(100, restoredA.Value);
         Assert.NotNull(restoredA.Next);
@@ -55,8 +55,8 @@ public class CircularReferenceTest
         }
         nodes[^1].Next = nodes[backReference];
 
-        byte[] bytes = ApexPackSerializer.SerializeWithReferences(nodes[0]);
-        Node? current = ApexPackSerializer.DeserializeWithReferences<Node>(bytes);
+        byte[] bytes = Serializer.SerializeWithReferences(nodes[0]);
+        Node? current = Serializer.DeserializeWithReferences<Node>(bytes);
 
         Node? expectedReference = null;
         for (int i = 0; i < count; i++)
@@ -75,7 +75,7 @@ public class CircularReferenceTest
     public void CircularReference_RejectsBackReferenceBeforeRegistration(byte header)
     {
         byte[] bytes = [header];
-        Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.DeserializeWithReferences<Node>(bytes));
+        Assert.Throws<InvalidOperationException>(() => Serializer.DeserializeWithReferences<Node>(bytes));
     }
 
     [Fact]
@@ -89,11 +89,11 @@ public class CircularReferenceTest
             Assert.False(tracker.TryGetReferenceId(first, out _));
             tracker.Register(first, 42);
             Span<byte> bytes = stackalloc byte[4];
-            var writer = new ApexSpanWriter(bytes);
-            Assert.False(ApexReferenceHeader.Write(ref writer, first, ref tracker));
-            Assert.True(ApexReferenceHeader.Write(ref writer, second, ref tracker));
-            Assert.False(ApexReferenceHeader.Write(ref writer, second, ref tracker));
-            Assert.False(ApexReferenceHeader.Write(ref writer, null, ref tracker));
+            var writer = new SpanWriter(bytes);
+            Assert.False(ReferenceHeader.Write(ref writer, first, ref tracker));
+            Assert.True(ReferenceHeader.Write(ref writer, second, ref tracker));
+            Assert.False(ReferenceHeader.Write(ref writer, second, ref tracker));
+            Assert.False(ReferenceHeader.Write(ref writer, null, ref tracker));
             Assert.Equal(new byte[] { 44, 1, 2, 0 }, bytes.ToArray());
         }
         finally
@@ -137,10 +137,10 @@ public class CircularReferenceTest
         var tracker = new CustomTracker();
         var value = new object();
         Span<byte> bytes = stackalloc byte[3];
-        var writer = new ApexSpanWriter(bytes);
-        Assert.True(ApexReferenceHeader.Write(ref writer, value, ref tracker));
-        Assert.False(ApexReferenceHeader.Write(ref writer, value, ref tracker));
-        Assert.False(ApexReferenceHeader.Write(ref writer, null, ref tracker));
+        var writer = new SpanWriter(bytes);
+        Assert.True(ReferenceHeader.Write(ref writer, value, ref tracker));
+        Assert.False(ReferenceHeader.Write(ref writer, value, ref tracker));
+        Assert.False(ReferenceHeader.Write(ref writer, null, ref tracker));
         Assert.Equal(new byte[] { 1, 33, 0 }, bytes.ToArray());
         Assert.Equal(2, tracker.Lookups);
         Assert.Equal(1, tracker.Reservations);

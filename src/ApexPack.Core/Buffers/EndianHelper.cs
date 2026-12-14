@@ -8,7 +8,7 @@ namespace ApexPack.Buffers;
 /// <summary>
 /// バイト順反転の一括処理(ベクトル化は <see cref="BinaryPrimitives"/> に任せる)。BE 機と反転経路の検証でだけ使われる。
 /// </summary>
-public static class ApexEndianHelper
+public static class EndianHelper
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ReverseEndiannessChars(ReadOnlySpan<char> source, Span<char> destination)

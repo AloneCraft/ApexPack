@@ -14,7 +14,7 @@ public class BufferGrowthTests
     public void GrowthPreservesWrittenBytes(int growths)
     {
         byte[] initial = new byte[8];
-        var writer = new ApexBufferWriter(initial);
+        var writer = new BufferWriter(initial);
         try
         {
             int size = initial.Length;
@@ -45,7 +45,7 @@ public class BufferGrowthTests
     [Fact]
     public void GrowBeforeFirstWrite()
     {
-        var writer = new ApexBufferWriter(64);
+        var writer = new BufferWriter(64);
         try
         {
             writer.Reserve(1024);

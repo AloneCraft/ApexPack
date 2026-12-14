@@ -21,7 +21,7 @@ namespace ApexPack.Tests;
 /// </summary>
 public class TypeCoverageTests
 {
-    private static T Apex<T>(T value) => ApexPackSerializer.Deserialize<T>(ApexPackSerializer.Serialize(value));
+    private static T Apex<T>(T value) => Serializer.Deserialize<T>(Serializer.Serialize(value));
 
     private static void Same<T>(T value, Func<T, T, bool>? equals = null)
     {
@@ -71,18 +71,18 @@ public class TypeCoverageTests
     {
         var bits = new BitArray(new byte[] { 0x8D, 0xFF }) { Length = 9 };
         byte[] expected = [10, 0x8D, 1];
-        Assert.Equal(expected, ApexPackSerializer.Serialize(bits));
+        Assert.Equal(expected, Serializer.Serialize(bits));
 
-        var restored = ApexPackSerializer.Deserialize<BitArray>(new byte[] { 10, 0x8D, 0xFF });
+        var restored = Serializer.Deserialize<BitArray>(new byte[] { 10, 0x8D, 0xFF });
         Assert.Equal(bits.Cast<bool>(), restored.Cast<bool>());
         restored.Length = 16;
         Assert.All(restored.Cast<bool>().Skip(9), bit => Assert.False(bit));
 
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.Serialize<BitArray?>(null));
-        Assert.Null(ApexPackSerializer.Deserialize<BitArray?>(new byte[] { 0 }));
-        Assert.Equal(new byte[] { 1 }, ApexPackSerializer.Serialize(new BitArray(0)));
-        Assert.Empty(ApexPackSerializer.Deserialize<BitArray>(new byte[] { 1 }).Cast<bool>());
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<BitArray>(new byte[] { 10, 0x8D }));
+        Assert.Equal(new byte[] { 0 }, Serializer.Serialize<BitArray?>(null));
+        Assert.Null(Serializer.Deserialize<BitArray?>(new byte[] { 0 }));
+        Assert.Equal(new byte[] { 1 }, Serializer.Serialize(new BitArray(0)));
+        Assert.Empty(Serializer.Deserialize<BitArray>(new byte[] { 1 }).Cast<bool>());
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<BitArray>(new byte[] { 10, 0x8D }));
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public class TypeCoverageTests
             Huge = Int128.MinValue,
         };
 
-        var apex = ApexPackSerializer.Deserialize<BclMembers>(ApexPackSerializer.Serialize(value));
+        var apex = Serializer.Deserialize<BclMembers>(Serializer.Serialize(value));
         var mp = MemoryPackSerializer.Deserialize<BclMembers>(MemoryPackSerializer.Serialize(value))!;
         // MemoryPack 1.21.4 は BigInteger メンバーを 0 として復元する(観測済み)ため、BigInteger は ApexPack だけで確かめる
         Assert.Equal(value.Big, apex.Big);
@@ -256,7 +256,7 @@ public class TypeCoverageTests
     }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BclMembers
 {

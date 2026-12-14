@@ -14,11 +14,11 @@ internal static class Program
     {
         Console.Error.WriteLine($"Runtime {Environment.Version}, Roslyn {typeof(Compilation).Assembly.GetName().Version}");
         Console.WriteLine("case,batch,operations,us_per_op,bytes_per_op,gen0,gen1,gen2");
-        var root = CSharpSyntaxTree.ParseText("[ApexPack.ApexPackable] public partial class Person { public int Age {get;set;} }");
+        var root = CSharpSyntaxTree.ParseText("[ApexPack.Packable] public partial class Person { public int Age {get;set;} }");
         var other = CSharpSyntaxTree.ParseText("class Other {}");
         string[] paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
         var references = paths.Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll")
-            .Append(typeof(ApexPackSerializer).Assembly.Location).Select(p => MetadataReference.CreateFromFile(p));
+            .Append(typeof(Serializer).Assembly.Location).Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create("Probe", [root, other], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var edit = compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("class Other { int x; }"));
@@ -48,16 +48,16 @@ internal static class Program
 
     private static void MeasureArray<T>(T[] input, string type) where T : unmanaged
     {
-        byte[] wire = ApexPackSerializer.Serialize(input);
+        byte[] wire = Serializer.Serialize(input);
         int split = wire.Length / 2;
         var first = new Segment(wire.AsMemory(0, split));
         var last = first.Append(wire.AsMemory(split));
         var sequence = new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length);
-        if (!input.AsSpan().SequenceEqual(ApexPackSerializer.Deserialize<T[]>(sequence)))
+        if (!input.AsSpan().SequenceEqual(Serializer.Deserialize<T[]>(sequence)))
             throw new InvalidOperationException("Array round trip failed.");
         int iterations = Math.Clamp(1024 * 1024 / wire.Length, 16, 2048);
-        Measure($"{type}-{input.Length}-span", iterations, () => GC.KeepAlive(ApexPackSerializer.Deserialize<T[]>(wire)));
-        Measure($"{type}-{input.Length}-split", iterations, () => GC.KeepAlive(ApexPackSerializer.Deserialize<T[]>(sequence)));
+        Measure($"{type}-{input.Length}-span", iterations, () => GC.KeepAlive(Serializer.Deserialize<T[]>(wire)));
+        Measure($"{type}-{input.Length}-split", iterations, () => GC.KeepAlive(Serializer.Deserialize<T[]>(sequence)));
     }
 
     private static void Measure(string name, int iterations, Action run)

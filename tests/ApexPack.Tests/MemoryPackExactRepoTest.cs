@@ -8,8 +8,8 @@ using ApexPack.Tests.Comparison;
 namespace ApexPack.Tests;
 
 // Exact models ported from MemoryPack.Tests.Models
-[MemoryPackable(GenerateType.CircularReference)]
-[ApexPackable(PreserveReferences = true)]
+[MemoryPackable(MemoryPack.GenerateType.CircularReference)]
+[Packable(PreserveReferences = true)]
 public partial class MpExactEmployee
 {
     [MemoryPackOrder(0)]
@@ -22,8 +22,8 @@ public partial class MpExactEmployee
     public List<MpExactEmployee>? DirectReports { get; set; }
 }
 
-[MemoryPackable(GenerateType.CircularReference)]
-[ApexPackable(PreserveReferences = true)]
+[MemoryPackable(MemoryPack.GenerateType.CircularReference)]
+[Packable(PreserveReferences = true)]
 public partial class MpExactNode
 {
     [MemoryPackOrder(0)]
@@ -34,14 +34,14 @@ public partial class MpExactNode
 }
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class MpExactStandardOne
 {
     public int One { get; set; }
 }
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class MpExactStandardTwo
 {
     public int One { get; set; }
@@ -49,14 +49,14 @@ public partial class MpExactStandardTwo
 }
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial struct MpExactUnmanagedStruct
 {
     public int MyProperty { get; set; }
 }
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class MpExactWithArray
 {
     public MpExactStandardOne[]? One { get; set; }
@@ -86,8 +86,8 @@ public class MemoryPackExactRepoTest
         var tylerMpRestored = MemoryPackSerializer.Deserialize<MpExactEmployee>(mpBin);
 
         // 3. ApexPack serialization
-        byte[] apexBin = ApexPackSerializer.SerializeWithReferences(tylerApex);
-        var tylerApexRestored = ApexPackSerializer.DeserializeWithReferences<MpExactEmployee>(apexBin);
+        byte[] apexBin = Serializer.SerializeWithReferences(tylerApex);
+        var tylerApexRestored = Serializer.DeserializeWithReferences<MpExactEmployee>(apexBin);
 
         // 4. Assert both achieve the exact same circular reference resolution!
         Assert.NotNull(tylerMpRestored);
@@ -122,8 +122,8 @@ public class MemoryPackExactRepoTest
         byte[] mpBin = MemoryPackSerializer.Serialize(parentMp);
         var mpRestored = MemoryPackSerializer.Deserialize<MpExactNode>(mpBin);
 
-        byte[] apexBin = ApexPackSerializer.SerializeWithReferences(parentApex);
-        var apexRestored = ApexPackSerializer.DeserializeWithReferences<MpExactNode>(apexBin);
+        byte[] apexBin = Serializer.SerializeWithReferences(parentApex);
+        var apexRestored = Serializer.DeserializeWithReferences<MpExactNode>(apexBin);
 
         Assert.NotNull(mpRestored?.Children);
         foreach (var child in mpRestored.Children)
@@ -153,8 +153,8 @@ public class MemoryPackExactRepoTest
         Assert.Equal(text, mpRestored);
 
         // ApexPack(Latin1 に収まらない文字を含むので UTF-16LE で書かれる)
-        byte[] apexBin = ApexPackSerializer.Serialize(new Person { Name = text });
-        var apexRestored = ApexPackSerializer.Deserialize<Person>(apexBin);
+        byte[] apexBin = Serializer.Serialize(new Person { Name = text });
+        var apexRestored = Serializer.Deserialize<Person>(apexBin);
         Assert.Equal(text, apexRestored.Name);
     }
 
@@ -177,8 +177,8 @@ public class MemoryPackExactRepoTest
         byte[] mpBin = MemoryPackSerializer.Serialize(model);
         var mpRestored = MemoryPackSerializer.Deserialize<MpExactWithArray>(mpBin);
 
-        byte[] apexBin = ApexPackSerializer.Serialize(model);
-        var apexRestored = ApexPackSerializer.Deserialize<MpExactWithArray>(apexBin);
+        byte[] apexBin = Serializer.Serialize(model);
+        var apexRestored = Serializer.Deserialize<MpExactWithArray>(apexBin);
 
         Assert.NotNull(apexRestored?.One);
         Assert.Equal(3, apexRestored.One.Length);
@@ -189,10 +189,10 @@ public class MemoryPackExactRepoTest
         // Struct test
         var s = new MpExactUnmanagedStruct { MyProperty = 999 };
         byte[] sMp = MemoryPackSerializer.Serialize(s);
-        byte[] sApex = ApexPackSerializer.Serialize(s);
+        byte[] sApex = Serializer.Serialize(s);
 
         Assert.Equal(sizeof(int), sApex.Length); // exactly 4 bytes
-        var restoredStruct = ApexPackSerializer.Deserialize<MpExactUnmanagedStruct>(sApex);
+        var restoredStruct = Serializer.Deserialize<MpExactUnmanagedStruct>(sApex);
         Assert.Equal(999, restoredStruct.MyProperty);
     }
 }

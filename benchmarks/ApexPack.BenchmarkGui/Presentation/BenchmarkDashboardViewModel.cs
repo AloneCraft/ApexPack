@@ -39,7 +39,7 @@ public sealed partial class BenchmarkDashboardViewModel : ObservableObject
     public string RuntimeDescription => _runtime.RuntimeDescription;
 
     public string SubtitleText => _runtime.IsBrowser
-        ? "Head-to-head comparison with MemoryPack across Tiers (Browser WebAssembly 動作確認モード — 1行ごとに即時表示)。"
+        ? "WebAssembly (静的 HTML) 動作確認モード — ブラウザー実行のため実行速度の参考にはなりません。実測値はベンチマーク比較チャートをご参照ください。"
         : "Head-to-head comparison with MemoryPack across Tiers with zero-cost security & full equivalence verification.";
 
     [ObservableProperty]
@@ -92,7 +92,9 @@ public sealed partial class BenchmarkDashboardViewModel : ObservableObject
 
         _selectedProfileIndex = runtime.IsBrowser ? 1 : 0;
         _verificationBrush = ToneBrushMap.Get(SemanticTone.Accent);
-        _statusText = $"準備完了 (全 {BenchmarkRunner.Scenarios.Count} シナリオ) — 「全ベンチマーク実行」をクリックして計測を開始してください。";
+        _statusText = runtime.IsBrowser
+            ? $"準備完了 (全 {BenchmarkRunner.Scenarios.Count} シナリオ / 静的 HTML WASM 動作確認用 — 速度はネイティブ実行の参考になりません)"
+            : $"準備完了 (全 {BenchmarkRunner.Scenarios.Count} シナリオ) — 「全ベンチマーク実行」をクリックして計測を開始してください。";
     }
 
     private BenchmarkProfile ActiveProfile

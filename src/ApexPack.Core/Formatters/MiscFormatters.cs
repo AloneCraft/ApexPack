@@ -17,12 +17,12 @@ internal static class DictionaryHelper
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CheckCount<TReader, TGuard>(ref TReader reader, ref TGuard guard, uint count, int minPairSize)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         if (count > int.MaxValue || (ulong)count * (uint)minPairSize > (uint)reader.Remaining)
         {
-            ApexThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
+            ThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
         }
         guard.AddElements((int)count);
         return (int)count;
@@ -30,16 +30,16 @@ internal static class DictionaryHelper
 
     /// <summary>多次元配列の総要素数を検査する。</summary>
     public static int CheckTotal<TReader, TGuard>(ref TReader reader, ref TGuard guard, scoped ReadOnlySpan<uint> lengths, int minElementSize)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         ulong total = 1;
         foreach (uint length in lengths)
         {
             total *= length;
-            if (total > int.MaxValue) ApexThrowHelper.ThrowInvalidLength(int.MaxValue);
+            if (total > int.MaxValue) ThrowHelper.ThrowInvalidLength(int.MaxValue);
         }
-        if (total * (uint)minElementSize > (uint)reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)total);
+        if (total * (uint)minElementSize > (uint)reader.Remaining) ThrowHelper.ThrowInvalidLength((int)total);
         guard.AddElements((int)total);
         return (int)total;
     }
@@ -52,10 +52,10 @@ internal static class DictionaryHelper
 internal static class NullableSequence
 {
     public static void Write<TWriter, TTracker, T, TF>(ref TWriter writer, scoped ReadOnlySpan<T?> span, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where T : struct
-        where TF : IApexFormatter<T>
+        where TF : IFormatter<T>
     {
         bool le = TWriter.IsHostLittleEndian;
         int count = span.Length;
@@ -66,9 +66,9 @@ internal static class NullableSequence
         {
             bool vector = size > 0 && le && TF.IsRawLayout && NullableVector<T>.ValueSize == size;
             // 実際に存在する値の数は書きながら数える。ベクトルのストアに必要な最大幅を先に確保する。
-            int max = checked(ApexWire.CompactMaxSize + bitmapBytes + count * size + 16);
+            int max = checked(Wire.CompactMaxSize + bitmapBytes + count * size + 16);
             ref byte p = ref writer.Reserve(max);
-            int header = ApexWire.WriteCompact(ref p, (uint)count + 1, le);
+            int header = Wire.WriteCompact(ref p, (uint)count + 1, le);
             ref byte bitmap = ref Unsafe.Add(ref p, header);
             ref byte values = ref Unsafe.Add(ref bitmap, bitmapBytes);
             ref T? src = ref MemoryMarshal.GetReference(span);
@@ -121,20 +121,20 @@ internal static class NullableSequence
 
     /// <summary>件数ヘッダーを読む。ビットマップ分のバイトが残っていることも確かめる。</summary>
     public static int ReadCount<TReader, TGuard>(ref TReader reader, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         int count = reader.ReadCollectionHeader(ref guard, 0);
-        if (count > 0 && ((int)(((uint)count + 7) >> 3)) > reader.Remaining) ApexThrowHelper.ThrowInvalidLength(count);
+        if (count > 0 && ((int)(((uint)count + 7) >> 3)) > reader.Remaining) ThrowHelper.ThrowInvalidLength(count);
         return count;
     }
 
     public static void ReadElements<TReader, TTracker, TGuard, T, TF>(ref TReader reader, scoped Span<T?> destination, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
         where T : struct
-        where TF : IApexFormatter<T>
+        where TF : IFormatter<T>
     {
         bool le = TReader.IsHostLittleEndian;
         int count = destination.Length;
@@ -164,7 +164,7 @@ internal static class NullableSequence
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ref readonly byte ReadFixedValues<TReader>(ref TReader reader, int count, int bitmapBytes, int size,
         scoped ref byte bits, out int bytes)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         int present = 0;
         int wordEnd = bitmapBytes & ~7;
@@ -175,7 +175,7 @@ internal static class NullableSequence
 
         // 最後のバイトの余りビットが立っていたら不正(存在数と値の領域が食い違う)
         if ((count & 7) != 0 && (Unsafe.Add(ref bits, bitmapBytes - 1) >> (count & 7)) != 0)
-            ApexThrowHelper.ThrowInvalidLength(count);
+            ThrowHelper.ThrowInvalidLength(count);
         bytes = checked(present * size);
         return ref reader.GetSpanRef(bytes);
     }
@@ -184,7 +184,7 @@ internal static class NullableSequence
     internal static void ReadFixedElements<T, TF>(Span<T?> destination, scoped ref byte bits,
         scoped in byte source, int bytes, bool le)
         where T : struct
-        where TF : IApexFormatter<T>
+        where TF : IFormatter<T>
     {
         int count = destination.Length;
         int bitmapBytes = (int)(((uint)count + 7) >> 3);
@@ -218,12 +218,12 @@ internal static class NullableSequence
 }
 
 /// <summary>T?[](存在ビットマップ + 存在する値だけ)。</summary>
-public readonly struct NullableArrayFormatter<T, TF> : IApexFormatter<T?[]?>
+public readonly struct NullableArrayFormatter<T, TF> : IFormatter<T?[]?>
     where T : struct
-    where TF : IApexFormatter<T>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T?[]? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -234,7 +234,7 @@ public readonly struct NullableArrayFormatter<T, TF> : IApexFormatter<T?[]?>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static T?[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -259,12 +259,12 @@ public readonly struct NullableArrayFormatter<T, TF> : IApexFormatter<T?[]?>
 }
 
 /// <summary>List&lt;T?&gt;(存在ビットマップ + 存在する値だけ)。</summary>
-public readonly struct NullableListFormatter<T, TF> : IApexFormatter<List<T?>?>
+public readonly struct NullableListFormatter<T, TF> : IFormatter<List<T?>?>
     where T : struct
-    where TF : IApexFormatter<T>
+    where TF : IFormatter<T>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in List<T?>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -272,7 +272,7 @@ public readonly struct NullableListFormatter<T, TF> : IApexFormatter<List<T?>?>
     }
 
     public static List<T?>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -295,41 +295,41 @@ internal static class MultiDim
     public static Span<T> AsSpan<T>(Array array)
         => MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array)), array.Length);
 
-    public static int ExactSize<T, TF>(Array? value) where TF : IApexFormatter<T>
+    public static int ExactSize<T, TF>(Array? value) where TF : IFormatter<T>
     {
         if (value is null) return 1;
         int elementSize = TF.FixedSize;
         if (elementSize < 0) return -1;
 
-        int size = checked(value.Length * elementSize + ApexWire.CompactSize((uint)value.GetLength(0) + 1));
+        int size = checked(value.Length * elementSize + Wire.CompactSize((uint)value.GetLength(0) + 1));
         for (int d = 1; d < value.Rank; d++)
         {
-            size = checked(size + ApexWire.CompactSize((uint)value.GetLength(d)));
+            size = checked(size + Wire.CompactSize((uint)value.GetLength(d)));
         }
         return size;
     }
 
     public static void Write<TWriter, TTracker, T, TF>(ref TWriter writer, Array? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        where TF : IApexFormatter<T>
+        where TF : IFormatter<T>
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
         WriteLength(ref writer, (uint)value.GetLength(0) + 1);
         for (int d = 1; d < value.Rank; d++) WriteLength(ref writer, (uint)value.GetLength(d));
-        ApexSequence.WriteElements<TWriter, TTracker, T, TF>(ref writer, AsSpan<T>(value), ref tracker);
+        Sequence.WriteElements<TWriter, TTracker, T, TF>(ref writer, AsSpan<T>(value), ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void WriteLength<TWriter>(ref TWriter writer, uint length)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
-        => ApexWire.WriteCompact(ref writer.GetSpanRef(ApexWire.CompactSize(length)), length, TWriter.IsHostLittleEndian);
+        where TWriter : struct, IPackBufferWriter, allows ref struct
+        => Wire.WriteCompact(ref writer.GetSpanRef(Wire.CompactSize(length)), length, TWriter.IsHostLittleEndian);
 
     /// <summary>各次元の長さを読む。null なら false。</summary>
     public static bool ReadLengths<TReader, TGuard, T, TF>(ref TReader reader, ref TGuard guard, scoped Span<uint> lengths)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
-        where TF : IApexFormatter<T>
+        where TF : IFormatter<T>
     {
         uint first = reader.ReadCompactUInt();
         if (first == 0) return false;
@@ -337,75 +337,75 @@ internal static class MultiDim
         for (int d = 1; d < lengths.Length; d++) lengths[d] = reader.ReadCompactUInt();
         foreach (uint length in lengths)
         {
-            if (length > int.MaxValue) ApexThrowHelper.ThrowInvalidLength(int.MaxValue);
+            if (length > int.MaxValue) ThrowHelper.ThrowInvalidLength(int.MaxValue);
         }
         DictionaryHelper.CheckTotal(ref reader, ref guard, lengths, TF.MinWireSize);
         return true;
     }
 }
 
-public readonly struct Array2DFormatter<T, TF> : IApexFormatter<T[,]?> where TF : IApexFormatter<T>
+public readonly struct Array2DFormatter<T, TF> : IFormatter<T[,]?> where TF : IFormatter<T>
 {
     public static int ExactSize(scoped in T[,]? value) => MultiDim.ExactSize<T, TF>(value);
 
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[,]? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => MultiDim.Write<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
 
     public static T[,]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         Span<uint> l = stackalloc uint[2];
         if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
         var array = new T[(int)l[0], (int)l[1]];
-        ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
 }
 
-public readonly struct Array3DFormatter<T, TF> : IApexFormatter<T[,,]?> where TF : IApexFormatter<T>
+public readonly struct Array3DFormatter<T, TF> : IFormatter<T[,,]?> where TF : IFormatter<T>
 {
     public static int ExactSize(scoped in T[,,]? value) => MultiDim.ExactSize<T, TF>(value);
 
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[,,]? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => MultiDim.Write<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
 
     public static T[,,]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         Span<uint> l = stackalloc uint[3];
         if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
         var array = new T[(int)l[0], (int)l[1], (int)l[2]];
-        ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
 }
 
-public readonly struct Array4DFormatter<T, TF> : IApexFormatter<T[,,,]?> where TF : IApexFormatter<T>
+public readonly struct Array4DFormatter<T, TF> : IFormatter<T[,,,]?> where TF : IFormatter<T>
 {
     public static int ExactSize(scoped in T[,,,]? value) => MultiDim.ExactSize<T, TF>(value);
 
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in T[,,,]? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => MultiDim.Write<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
 
     public static T[,,,]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         Span<uint> l = stackalloc uint[4];
         if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
         var array = new T[(int)l[0], (int)l[1], (int)l[2], (int)l[3]];
-        ApexSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
 }
@@ -414,11 +414,11 @@ public readonly struct Array4DFormatter<T, TF> : IApexFormatter<T[,,,]?> where T
 // ILookup / IGrouping
 // ======================================================================
 
-internal sealed class ApexGrouping<TKey, TElement> : IGrouping<TKey, TElement>
+internal sealed class Grouping<TKey, TElement> : IGrouping<TKey, TElement>
 {
     private readonly TElement[] _elements;
 
-    public ApexGrouping(TKey key, TElement[] elements)
+    public Grouping(TKey key, TElement[] elements)
     {
         Key = key;
         _elements = elements;
@@ -430,12 +430,12 @@ internal sealed class ApexGrouping<TKey, TElement> : IGrouping<TKey, TElement>
 }
 
 /// <summary>ILookup&lt;TKey, TValue&gt;(グループ数、各グループのキーと要素列)。</summary>
-public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IApexFormatter<ILookup<TKey, TValue>?>
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IFormatter<ILookup<TKey, TValue>?>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ILookup<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -444,23 +444,23 @@ public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IApexFormatter<IL
         {
             TKey key = group.Key;
             FK.Write(ref writer, in key, ref tracker);
-            ApexSequence.WriteEnumerable<TWriter, TTracker, TValue, FV>(ref writer, group, ref tracker);
+            Sequence.WriteEnumerable<TWriter, TTracker, TValue, FV>(ref writer, group, ref tracker);
         }
     }
 
     public static ILookup<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         int count = reader.ReadCollectionHeader(ref guard, FK.MinWireSize + 1);
         if (count < 0) return null;
         // キーごとの要素列をそのまま束にする(要素ごとのハッシュと中間のリストを作らない)
-        var lookup = new ApexLookup<TKey, TValue>(count);
+        var lookup = new Lookup<TKey, TValue>(count);
         for (int i = 0; i < count; i++)
         {
             TKey key = FK.Read(ref reader, ref tracker, ref guard);
-            var elements = ApexSequence.ReadArray<TReader, TTracker, TGuard, TValue, FV>(ref reader, ref tracker, ref guard) ?? Array.Empty<TValue>();
+            var elements = Sequence.ReadArray<TReader, TTracker, TGuard, TValue, FV>(ref reader, ref tracker, ref guard) ?? Array.Empty<TValue>();
             lookup.Add(key, elements);
         }
         return lookup;
@@ -471,14 +471,14 @@ public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IApexFormatter<IL
 /// 逆直列化で作る ILookup。グループは書いた順に並び、キーの検索は辞書で行う(null キーも扱う)。
 /// 同じキーが 2 回現れた場合は要素を後ろに足す(Enumerable.ToLookup と同じ結果)。
 /// </summary>
-internal sealed class ApexLookup<TKey, TValue> : ILookup<TKey, TValue>
+internal sealed class Lookup<TKey, TValue> : ILookup<TKey, TValue>
 {
     private readonly List<Grouping> _groups;
     // ILookup のキー型は null を許容する。辞書には値型で包んだ非 null のキーを渡す。
     private readonly Dictionary<ValueTuple<TKey>, Grouping> _map;
     private Grouping? _nullGroup;
 
-    public ApexLookup(int capacity)
+    public Lookup(int capacity)
     {
         _groups = new List<Grouping>(capacity);
         _map = new Dictionary<ValueTuple<TKey>, Grouping>(capacity);
@@ -568,30 +568,30 @@ internal sealed class ApexLookup<TKey, TValue> : ILookup<TKey, TValue>
 }
 
 /// <summary>IGrouping&lt;TKey, TValue&gt;(キーと要素列)。</summary>
-public readonly struct GroupingFormatter<TKey, TValue, FK, FV> : IApexFormatter<IGrouping<TKey, TValue>?>
-    where FK : IApexFormatter<TKey>
-    where FV : IApexFormatter<TValue>
+public readonly struct GroupingFormatter<TKey, TValue, FK, FV> : IFormatter<IGrouping<TKey, TValue>?>
+    where FK : IFormatter<TKey>
+    where FV : IFormatter<TValue>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in IGrouping<TKey, TValue>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
         writer.GetSpanRef(1) = 1;
         TKey key = value.Key;
         FK.Write(ref writer, in key, ref tracker);
-        ApexSequence.WriteEnumerable<TWriter, TTracker, TValue, FV>(ref writer, value, ref tracker);
+        Sequence.WriteEnumerable<TWriter, TTracker, TValue, FV>(ref writer, value, ref tracker);
     }
 
     public static IGrouping<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         if (reader.GetSpanRef(1) == 0) return null;
         TKey key = FK.Read(ref reader, ref tracker, ref guard);
-        var elements = ApexSequence.ReadArray<TReader, TTracker, TGuard, TValue, FV>(ref reader, ref tracker, ref guard) ?? Array.Empty<TValue>();
-        return new ApexGrouping<TKey, TValue>(key, elements);
+        var elements = Sequence.ReadArray<TReader, TTracker, TGuard, TValue, FV>(ref reader, ref tracker, ref guard) ?? Array.Empty<TValue>();
+        return new Grouping<TKey, TValue>(key, elements);
     }
 }
 
@@ -600,28 +600,28 @@ public readonly struct GroupingFormatter<TKey, TValue, FK, FV> : IApexFormatter<
 // ======================================================================
 
 /// <summary>Uri(OriginalString を文字列として)。</summary>
-public readonly struct UriFormatter : IApexFormatter<Uri?>
+public readonly struct UriFormatter : IFormatter<Uri?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Uri? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexStringCodec.Write(ref writer, value?.OriginalString);
+        => StringCodec.Write(ref writer, value?.OriginalString);
 
     public static Uri? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        string? s = ApexStringCodec.Read(ref reader);
+        string? s = StringCodec.Read(ref reader);
         return s is null ? null : new Uri(s, UriKind.RelativeOrAbsolute);
     }
 }
 
 /// <summary>Version(0 = null、それ以外は成分数 + 1 と各成分)。</summary>
-public readonly struct VersionFormatter : IApexFormatter<Version?>
+public readonly struct VersionFormatter : IFormatter<Version?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Version? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -634,7 +634,7 @@ public readonly struct VersionFormatter : IApexFormatter<Version?>
     }
 
     public static Version? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -650,10 +650,10 @@ public readonly struct VersionFormatter : IApexFormatter<Version?>
 }
 
 /// <summary>BigInteger(バイト数 + 2 の補数 LE)。</summary>
-public readonly struct BigIntegerFormatter : IApexFormatter<BigInteger>
+public readonly struct BigIntegerFormatter : IFormatter<BigInteger>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in BigInteger value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         int count = value.GetByteCount();
@@ -663,18 +663,18 @@ public readonly struct BigIntegerFormatter : IApexFormatter<BigInteger>
     }
 
     public static BigInteger Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
         uint count = reader.ReadCompactUInt();
-        if (count > (uint)reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
+        if (count > (uint)reader.Remaining) ThrowHelper.ThrowInvalidLength((int)Math.Min(count, int.MaxValue));
         return new BigInteger(reader.ReadRaw((int)count), isUnsigned: false, isBigEndian: false);
     }
 }
 
 /// <summary>StringBuilder(文字列と同じ符号化)。</summary>
-public readonly struct StringBuilderFormatter : IApexFormatter<StringBuilder?>
+public readonly struct StringBuilderFormatter : IFormatter<StringBuilder?>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static byte[]? TrySerializeLargeChunk(StringBuilder? value)
@@ -692,31 +692,31 @@ public readonly struct StringBuilderFormatter : IApexFormatter<StringBuilder?>
 
         // ASCII ならワイヤでの幅も確定するので、返す配列に直接書く。
         uint header = ((uint)chars.Length << 1) + 1;
-        int headerSize = ApexWire.CompactSize(header);
+        int headerSize = Wire.CompactSize(header);
         var bytes = GC.AllocateUninitializedArray<byte>(checked(headerSize + chars.Length));
         if (Ascii.FromUtf16(chars, bytes.AsSpan(headerSize), out _) != OperationStatus.Done) return null;
-        ApexWire.WriteCompact(ref bytes[0], header, BitConverter.IsLittleEndian);
+        Wire.WriteCompact(ref bytes[0], header, BitConverter.IsLittleEndian);
         return bytes;
     }
 
     private static byte[] SerializeChunk(ReadOnlySpan<char> chars)
     {
-        var buffer = ApexThreadBuffer.Rent();
-        var writer = new ApexBufferWriter(buffer);
+        var buffer = ThreadBuffer.Rent();
+        var writer = new BufferWriter(buffer);
         try
         {
-            ApexStringCodec.WriteChars(ref writer, chars);
+            StringCodec.WriteChars(ref writer, chars);
             return writer.ToArray();
         }
         finally
         {
             writer.Dispose();
-            ApexThreadBuffer.Return(buffer);
+            ThreadBuffer.Return(buffer);
         }
     }
 
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in StringBuilder? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -725,7 +725,7 @@ public readonly struct StringBuilderFormatter : IApexFormatter<StringBuilder?>
         try
         {
             value.CopyTo(0, buffer, 0, length);
-            ApexStringCodec.WriteChars(ref writer, buffer.AsSpan(0, length));
+            StringCodec.WriteChars(ref writer, buffer.AsSpan(0, length));
         }
         finally
         {
@@ -734,33 +734,33 @@ public readonly struct StringBuilderFormatter : IApexFormatter<StringBuilder?>
     }
 
     public static StringBuilder? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        return ApexStringCodec.ReadStringBuilder(ref reader);
+        return StringCodec.ReadStringBuilder(ref reader);
     }
 }
 
 /// <summary>
 /// Type(アセンブリ修飾名)。解決は防御器(呼び出し単位)に任せ、名前から型へのキャッシュは持たない。
 /// </summary>
-public readonly struct TypeFormatter : IApexFormatter<Type?>
+public readonly struct TypeFormatter : IFormatter<Type?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Type? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexStringCodec.Write(ref writer, value is null ? null : ShortNames.GetValue(value, static t => Shorten(t.AssemblyQualifiedName)));
+        => StringCodec.Write(ref writer, value is null ? null : ShortNames.GetValue(value, static t => Shorten(t.AssemblyQualifiedName)));
 
     public static Type? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        string? name = ApexStringCodec.Read(ref reader);
+        string? name = StringCodec.Read(ref reader);
         if (name is null) return null;
         var type = guard.ResolveType(name);
-        if (type is null) ApexThrowHelper.ThrowTypeNotResolved(name);
+        if (type is null) ThrowHelper.ThrowTypeNotResolved(name);
         return type;
     }
 
@@ -795,46 +795,46 @@ public readonly struct TypeFormatter : IApexFormatter<Type?>
 }
 
 /// <summary>CultureInfo(カルチャ名)。</summary>
-public readonly struct CultureInfoFormatter : IApexFormatter<CultureInfo?>
+public readonly struct CultureInfoFormatter : IFormatter<CultureInfo?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in CultureInfo? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexStringCodec.Write(ref writer, value?.Name);
+        => StringCodec.Write(ref writer, value?.Name);
 
     public static CultureInfo? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        string? name = ApexStringCodec.Read(ref reader);
+        string? name = StringCodec.Read(ref reader);
         return name is null ? null : CultureInfo.GetCultureInfo(name);
     }
 }
 
 /// <summary>TimeZoneInfo(ToSerializedString 形式)。</summary>
-public readonly struct TimeZoneInfoFormatter : IApexFormatter<TimeZoneInfo?>
+public readonly struct TimeZoneInfoFormatter : IFormatter<TimeZoneInfo?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in TimeZoneInfo? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
-        => ApexStringCodec.Write(ref writer, value?.ToSerializedString());
+        => StringCodec.Write(ref writer, value?.ToSerializedString());
 
     public static TimeZoneInfo? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
-        string? s = ApexStringCodec.Read(ref reader);
+        string? s = StringCodec.Read(ref reader);
         return s is null ? null : TimeZoneInfo.FromSerializedString(s);
     }
 }
 
 /// <summary>BitArray(ビット数 + 1 のヘッダーと詰めたビット列)。</summary>
-public readonly struct BitArrayFormatter : IApexFormatter<BitArray?>
+public readonly struct BitArrayFormatter : IFormatter<BitArray?>
 {
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in BitArray? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
@@ -875,7 +875,7 @@ public readonly struct BitArrayFormatter : IApexFormatter<BitArray?>
     }
 
     public static BitArray? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -883,7 +883,7 @@ public readonly struct BitArrayFormatter : IApexFormatter<BitArray?>
         if (header == 0) return null;
         uint length = header - 1;
         int bytes = (int)((length + 7) >> 3);
-        if (length > int.MaxValue || bytes > reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
+        if (length > int.MaxValue || bytes > reader.Remaining) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
         var source = reader.ReadRaw(bytes);
 #if NET10_0_OR_GREATER
         if (BitConverter.IsLittleEndian)

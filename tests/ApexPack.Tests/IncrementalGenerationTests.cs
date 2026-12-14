@@ -11,13 +11,13 @@ public class IncrementalGenerationTests
     public void EditsReuseIndependentSourcesAndMatchCleanGeneration()
     {
         static SyntaxTree Tree(string name, string text) => CSharpSyntaxTree.ParseText(text, path: name);
-        var child = Tree("Child.cs", "[ApexPack.ApexPackable] public partial struct Child { public int X; }");
-        var parent = Tree("Parent.cs", "[ApexPack.ApexPackable] public partial class Parent { public Child Value; }");
+        var child = Tree("Child.cs", "[ApexPack.Packable] public partial struct Child { public int X; }");
+        var parent = Tree("Parent.cs", "[ApexPack.Packable] public partial class Parent { public Child Value; }");
         var other = Tree("Other.cs", "class Other {}");
-        var stable = Tree("Stable.cs", "[ApexPack.ApexPackable] public partial class Stable { public int X; }");
+        var stable = Tree("Stable.cs", "[ApexPack.Packable] public partial class Stable { public int X; }");
         string[] paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
         var references = paths.Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll")
-            .Append(typeof(ApexPackableAttribute).Assembly.Location).Select(p => MetadataReference.CreateFromFile(p));
+            .Append(typeof(PackableAttribute).Assembly.Location).Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create("Fixture", [child, parent, other, stable], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         static GeneratorDriver Fresh() => CSharpGeneratorDriver.Create(
@@ -44,7 +44,7 @@ public class IncrementalGenerationTests
         Assert.All(steps.SelectMany(s => s.Outputs), output =>
             Assert.True(output.Reason is IncrementalStepRunReason.Unchanged or IncrementalStepRunReason.Cached));
 
-        var editedStable = Tree("Stable.cs", "[ApexPack.ApexPackable] public partial class Stable { public long X; }");
+        var editedStable = Tree("Stable.cs", "[ApexPack.Packable] public partial class Stable { public long X; }");
         Update(compilation.ReplaceSyntaxTree(stable, editedStable));
         steps = driver.GetRunResult().Results.Single().TrackedSteps["ApexPack.TypeModel"];
         Assert.Single(steps.SelectMany(s => s.Outputs), o => o.Reason == IncrementalStepRunReason.Modified);
@@ -58,25 +58,25 @@ public class IncrementalGenerationTests
         Update(compilation.RemoveSyntaxTrees(extension, stable));
         Assert.DoesNotContain("Stable.ApexPack.g.cs", Sources(driver).Keys);
 
-        var inheritance = Tree("Base.cs", "[ApexPack.ApexPackable] public partial class Base { public int A; }");
-        var derived = Tree("Derived.cs", "[ApexPack.ApexPackable] public partial class Derived : Base { public int B; }");
+        var inheritance = Tree("Base.cs", "[ApexPack.Packable] public partial class Base { public int A; }");
+        var derived = Tree("Derived.cs", "[ApexPack.Packable] public partial class Derived : Base { public int B; }");
         Update(compilation.AddSyntaxTrees(inheritance, derived));
         var initialDerived = Sources(driver)["Derived.ApexPack.g.cs"];
         Update(compilation.ReplaceSyntaxTree(inheritance,
-            Tree("Base.cs", "[ApexPack.ApexPackable] public partial class Base { public long A; }")));
+            Tree("Base.cs", "[ApexPack.Packable] public partial class Base { public long A; }")));
         Assert.NotEqual(initialDerived, Sources(driver)["Derived.ApexPack.g.cs"]);
 
-        var union = Tree("Union.cs", "[ApexPack.ApexPackable, ApexPack.ApexUnion(0, typeof(Case))] public partial interface IUnion {}");
-        var concrete = Tree("Case.cs", "[ApexPack.ApexPackable] public partial class Case : IUnion { public int X; }");
+        var union = Tree("Union.cs", "[ApexPack.Packable, ApexPack.Union(0, typeof(Case))] public partial interface IUnion {}");
+        var concrete = Tree("Case.cs", "[ApexPack.Packable] public partial class Case : IUnion { public int X; }");
         Update(compilation.AddSyntaxTrees(union, concrete));
         Update(compilation.ReplaceSyntaxTree(concrete,
-            Tree("Case.cs", "[ApexPack.ApexPackable] public partial class Case { public int X; }")));
+            Tree("Case.cs", "[ApexPack.Packable] public partial class Case { public int X; }")));
         Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "APX019");
         Update(compilation.RemoveSyntaxTrees(union));
 
-        var invalid = Tree("Invalid.cs", "[ApexPack.ApexPackable] class Invalid {}");
+        var invalid = Tree("Invalid.cs", "[ApexPack.Packable] class Invalid {}");
         Update(compilation.AddSyntaxTrees(invalid));
-        Update(compilation.ReplaceSyntaxTree(invalid, Tree("Invalid.cs", "\n[ApexPack.ApexPackable] class Invalid {}")));
+        Update(compilation.ReplaceSyntaxTree(invalid, Tree("Invalid.cs", "\n[ApexPack.Packable] class Invalid {}")));
         Assert.Equal(1, Assert.Single(driver.GetRunResult().Diagnostics).Location.GetLineSpan().StartLinePosition.Line);
     }
 }

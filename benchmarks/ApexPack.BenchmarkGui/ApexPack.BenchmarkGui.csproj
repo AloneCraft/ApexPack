@@ -1,8 +1,7 @@
 <Project Sdk="Uno.Sdk/7.0.22">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0-desktop;net10.0-browserwasm</TargetFrameworks>
-    <TargetFrameworks>net11.0-desktop;net11.0-browserwasm</TargetFrameworks>
+    <TargetFrameworks>net11.0-desktop;net10.0-browserwasm</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <UnoSingleProject>true</UnoSingleProject>
     <ApplicationTitle>ApexPack vs MemoryPack - Benchmark Dashboard</ApplicationTitle>
@@ -27,6 +26,13 @@
     <ProjectReference Include="..\..\src\ApexPack.Core\ApexPack.Core.csproj" />
     <!-- MemoryPack 公式テスト比較のモデル・実行器(Desktop では実行可、BrowserWasm では結果 JSON の閲覧に利用) -->
     <ProjectReference Include="..\..\tests\Upstream.Runner\Upstream.Runner.csproj" />
+  </ItemGroup>
+
+  <!-- MemoryPack.Core・ApexPack.Core・BenchmarkSuite の実行時動的フォーマッタ生成 / リフレクション検証を WASM Trimmer から保護 -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-browserwasm'">
+    <TrimmerRootAssembly Include="MemoryPack.Core" />
+    <TrimmerRootAssembly Include="ApexPack.Core" />
+    <TrimmerRootAssembly Include="ApexPack.BenchmarkSuite" />
   </ItemGroup>
 
 </Project>

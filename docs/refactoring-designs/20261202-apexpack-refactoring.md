@@ -23,7 +23,7 @@ ApexPack には、利用者が明示して使うネイティブ API と、Memory
 
 ### 公開 API と同時利用
 
-- **本家との比較**には、本家の `MemoryPack.MemoryPackSerializer` とネイティブの `ApexPack.ApexPackSerializer` を使う。通常の読み書きは各ライブラリ1クラスで完結させる。比較用モデルに両方の属性を付けた場合、各ジェネレーターが自分の対象を処理し、各実装が自分で書いた値を復元できることを受入条件とする。
+- **本家との比較**には、本家の `MemoryPack.MemoryPackSerializer` とネイティブの `ApexPack.Serializer` を使う。通常の読み書きは各ライブラリ1クラスで完結させる。比較用モデルに両方の属性を付けた場合、各ジェネレーターが自分の対象を処理し、各実装が自分で書いた値を復元できることを受入条件とする。
 - **既存ソースの置き換え**では、互換層の `MemoryPack.MemoryPackSerializer` と `MemoryPack.Streaming.MemoryPackStreamingSerializer` の完全修飾名を維持する。本家と互換層は同名の型を定義するため、双方を検証する既定の方法は既存の比較ハーネスのように参照先を分ける方式とする。
 - **公開契約**には型名とメソッド名のほか、オーバーロード、引数名、既定値、ジェネリック制約、戻り値、例外の意味を含める。例えば、互換層の `Deserialize(..., ref value)` は、既存の参照型インスタンスの上書きを要求すると機能名付き例外になる。この制約を変える場合は機能変更として扱う。 [互換 API の実装](../../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs)
 
@@ -53,13 +53,13 @@ ApexPack には、利用者が明示して使うネイティブ API と、Memory
 
 ## Generator と Core が共有する型規則
 
-標準コレクションについて、型のメタデータ名、型引数の数、フォーマッタ、適用条件を一つの宣言で管理し、ビルド時に Generator 用と Core 用の対応コードを生成する。Generator はシンボルを解釈し、Core は実行時型を解決する。Core のホットパスは型ベースの検索を保ち、Roslyn への依存を導入しない。互換層は属性・引数・例外の変換を担当する。 [生成時の型対応](../../src/ApexPack.Generator/TypeAnalyzer.cs) · [実行時の型対応](../../src/ApexPack.Core/Formatters/ApexFormatterResolver.cs)
+標準コレクションについて、型のメタデータ名、型引数の数、フォーマッタ、適用条件を一つの宣言で管理し、ビルド時に Generator 用と Core 用の対応コードを生成する。Generator はシンボルを解釈し、Core は実行時型を解決する。Core のホットパスは型ベースの検索を保ち、Roslyn への依存を導入しない。互換層は属性・引数・例外の変換を担当する。 [生成時の型対応](../../src/ApexPack.Generator/TypeAnalyzer.cs) · [実行時の型対応](../../src/ApexPack.Core/Formatters/FormatterResolver.cs)
 
 最初の受入例は `List<int>` と `Dictionary<string, int>` とする。それぞれを生成モデルのメンバーとして扱う場合と、ルートで Type を指定する場合について、変更前の対応経路と比較する。期待するフォーマッタ選択・v2 バイト列・復元値を経路ごとに保持する。モデル全体のバイト列にはモデル自身のヘッダーも含まれる。
 
 ## 分割入力から配列を復元する経路
 
-最初の対象は複数セグメントの `ReadOnlySequence<byte>` からの `byte[]` と `int[]` の復元とする。従来は入力全長分の配列を借りていた。標準フォーマッタが生の配列表現を使える場合は、長さと残りバイト数を割り当て前に検査し、結果配列へ直接読み込む。長さヘッダーや int の途中にセグメント境界がある場合も、v2 のバイト順と既存の失敗契約を守る。単一セグメントを対照経路とする。一般の Stream の扱いと、MemoryStream が1件の消費分だけ位置を進める契約は独立した変更として扱う。 [復元処理](../../src/ApexPack.Core/ApexPackSerializer.cs)
+最初の対象は複数セグメントの `ReadOnlySequence<byte>` からの `byte[]` と `int[]` の復元とする。従来は入力全長分の配列を借りていた。標準フォーマッタが生の配列表現を使える場合は、長さと残りバイト数を割り当て前に検査し、結果配列へ直接読み込む。長さヘッダーや int の途中にセグメント境界がある場合も、v2 のバイト順と既存の失敗契約を守る。単一セグメントを対照経路とする。一般の Stream の扱いと、MemoryStream が1件の消費分だけ位置を進める契約は独立した変更として扱う。 [復元処理](../../src/ApexPack.Core/Serializer.cs)
 
 ## 変更前後の計測結果（2026-12-02）
 

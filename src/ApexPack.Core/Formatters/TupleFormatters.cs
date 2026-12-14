@@ -8,12 +8,12 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>ValueTuple（1 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, F1> : IApexFormatter<ValueTuple<T1>>
-    where F1 : IApexFormatter<T1>
+public readonly struct ValueTupleFormatter<T1, F1> : IFormatter<ValueTuple<T1>>
+    where F1 : IFormatter<T1>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -23,7 +23,7 @@ public readonly struct ValueTupleFormatter<T1, F1> : IApexFormatter<ValueTuple<T
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -57,7 +57,7 @@ public readonly struct ValueTupleFormatter<T1, F1> : IApexFormatter<ValueTuple<T
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
     }
 
@@ -65,7 +65,7 @@ public readonly struct ValueTupleFormatter<T1, F1> : IApexFormatter<ValueTuple<T
     public static ValueTuple<T1> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         return new ValueTuple<T1>(v0);
     }
@@ -93,12 +93,12 @@ public readonly struct ValueTupleFormatter<T1, F1> : IApexFormatter<ValueTuple<T
 }
 
 /// <summary>Tuple（1 要素）。</summary>
-public readonly struct TupleFormatter<T1, F1> : IApexFormatter<Tuple<T1>?>
-    where F1 : IApexFormatter<T1>
+public readonly struct TupleFormatter<T1, F1> : IFormatter<Tuple<T1>?>
+    where F1 : IFormatter<T1>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -109,7 +109,7 @@ public readonly struct TupleFormatter<T1, F1> : IApexFormatter<Tuple<T1>?>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -120,13 +120,13 @@ public readonly struct TupleFormatter<T1, F1> : IApexFormatter<Tuple<T1>?>
 }
 
 /// <summary>ValueTuple（2 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IApexFormatter<ValueTuple<T1, T2>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
+public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IFormatter<ValueTuple<T1, T2>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -138,7 +138,7 @@ public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IApexFormatter<Valu
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -173,7 +173,7 @@ public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IApexFormatter<Valu
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
     }
@@ -182,7 +182,7 @@ public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IApexFormatter<Valu
     public static ValueTuple<T1, T2> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         return new ValueTuple<T1, T2>(v0, v1);
@@ -212,13 +212,13 @@ public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IApexFormatter<Valu
 }
 
 /// <summary>Tuple（2 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, F1, F2> : IApexFormatter<Tuple<T1, T2>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
+public readonly struct TupleFormatter<T1, T2, F1, F2> : IFormatter<Tuple<T1, T2>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -231,7 +231,7 @@ public readonly struct TupleFormatter<T1, T2, F1, F2> : IApexFormatter<Tuple<T1,
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -243,14 +243,14 @@ public readonly struct TupleFormatter<T1, T2, F1, F2> : IApexFormatter<Tuple<T1,
 }
 
 /// <summary>ValueTuple（3 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormatter<ValueTuple<T1, T2, T3>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
+public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IFormatter<ValueTuple<T1, T2, T3>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -264,7 +264,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormat
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -300,7 +300,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormat
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -310,7 +310,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormat
     public static ValueTuple<T1, T2, T3> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -342,14 +342,14 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormat
 }
 
 /// <summary>Tuple（3 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormatter<Tuple<T1, T2, T3>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
+public readonly struct TupleFormatter<T1, T2, T3, F1, F2, F3> : IFormatter<Tuple<T1, T2, T3>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -364,7 +364,7 @@ public readonly struct TupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormatter<T
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -377,15 +377,15 @@ public readonly struct TupleFormatter<T1, T2, T3, F1, F2, F3> : IApexFormatter<T
 }
 
 /// <summary>ValueTuple（4 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IApexFormatter<ValueTuple<T1, T2, T3, T4>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
+public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IFormatter<ValueTuple<T1, T2, T3, T4>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3, T4> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -401,7 +401,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IAp
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3, T4> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -438,7 +438,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IAp
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3, T4> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -449,7 +449,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IAp
     public static ValueTuple<T1, T2, T3, T4> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3, T4>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3, T4>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3, T4>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -483,15 +483,15 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IAp
 }
 
 /// <summary>Tuple（4 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IApexFormatter<Tuple<T1, T2, T3, T4>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
+public readonly struct TupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IFormatter<Tuple<T1, T2, T3, T4>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3, T4>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -508,7 +508,7 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IApexFor
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3, T4>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -522,16 +522,16 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IApexFor
 }
 
 /// <summary>ValueTuple（5 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : IApexFormatter<ValueTuple<T1, T2, T3, T4, T5>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
+public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : IFormatter<ValueTuple<T1, T2, T3, T4, T5>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3, T4, T5> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -549,7 +549,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3, T4, T5> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -587,7 +587,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3, T4, T5> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -599,7 +599,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F
     public static ValueTuple<T1, T2, T3, T4, T5> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3, T4, T5>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -635,16 +635,16 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F
 }
 
 /// <summary>Tuple（5 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : IApexFormatter<Tuple<T1, T2, T3, T4, T5>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
+public readonly struct TupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : IFormatter<Tuple<T1, T2, T3, T4, T5>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3, T4, T5>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -663,7 +663,7 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : 
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3, T4, T5>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -678,17 +678,17 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F5> : 
 }
 
 /// <summary>ValueTuple（6 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5, F6> : IApexFormatter<ValueTuple<T1, T2, T3, T4, T5, T6>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
+public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5, F6> : IFormatter<ValueTuple<T1, T2, T3, T4, T5, T6>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3, T4, T5, T6> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -708,7 +708,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3, T4, T5, T6> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -747,7 +747,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3, T4, T5, T6> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -760,7 +760,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F
     public static ValueTuple<T1, T2, T3, T4, T5, T6> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3, T4, T5, T6>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -798,17 +798,17 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F
 }
 
 /// <summary>Tuple（6 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5, F6> : IApexFormatter<Tuple<T1, T2, T3, T4, T5, T6>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
+public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5, F6> : IFormatter<Tuple<T1, T2, T3, T4, T5, T6>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3, T4, T5, T6>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -829,7 +829,7 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3, T4, T5, T6>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -845,18 +845,18 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F4, F5
 }
 
 /// <summary>ValueTuple（7 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4, F5, F6, F7> : IApexFormatter<ValueTuple<T1, T2, T3, T4, T5, T6, T7>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
-    where F7 : IApexFormatter<T7>
+public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4, F5, F6, F7> : IFormatter<ValueTuple<T1, T2, T3, T4, T5, T6, T7>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
+    where F7 : IFormatter<T7>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3, T4, T5, T6, T7> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -878,7 +878,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3, T4, T5, T6, T7> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -918,7 +918,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3, T4, T5, T6, T7> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6, T7>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6, T7>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -932,7 +932,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F
     public static ValueTuple<T1, T2, T3, T4, T5, T6, T7> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3, T4, T5, T6, T7>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6, T7>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6, T7>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -972,18 +972,18 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F
 }
 
 /// <summary>Tuple（7 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4, F5, F6, F7> : IApexFormatter<Tuple<T1, T2, T3, T4, T5, T6, T7>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
-    where F7 : IApexFormatter<T7>
+public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4, F5, F6, F7> : IFormatter<Tuple<T1, T2, T3, T4, T5, T6, T7>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
+    where F7 : IFormatter<T7>
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3, T4, T5, T6, T7>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -1006,7 +1006,7 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3, T4, T5, T6, T7>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1023,20 +1023,20 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F3, F4
 }
 
 /// <summary>ValueTuple（8 要素）。</summary>
-public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1, F2, F3, F4, F5, F6, F7, F8> : IApexFormatter<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
-    where F7 : IApexFormatter<T7>
-    where F8 : IApexFormatter<TRest>
+public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1, F2, F3, F4, F5, F6, F7, F8> : IFormatter<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
+    where F7 : IFormatter<T7>
+    where F8 : IFormatter<TRest>
     where TRest : struct
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest> value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
@@ -1060,7 +1060,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {
@@ -1101,7 +1101,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1
     public static void WriteFixed(ref byte destination, scoped in ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest> value, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) { Unsafe.WriteUnaligned(ref destination, value); return; }
-        if (littleEndian && Layout.IsPrefixRaw) { ApexWire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
+        if (littleEndian && Layout.IsPrefixRaw) { Wire.CopySmall(ref destination, ref Unsafe.As<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>, byte>(ref Unsafe.AsRef(in value)), FixedSize); return; }
         F1.WriteFixed(ref Unsafe.Add(ref destination, 0), value.Item1, littleEndian);
         F2.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize), value.Item2, littleEndian);
         F3.WriteFixed(ref Unsafe.Add(ref destination, F1.FixedSize + F2.FixedSize), value.Item3, littleEndian);
@@ -1116,7 +1116,7 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1
     public static ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest> ReadFixed(ref readonly byte source, bool littleEndian)
     {
         if (littleEndian && Layout.IsRaw) return Unsafe.ReadUnaligned<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>>(in source);
-        if (littleEndian && Layout.IsPrefixRaw) return ApexWire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>>(in source, FixedSize);
+        if (littleEndian && Layout.IsPrefixRaw) return Wire.ReadPrefix<ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>>(in source, FixedSize);
         T1 v0 = F1.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), 0), littleEndian);
         T2 v1 = F2.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize), littleEndian);
         T3 v2 = F3.ReadFixed(in Unsafe.Add(ref Unsafe.AsRef(in source), F1.FixedSize + F2.FixedSize), littleEndian);
@@ -1158,20 +1158,20 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1
 }
 
 /// <summary>Tuple（8 要素）。</summary>
-public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1, F2, F3, F4, F5, F6, F7, F8> : IApexFormatter<Tuple<T1, T2, T3, T4, T5, T6, T7, TRest>?>
-    where F1 : IApexFormatter<T1>
-    where F2 : IApexFormatter<T2>
-    where F3 : IApexFormatter<T3>
-    where F4 : IApexFormatter<T4>
-    where F5 : IApexFormatter<T5>
-    where F6 : IApexFormatter<T6>
-    where F7 : IApexFormatter<T7>
-    where F8 : IApexFormatter<TRest>
+public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1, F2, F3, F4, F5, F6, F7, F8> : IFormatter<Tuple<T1, T2, T3, T4, T5, T6, T7, TRest>?>
+    where F1 : IFormatter<T1>
+    where F2 : IFormatter<T2>
+    where F3 : IFormatter<T3>
+    where F4 : IFormatter<T4>
+    where F5 : IFormatter<T5>
+    where F6 : IFormatter<T6>
+    where F7 : IFormatter<T7>
+    where F8 : IFormatter<TRest>
     where TRest : notnull
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter, TTracker>(ref TWriter writer, scoped in Tuple<T1, T2, T3, T4, T5, T6, T7, TRest>? value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value is null) { writer.GetSpanRef(1) = 0; return; }
@@ -1196,7 +1196,7 @@ public readonly struct TupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1, F2,
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Tuple<T1, T2, T3, T4, T5, T6, T7, TRest>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
     {

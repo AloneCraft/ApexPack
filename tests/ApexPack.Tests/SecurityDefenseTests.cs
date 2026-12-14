@@ -7,7 +7,7 @@ using Xunit;
 namespace ApexPack.Tests;
 
 /// <summary>
-/// 壊れた・悪意のある入力は、割り当て前に <see cref="ApexSecurityException"/> で拒否される。
+/// 壊れた・悪意のある入力は、割り当て前に <see cref="PackSecurityException"/> で拒否される。
 /// </summary>
 public class SecurityDefenseTests
 {
@@ -25,21 +25,21 @@ public class SecurityDefenseTests
     {
         // 件数 20 億(count + 1 で符号化)、本体は 3 バイトしかない
         byte[] payload = Compact32(2_000_000_001, padding: 3);
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeArray<Person>(payload));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeArray<Person>(payload));
     }
 
     [Fact]
     public void AllocationBomb_CountBeyondInt32_ThrowsSecurityException()
     {
         byte[] payload = Compact32(0xFFFF_FFFE, padding: 3);
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeArray<Person>(payload));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeArray<Person>(payload));
     }
 
     [Fact]
     public void InvalidLengthHeader_ThrowsSecurityException()
     {
         byte[] payload = { 0xFF, 1, 2, 3 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeArray<Person>(payload));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeArray<Person>(payload));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class SecurityDefenseTests
     {
         // int 要素 1 億個を名乗るが本体は 8 バイト
         byte[] payload = Compact32(100_000_001, padding: 8);
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeUnmanagedArray<int>(payload));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeUnmanagedArray<int>(payload));
     }
 
     [Fact]
@@ -58,11 +58,11 @@ public class SecurityDefenseTests
 
         void ReadMaliciousString()
         {
-            var reader = new ApexSpanReader(payload);
+            var reader = new SpanReader(payload);
             reader.ReadString();
         }
 
-        Assert.Throws<ApexSecurityException>(ReadMaliciousString);
+        Assert.Throws<PackSecurityException>(ReadMaliciousString);
     }
 
     [Fact]
@@ -72,22 +72,22 @@ public class SecurityDefenseTests
 
         void ReadMaliciousString()
         {
-            var reader = new ApexSpanReader(payload);
+            var reader = new SpanReader(payload);
             reader.ReadString();
         }
 
-        Assert.Throws<ApexSecurityException>(ReadMaliciousString);
+        Assert.Throws<PackSecurityException>(ReadMaliciousString);
     }
 
     [Fact]
     public void TruncatedPayload_Throws()
     {
         var person = new Person { Age = 30, Name = "Truncated payload" };
-        byte[] bytes = ApexPackSerializer.Serialize(person);
+        byte[] bytes = Serializer.Serialize(person);
         for (int length = 1; length < bytes.Length; length++)
         {
             byte[] cut = bytes.AsSpan(0, length).ToArray();
-            Assert.ThrowsAny<Exception>(() => ApexPackSerializer.Deserialize<Person>(cut));
+            Assert.ThrowsAny<Exception>(() => Serializer.Deserialize<Person>(cut));
         }
     }
 
@@ -102,39 +102,39 @@ public class SecurityDefenseTests
             current = current.Next;
         }
 
-        byte[] bytes = ApexPackSerializer.Serialize(root);
+        byte[] bytes = Serializer.Serialize(root);
 
-        var strictOptions = new ApexSecurityOptions
+        var strictOptions = new SecurityOptions
         {
             MaxDepth = 5,
             MaxTotalElements = 1000,
             MaxCollectionLength = 1000
         };
 
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<Node>(bytes, in strictOptions));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<Node>(bytes, in strictOptions));
 
         // 上限内なら同じデータを読める
-        var restored = ApexPackSerializer.DeserializeSafe<Node>(bytes, ApexSecurityOptions.Default);
+        var restored = Serializer.DeserializeSafe<Node>(bytes, SecurityOptions.Default);
         Assert.Equal(10, Depth(restored));
     }
 
     [Fact]
     public void DeserializeSafe_CollectionLengthLimit_ThrowsSecurityException()
     {
-        byte[] bytes = ApexPackSerializer.Serialize(new int[100]);
-        var options = new ApexSecurityOptions { MaxDepth = 8, MaxCollectionLength = 10, MaxTotalElements = 1000 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<int[]>(bytes, in options));
+        byte[] bytes = Serializer.Serialize(new int[100]);
+        var options = new SecurityOptions { MaxDepth = 8, MaxCollectionLength = 10, MaxTotalElements = 1000 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<int[]>(bytes, in options));
     }
 
     [Fact]
     public void DeserializeSafe_TypeNameWithoutResolver_IsRejected()
     {
-        byte[] bytes = ApexPackSerializer.Serialize<Type>(typeof(string));
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<Type>(bytes, ApexSecurityOptions.Default));
+        byte[] bytes = Serializer.Serialize<Type>(typeof(string));
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<Type>(bytes, SecurityOptions.Default));
 
-        var allowed = ApexPackSerializer.Deserialize<Type>(bytes, new ApexSerializerOptions
+        var allowed = Serializer.Deserialize<Type>(bytes, new SerializerOptions
         {
-            Security = ApexSecurityOptions.Default,
+            Security = SecurityOptions.Default,
             // 型名は Version / Culture / PublicKeyToken を除いた形で書かれる
             TypeResolver = name => name == "System.String, System.Private.CoreLib" ? typeof(string) : null
         });

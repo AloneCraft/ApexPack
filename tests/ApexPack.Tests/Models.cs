@@ -3,7 +3,7 @@ using ApexPack;
 
 namespace ApexPack.Tests;
 
-[ApexPackable]
+[Packable]
 public partial struct Vector3D
 {
     public float X;
@@ -11,7 +11,7 @@ public partial struct Vector3D
     public float Z;
 }
 
-[ApexPackable]
+[Packable]
 public partial struct TransformData
 {
     public Vector3D Position;
@@ -19,7 +19,7 @@ public partial struct TransformData
     public Vector3D Scale;
 }
 
-[ApexPackable]
+[Packable]
 public partial class SimpleEntity
 {
     public int Id { get; set; }
@@ -27,7 +27,7 @@ public partial class SimpleEntity
     public double Health { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class BitPackedEntity
 {
     public int Id { get; set; }
@@ -41,7 +41,7 @@ public partial class BitPackedEntity
     public string? OptionalString2 { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Node
 {
     public int Value { get; set; }

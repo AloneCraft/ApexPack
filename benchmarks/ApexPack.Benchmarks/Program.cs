@@ -9,12 +9,11 @@ using ApexPack.BenchmarkSuite.Contracts;
 using ApexPack.BenchmarkSuite.Execution;
 using ApexPack.BenchmarkSuite.Serialization;
 using ApexPack.Buffers;
-using ApexPack.Parallel;
 
 namespace ApexPack.Benchmarks;
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class Person
 {
     public int Age { get; set; }
@@ -22,7 +21,7 @@ public partial class Person
 }
 
 [MemoryPackable]
-[ApexPackable]
+[Packable]
 public partial class SparseData
 {
     public int Id { get; set; }
@@ -135,7 +134,7 @@ public static class Program
 
         // Warmup
         MemoryPackSerializer.Deserialize<Person>(MemoryPackSerializer.Serialize(person));
-        ApexPackSerializer.Deserialize<Person>(ApexPackSerializer.Serialize(person));
+        Serializer.Deserialize<Person>(Serializer.Serialize(person));
 
         // MemoryPack Single Timing
         var sw = Stopwatch.StartNew();
@@ -152,8 +151,8 @@ public static class Program
         sw.Restart();
         for (int i = 0; i < singleIter; i++)
         {
-            var bytes = ApexPackSerializer.Serialize(person);
-            _ = ApexPackSerializer.Deserialize<Person>(bytes);
+            var bytes = Serializer.Serialize(person);
+            _ = Serializer.Deserialize<Person>(bytes);
         }
         sw.Stop();
         double apexSingleMs = sw.Elapsed.TotalMilliseconds;
@@ -183,7 +182,7 @@ public static class Program
         }
 
         byte[] mpSparseBytes = MemoryPackSerializer.Serialize(sparseList);
-        byte[] apexSparseBytes = ApexPackParallel.Serialize(sparseList, chunkSize: 2048);
+        byte[] apexSparseBytes = ParallelSerializer.Serialize(sparseList, chunkSize: 2048);
 
         Console.WriteLine($"MemoryPack Total Payload Size: {mpSparseBytes.Length:N0} bytes ({mpSparseBytes.Length / 1024.0:F1} KB)");
         Console.WriteLine($"ApexPack   Total Payload Size: {apexSparseBytes.Length:N0} bytes ({apexSparseBytes.Length / 1024.0:F1} KB)");
@@ -212,16 +211,16 @@ public static class Program
 
         // ApexPack (Sequential Fast-Path)
         sw.Restart();
-        byte[] apexSeqBytes = ApexPackSerializer.SerializeArray(largePersons);
-        var apexSeqRestored = ApexPackSerializer.DeserializeArray<Person>(apexSeqBytes);
+        byte[] apexSeqBytes = Serializer.SerializeArray(largePersons);
+        var apexSeqRestored = Serializer.DeserializeArray<Person>(apexSeqBytes);
         sw.Stop();
         double apexSeqMs = sw.Elapsed.TotalMilliseconds;
         Console.WriteLine($"[ApexPack (Sequential)]      100,000 items in {apexSeqMs:F2} ms ({(largeCount / (apexSeqMs / 1000)):N0} items/sec)");
 
         // ApexPack (Parallel Multi-Core Pipeline)
         sw.Restart();
-        byte[] apexLargeBytes = ApexPackParallel.Serialize(largePersons, chunkSize: 8192);
-        var apexRestored = ApexPackParallel.Deserialize<Person>(apexLargeBytes, chunkSize: 8192);
+        byte[] apexLargeBytes = ParallelSerializer.Serialize(largePersons, chunkSize: 8192);
+        var apexRestored = ParallelSerializer.Deserialize<Person>(apexLargeBytes, chunkSize: 8192);
         sw.Stop();
         double apexLargeMs = sw.Elapsed.TotalMilliseconds;
         Console.WriteLine($"[ApexPack (Parallel APXP)]   100,000 items in {apexLargeMs:F2} ms ({(largeCount / (apexLargeMs / 1000)):N0} items/sec)");

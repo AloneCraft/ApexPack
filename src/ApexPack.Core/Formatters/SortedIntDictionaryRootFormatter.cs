@@ -5,7 +5,7 @@ using IntDictionaryFormatter = ApexPack.SortedDictionaryFormatter<int, int, Apex
 
 namespace ApexPack;
 
-internal sealed class SortedIntDictionaryRootFormatter : ApexFormatter<SortedDictionary<int, int>?>
+internal sealed class SortedIntDictionaryRootFormatter : Formatter<SortedDictionary<int, int>?>
 {
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in SortedDictionary<int, int>? value, ref TTracker tracker)
         => IntDictionaryFormatter.Write(ref writer, in value, ref tracker);

@@ -13,6 +13,12 @@
     "ApexPack.BenchmarkGui (Desktop)": {
       "commandName": "Project",
       "compatibleTargetFramework": "desktop"
+    },
+    "ApexPack.GitHubPages (Static HTML)": {
+      "commandName": "Executable",
+      "executablePath": "powershell.exe",
+      "commandLineArgs": "-NoProfile -ExecutionPolicy Bypass -Command \"& '$(ProjectDir)..\\..\\tools\\Build-GitHubPages.ps1'; & '$(ProjectDir)..\\..\\tools\\Serve-GitHubPages.ps1' -OpenBrowser\"",
+      "workingDirectory": "$(ProjectDir)..\\.."
     }
   }
 }

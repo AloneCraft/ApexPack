@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace ApexPack.Generator;
 
 /// <summary>
-/// [ApexPackable] 型に ISerializePackable&lt;T&gt; の実装を生成する。
+/// [Packable] 型に ISerializePackable&lt;T&gt; の実装を生成する。
 /// </summary>
 [Generator]
 public sealed class ApexPackGenerator : IIncrementalGenerator
@@ -18,7 +18,7 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var types = context.SyntaxProvider.ForAttributeWithMetadataName(
-            "ApexPack.ApexPackableAttribute",
+            "ApexPack.PackableAttribute",
             predicate: static (node, _) => node is TypeDeclarationSyntax,
             transform: static (ctx, _) => AnalyzeCandidate(ctx));
 
@@ -34,7 +34,7 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
             transform: static (ctx, _) => EmitExternalRegistrations((INamedTypeSymbol)ctx.TargetSymbol));
 
         var invalidUnionTargets = context.SyntaxProvider.ForAttributeWithMetadataName(
-            "ApexPack.ApexUnionAttribute",
+            "ApexPack.UnionAttribute",
             predicate: static (node, _) => node is TypeDeclarationSyntax,
             transform: static (ctx, cancellationToken) =>
             {
@@ -168,7 +168,7 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
 
     /// <summary>
     /// 型ごとのフォーマッタをジェネリック static スロットへ登録する(NativeAOT でもリフレクションなしで解決するため)。
-    /// 登録先は型ごとの <c>ApexFormatterCache&lt;T&gt;</c> だけで、この型がアンロードされれば一緒に解放される。
+    /// 登録先は型ごとの <c>FormatterCache&lt;T&gt;</c> だけで、この型がアンロードされれば一緒に解放される。
     /// </summary>
     private static string EmitRegistration(string asm, ImmutableArray<string> native, ImmutableArray<string> compat, ImmutableArray<string> unions)
     {
@@ -193,8 +193,8 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
         var name = model.RegisteredTypeName;
         string preserve = model.RootPreserveReferences ? "true" : "false";
         return model.EmitRootFormatter
-            ? $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new {name}.__ApexRootFormatter({preserve}));\n"
-            : $"            global::ApexPack.ApexFormatterCache<{name}>.Register(new global::ApexPack.FormatterAdapter<{name}, global::ApexPack.PackableFormatter<{name}>>({preserve}));\n";
+            ? $"            global::ApexPack.FormatterCache<{name}>.Register(new {name}.__ApexRootFormatter({preserve}));\n"
+            : $"            global::ApexPack.FormatterCache<{name}>.Register(new global::ApexPack.FormatterAdapter<{name}, global::ApexPack.PackableFormatter<{name}>>({preserve}));\n";
     }
 
     private static string EmitExternalRegistrations(INamedTypeSymbol holder)
@@ -206,11 +206,11 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
             var cases = string.Join(", ", union.Cases.Select(c => $"((ushort){c.Tag}, typeof({c.TypeName}))"));
             if (union.IsOpenGeneric)
             {
-                sb.Append($"            global::ApexPack.ApexDynamicUnion.RegisterGeneric(typeof({union.OpenUnionTypeName}), {cases});\n");
+                sb.Append($"            global::ApexPack.DynamicUnion.RegisterGeneric(typeof({union.OpenUnionTypeName}), {cases});\n");
             }
             else
             {
-                sb.Append($"            global::ApexPack.ApexFormatterCache<{union.UnionTypeName}>.Register(new global::ApexPack.ApexDynamicUnionFormatter<{union.UnionTypeName}>({cases}));\n");
+                sb.Append($"            global::ApexPack.FormatterCache<{union.UnionTypeName}>.Register(new global::ApexPack.DynamicUnionFormatter<{union.UnionTypeName}>({cases}));\n");
             }
         }
         return sb.ToString();
@@ -222,24 +222,24 @@ internal static class Diagnostics
     private const string Category = "ApexPack";
 
     public static readonly DiagnosticDescriptor MustBePartial = new(
-        "APX001", "Type must be partial", "[ApexPackable] type '{0}' must be declared partial", Category, DiagnosticSeverity.Error, true);
+        "APX001", "Type must be partial", "[Packable] type '{0}' must be declared partial", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor ContainerMustBePartial = new(
-        "APX002", "Containing type must be partial", "Containing type '{0}' of [ApexPackable] type '{1}' must be declared partial", Category, DiagnosticSeverity.Error, true);
+        "APX002", "Containing type must be partial", "Containing type '{0}' of [Packable] type '{1}' must be declared partial", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor RuntimeResolved = new(
         "APX003", "Formatter resolved at runtime",
-        "No compile-time formatter for '{0}'; it is resolved through ApexFormatterCache at runtime (register a formatter or mark the type [ApexPackable])",
+        "No compile-time formatter for '{0}'; it is resolved through FormatterCache at runtime (register a formatter or mark the type [Packable])",
         Category, DiagnosticSeverity.Warning, true);
 
     public static readonly DiagnosticDescriptor NonPortableStruct = new(
         "APX004", "Struct is serialized by raw memory copy",
-        "'{0}' is not [ApexPackable]; it is copied as raw memory, which is not portable across endianness or layout changes",
+        "'{0}' is not [Packable]; it is copied as raw memory, which is not portable across endianness or layout changes",
         Category, DiagnosticSeverity.Warning, true);
 
     public static readonly DiagnosticDescriptor NoConstructor = new(
         "APX005", "No usable constructor",
-        "[ApexPackable] type '{0}' needs a parameterless constructor, a single constructor, or one marked [ApexConstructor]",
+        "[Packable] type '{0}' needs a parameterless constructor, a single constructor, or one marked [Constructor]",
         Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor ConstructorParameterMismatch = new(
@@ -248,19 +248,19 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor UnionWithoutCases = new(
-        "APX007", "Abstract type without [ApexUnion]",
-        "Abstract class or interface '{0}' needs at least one [ApexUnion(tag, typeof(Derived))]", Category, DiagnosticSeverity.Error, true);
+        "APX007", "Abstract type without [Union]",
+        "Abstract class or interface '{0}' needs at least one [Union(tag, typeof(Derived))]", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor VersioningNotSupported = new(
-        "APX008", "Versioning is not supported", "[ApexPackable(Versioning = true)] on '{0}' is not supported", Category, DiagnosticSeverity.Error, true);
+        "APX008", "Versioning is not supported", "[Packable(Versioning = true)] on '{0}' is not supported", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor InstanceOnDeserializing = new(
-        "APX009", "Instance [ApexOnDeserializing] needs early construction",
-        "Instance method '{0}' marked [ApexOnDeserializing] requires a class with a parameterless constructor and only settable members; make it static",
+        "APX009", "Instance [OnDeserializing] needs early construction",
+        "Instance method '{0}' marked [OnDeserializing] requires a class with a parameterless constructor and only settable members; make it static",
         Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor InvalidOrder = new(
-        "APX010", "Invalid [ApexOrder]", "When [ApexOrder] is used on '{0}', every serialized member needs a unique order", Category, DiagnosticSeverity.Error, true);
+        "APX010", "Invalid [Order]", "When [Order] is used on '{0}', every serialized member needs a unique order", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor DuplicateUnionTag = new(
         "APX011", "Duplicate union tag", "Union tag {0} is registered more than once", Category, DiagnosticSeverity.Error, true);
@@ -270,20 +270,20 @@ internal static class Diagnostics
         "GenerateType.Collection type '{0}' must be a class implementing ICollection<T> with a parameterless constructor", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor UnsupportedType = new(
-        "APX013", "Unsupported type", "'{0}' cannot be [ApexPackable] (ref struct)", Category, DiagnosticSeverity.Error, true);
+        "APX013", "Unsupported type", "'{0}' cannot be [Packable] (ref struct)", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor InvalidUnionTarget = new(
-        "APX014", "Invalid [ApexUnion] target",
-        "[ApexUnion] on class '{0}' requires an abstract class; declare Union cases on an abstract class or interface",
+        "APX014", "Invalid [Union] target",
+        "[Union] on class '{0}' requires an abstract class; declare Union cases on an abstract class or interface",
         Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor ConflictingMemberAttributes = new(
         "APX015", "Conflicting member attributes",
-        "Member '{0}' cannot have both [ApexIgnore] and [ApexInclude]", Category, DiagnosticSeverity.Error, true);
+        "Member '{0}' cannot have both [Ignore] and [Include]", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor MultipleApexConstructors = new(
-        "APX016", "Multiple [ApexConstructor] attributes",
-        "Type '{0}' can mark only one constructor with [ApexConstructor]", Category, DiagnosticSeverity.Error, true);
+        "APX016", "Multiple [Constructor] attributes",
+        "Type '{0}' can mark only one constructor with [Constructor]", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor CallbackHasParameters = new(
         "APX017", "ApexPack callback has parameters",
@@ -294,6 +294,6 @@ internal static class Diagnostics
         "Union type '{0}' cannot use GenerateType.Collection", Category, DiagnosticSeverity.Error, true);
 
     public static readonly DiagnosticDescriptor InvalidUnionCase = new(
-        "APX019", "Invalid [ApexUnion] case",
+        "APX019", "Invalid [Union] case",
         "Union case '{0}' must inherit or implement '{1}'", Category, DiagnosticSeverity.Error, true);
 }

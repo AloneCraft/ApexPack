@@ -17,11 +17,11 @@ internal sealed class CodeEmitter
     private const string Un = "__ApexUnsafe";
 
     private const string WriterConstraints =
-        "        where TWriter : struct, global::ApexPack.Buffers.IApexBufferWriter, allows ref struct\n" +
+        "        where TWriter : struct, global::ApexPack.Buffers.IPackBufferWriter, allows ref struct\n" +
         "        where TTracker : global::ApexPack.IReferenceTracker, allows ref struct";
 
     private const string ReaderConstraints =
-        "        where TReader : struct, global::ApexPack.Buffers.IApexBufferReader, allows ref struct\n" +
+        "        where TReader : struct, global::ApexPack.Buffers.IPackBufferReader, allows ref struct\n" +
         "        where TTracker : global::ApexPack.IReferenceTracker, allows ref struct\n" +
         "        where TGuard : global::ApexPack.ISecurityGuard, allows ref struct";
 
@@ -84,8 +84,8 @@ internal sealed class CodeEmitter
         L("#nullable enable annotations");
         L("#nullable disable warnings");
         L("#pragma warning disable CS0108, CS0612, CS0618, CS8669");
-        L($"using {Ext} = global::ApexPack.Buffers.ApexBufferExtensions;");
-        L($"using {Wire} = global::ApexPack.Buffers.ApexWire;");
+        L($"using {Ext} = global::ApexPack.Buffers.BufferExtensions;");
+        L($"using {Wire} = global::ApexPack.Buffers.Wire;");
         L($"using {Un} = global::System.Runtime.CompilerServices.Unsafe;");
         L();
 
@@ -138,7 +138,7 @@ internal sealed class CodeEmitter
         string t = _m.SelfName;
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         L($"public static void Serialize<TWriter>(ref TWriter writer, scoped in {t} value)");
-        L("    where TWriter : struct, global::ApexPack.Buffers.IApexBufferWriter, allows ref struct");
+        L("    where TWriter : struct, global::ApexPack.Buffers.IPackBufferWriter, allows ref struct");
         Open("");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L("SerializeWithTracker(ref writer, in value, ref tracker);");
@@ -146,7 +146,7 @@ internal sealed class CodeEmitter
         L();
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         L($"public static void Deserialize<TReader>(ref TReader reader, scoped out {t} value)");
-        L("    where TReader : struct, global::ApexPack.Buffers.IApexBufferReader, allows ref struct");
+        L("    where TReader : struct, global::ApexPack.Buffers.IPackBufferReader, allows ref struct");
         Open("");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
@@ -155,7 +155,7 @@ internal sealed class CodeEmitter
         L();
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         L($"public static void DeserializeWithTracker<TReader, TTracker>(ref TReader reader, scoped out {t} value, ref TTracker tracker)");
-        L("    where TReader : struct, global::ApexPack.Buffers.IApexBufferReader, allows ref struct");
+        L("    where TReader : struct, global::ApexPack.Buffers.IPackBufferReader, allows ref struct");
         L("    where TTracker : global::ApexPack.IReferenceTracker, allows ref struct");
         Open("");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
@@ -209,7 +209,7 @@ internal sealed class CodeEmitter
         Open("");
         Open("switch (value)");
         L("case null:");
-        L($"    if (nonNull) {Ns}ApexThrowHelper.ThrowNullNotAllowed(typeof({t}));");
+        L($"    if (nonNull) {Ns}ThrowHelper.ThrowNullNotAllowed(typeof({t}));");
         L($"    {Ext}.WriteByte(ref writer, 0);");
         L("    return;");
         int i = 0;
@@ -225,7 +225,7 @@ internal sealed class CodeEmitter
             i++;
         }
         L("default:");
-        L($"    {Ns}ApexThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof({t}));");
+        L($"    {Ns}ThrowHelper.ThrowUnregisteredUnionType(value.GetType(), typeof({t}));");
         L("    return;");
         Close();
         Close();
@@ -255,7 +255,7 @@ internal sealed class CodeEmitter
             }
         }
         L("default:");
-        L($"    {Ns}ApexThrowHelper.ThrowInvalidUnionTag(__tag, typeof({t}));");
+        L($"    {Ns}ThrowHelper.ThrowInvalidUnionTag(__tag, typeof({t}));");
         L("    return default!;");
         Close();
         Close();
@@ -299,7 +299,7 @@ internal sealed class CodeEmitter
     private void EmitUnsupported()
     {
         string feature = _m.UnsupportedFeature.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        string throwExpr = $"throw new {Ns}ApexFeatureNotSupportedException(\"{feature}\");";
+        string throwExpr = $"throw new {Ns}FeatureNotSupportedException(\"{feature}\");";
         SignatureWrite("SerializeWithTracker");
         L($"    => {throwExpr}");
         L();
@@ -441,7 +441,7 @@ internal sealed class CodeEmitter
         L($"if (value is null) {{ {Ext}.WriteNullCollectionHeader(ref writer); return; }}");
         if (_m.CollectionIsList)
         {
-            L($"{Ns}ApexSequence.WriteSpan<TWriter, TTracker, {e}, {f}>(ref writer, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(value), ref tracker);");
+            L($"{Ns}Sequence.WriteSpan<TWriter, TTracker, {e}, {f}>(ref writer, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(value), ref tracker);");
         }
         else
         {
@@ -461,13 +461,13 @@ internal sealed class CodeEmitter
         L();
         SignatureRead("DeserializeGuarded");
         Open("");
-        L($"int __n = {Ns}ApexSequence.ReadCount<TReader, TGuard, {e}, {f}>(ref reader, ref guard);");
+        L($"int __n = {Ns}Sequence.ReadCount<TReader, TGuard, {e}, {f}>(ref reader, ref guard);");
         L("if (__n < 0) { value = default!; return; }");
         L($"var __c = new {t}();");
         if (_m.CollectionIsList)
         {
             L("global::System.Runtime.InteropServices.CollectionsMarshal.SetCount(__c, __n);");
-            L($"{Ns}ApexSequence.ReadElements<TReader, TTracker, TGuard, {e}, {f}>(ref reader, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__c), ref tracker, ref guard);");
+            L($"{Ns}Sequence.ReadElements<TReader, TTracker, TGuard, {e}, {f}>(ref reader, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__c), ref tracker, ref guard);");
         }
         else
         {
@@ -547,7 +547,7 @@ internal sealed class CodeEmitter
         }
         if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.IsField))
         {
-            L($"if (littleEndian && __ApexPrefix.Size > 0) {{ global::ApexPack.Buffers.ApexWire.CopySmall(ref destination, ref {Un}.As<{t}, byte>(ref {Un}.AsRef(in value)), {n}); return; }}");
+            L($"if (littleEndian && __ApexPrefix.Size > 0) {{ global::ApexPack.Buffers.Wire.CopySmall(ref destination, ref {Un}.As<{t}, byte>(ref {Un}.AsRef(in value)), {n}); return; }}");
         }
         int offset = 0;
         foreach (var m in _m.Members)
@@ -566,7 +566,7 @@ internal sealed class CodeEmitter
         }
         if (_m.FixedRawEligible && n > 0 && _m.Members.All(m => m.IsField))
         {
-            L($"if (littleEndian && __ApexPrefix.Size > 0) return global::ApexPack.Buffers.ApexWire.ReadPrefix<{t}>(in source, {n});");
+            L($"if (littleEndian && __ApexPrefix.Size > 0) return global::ApexPack.Buffers.Wire.ReadPrefix<{t}>(in source, {n});");
         }
         offset = 0;
         foreach (var m in _m.Members)
@@ -662,7 +662,7 @@ internal sealed class CodeEmitter
                 L($"if (!TTracker.IsTrackingEnabled) {{ var __active = new {Ns}ActiveReferenceTracker(); try {{ {Entry("SerializeWithTracker")}(ref writer, in value, ref __active); }} finally {{ __active.Dispose(); }} return; }}");
             }
             Open("if (TTracker.IsTrackingEnabled)");
-            L($"if ({Ns}ApexReferenceHeader.Write(ref writer, value, ref tracker)) __ApexWriteBody(ref writer, value, ref tracker);");
+            L($"if ({Ns}ReferenceHeader.Write(ref writer, value, ref tracker)) __ApexWriteBody(ref writer, value, ref tracker);");
             L("return;");
             Close();
             L($"if (value is null) {{ {Ext}.WriteByte(ref writer, 0); return; }}");
@@ -687,7 +687,7 @@ internal sealed class CodeEmitter
             else
             {
                 L($"if (TTracker.IsTrackingEnabled) {{ {Entry("SerializeWithTracker")}(ref writer, in value, ref tracker); return; }}");
-                L($"if (value is null) {Ns}ApexThrowHelper.ThrowNullNotAllowed(typeof({t}));");
+                L($"if (value is null) {Ns}ThrowHelper.ThrowNullNotAllowed(typeof({t}));");
                 L("__ApexWriteBody(ref writer, value, ref tracker);");
             }
             Close();
@@ -700,7 +700,7 @@ internal sealed class CodeEmitter
                 L($"if (!TTracker.IsTrackingEnabled) {{ var __active = new {Ns}ActiveReferenceTracker(); try {{ {Entry("DeserializeGuarded")}(ref reader, out value, ref __active, ref guard); }} finally {{ __active.Dispose(); }} return; }}");
             }
             Open("if (TTracker.IsTrackingEnabled)");
-            L($"if ({Ns}ApexReferenceHeader.Read(ref reader, ref tracker, out uint __id, out object? __existing)) value = __ApexReadBody(ref reader, ref tracker, ref guard, __id, true);");
+            L($"if ({Ns}ReferenceHeader.Read(ref reader, ref tracker, out uint __id, out object? __existing)) value = __ApexReadBody(ref reader, ref tracker, ref guard, __id, true);");
             L($"else value = ({t})__existing!;");
             L("return;");
             Close();
@@ -708,8 +708,8 @@ internal sealed class CodeEmitter
             {
                 int headBytes = _m.MaskBytes + _m.FixedBytes;
                 string headMethod = _m.HasMarkerBit ? "ReadMaskedClassHead" : "ReadClassHead";
-                Open("if (typeof(TReader) == typeof(global::ApexPack.Buffers.ApexSpanReader))");
-                L($"ref readonly byte __p = ref {Un}.As<TReader, global::ApexPack.Buffers.ApexSpanReader>(ref reader).{headMethod}({headBytes}, out bool __nonNull);");
+                Open("if (typeof(TReader) == typeof(global::ApexPack.Buffers.SpanReader))");
+                L($"ref readonly byte __p = ref {Un}.As<TReader, global::ApexPack.Buffers.SpanReader>(ref reader).{headMethod}({headBytes}, out bool __nonNull);");
                 L("if (!__nonNull) { value = null!; return; }");
                 L("value = __ApexReadBodyFromHead(ref reader, ref tracker, ref guard, 0, false, in __p);");
                 L("return;");
@@ -827,7 +827,7 @@ internal sealed class CodeEmitter
         string t = _m.SelfName;
         var fixedMembers = FixedMembers;
         var typed = VariableMembers;
-        string Cache(MemberModel m) => $"{Ns}ApexFormatterCache<{m.TypeName}>.Instance";
+        string Cache(MemberModel m) => $"{Ns}FormatterCache<{m.TypeName}>.Instance";
         int fixedBytes = fixedMembers.Sum(m => m.Fixed!.Size);
 
         L("public static int ApexFixedSize => __ApexFixed.Size;");
@@ -1044,7 +1044,7 @@ internal sealed class CodeEmitter
         {
             L();
             L("[global::System.Runtime.CompilerServices.CompilerGenerated]");
-            Open($"internal readonly struct __ApexCollectionElement : {Ns}IApexFormatter<{t}>");
+            Open($"internal readonly struct __ApexCollectionElement : {Ns}IFormatter<{t}>");
             string packable = $"{Ns}PackableFormatter<{t}>";
             L($"public static int FixedSize => {packable}.FixedSize;");
             L($"public static bool IsRawLayout => {packable}.IsRawLayout;");
@@ -1065,7 +1065,7 @@ internal sealed class CodeEmitter
         }
         L();
         L("/// <summary>ルート用フォーマッタ(生成)。モジュール初期化子で登録する。</summary>");
-        Open($"internal sealed class __ApexRootFormatter : {Ns}ApexFormatter<{t}>");
+        Open($"internal sealed class __ApexRootFormatter : {Ns}Formatter<{t}>");
         L("private readonly bool _preserveReferences;");
         L();
         L("public __ApexRootFormatter(bool preserveReferences) => _preserveReferences = preserveReferences;");
@@ -1080,7 +1080,7 @@ internal sealed class CodeEmitter
         L(read);
         Close();
         L();
-        foreach (var writer in new[] { "ApexBufferWriter", "ApexSpanWriter" })
+        foreach (var writer in new[] { "BufferWriter", "SpanWriter" })
         {
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
             Open($"public override void WriteTo(ref global::ApexPack.Buffers.{writer} writer, scoped in {t} value)");
@@ -1100,7 +1100,7 @@ internal sealed class CodeEmitter
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
             L("#endif");
         }
-        Open($"public override bool TryReadElements(ref global::ApexPack.Buffers.ApexSpanReader reader, scoped global::System.Span<{t}> destination)");
+        Open($"public override bool TryReadElements(ref global::ApexPack.Buffers.SpanReader reader, scoped global::System.Span<{t}> destination)");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
         L("ref var __first = ref global::System.Runtime.InteropServices.MemoryMarshal.GetReference(destination);");
@@ -1110,7 +1110,7 @@ internal sealed class CodeEmitter
         L();
         if (!_m.PreserveReferences)
         {
-            foreach (var writerType in new[] { "ApexBufferWriter", "ApexSpanWriter" })
+            foreach (var writerType in new[] { "BufferWriter", "SpanWriter" })
             {
                 if (optimizeBulk)
                 {
@@ -1128,7 +1128,7 @@ internal sealed class CodeEmitter
             }
         }
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
-        Open($"public override {t} ReadFrom(ref global::ApexPack.Buffers.ApexSpanReader reader)");
+        Open($"public override {t} ReadFrom(ref global::ApexPack.Buffers.SpanReader reader)");
         L($"var tracker = new {Ns}NullReferenceTracker();");
         L($"var guard = new {Ns}TrustedSecurityGuard();");
         L(read);
@@ -1140,20 +1140,20 @@ internal sealed class CodeEmitter
         {
             Open($"if (value is not null)");
             L($"var __exact = global::System.GC.AllocateUninitializedArray<byte>({t}.ApexExactSize(in value));");
-            L("var __direct = new global::ApexPack.Buffers.ApexSpanWriter(__exact);");
+            L("var __direct = new global::ApexPack.Buffers.SpanWriter(__exact);");
             L("WriteTo(ref __direct, in value);");
             L("return __exact;");
             Close();
         }
-        L($"var __buffer = {Ns}ApexWorkBuffer.Rent();");
-        L("var __writer = new global::ApexPack.Buffers.ApexBufferWriter(__buffer);");
+        L($"var __buffer = {Ns}WorkBuffer.Rent();");
+        L("var __writer = new global::ApexPack.Buffers.BufferWriter(__buffer);");
         Open("try");
         L("WriteTo(ref __writer, in value);");
         L("return __writer.ToArray();");
         Close();
         Open("finally");
         L("__writer.Dispose();");
-        L($"{Ns}ApexWorkBuffer.Return(__buffer);");
+        L($"{Ns}WorkBuffer.Return(__buffer);");
         Close();
         Close();
         L();
@@ -1165,7 +1165,7 @@ internal sealed class CodeEmitter
         }
         Open($"public override {t} Deserialize(global::System.ReadOnlySpan<byte> source, out int consumed)");
         L("if (_preserveReferences) return base.Deserialize(source, out consumed);");
-        L("var __reader = new global::ApexPack.Buffers.ApexSpanReader(source);");
+        L("var __reader = new global::ApexPack.Buffers.SpanReader(source);");
         L("var __result = ReadFrom(ref __reader);");
         L("consumed = __reader.Consumed;");
         L("return __result;");
@@ -1193,7 +1193,7 @@ internal sealed class CodeEmitter
         // 参照型のメンバーを持つクラスは循環し得る。参照保持なしの循環でスタックあふれ(プロセスが落ちる)にならないよう確かめる
         if (_m.NeedsRecursionGuard)
         {
-            L($"{Ns}ApexRecursionGuard.EnsureStack(typeof({_m.SelfName}));");
+            L($"{Ns}RecursionGuard.EnsureStack(typeof({_m.SelfName}));");
         }
         if (!_m.IsCompat) foreach (var c in _m.OnSerializing) L(c.IsStatic ? $"{c.Name}();" : $"value.{c.Name}();");
 

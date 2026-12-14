@@ -43,14 +43,14 @@ using ApexPack;
 
 _ = typeof(Reading.__ApexRootFormatter);
 var source = new Reading { Value = 42 };
-var restored = ApexPackSerializer.Deserialize<Reading>(ApexPackSerializer.Serialize(source));
+var restored = Serializer.Deserialize<Reading>(Serializer.Serialize(source));
 if (restored?.Value != source.Value)
 {
     throw new InvalidOperationException("The package round trip returned the wrong value.");
 }
 Console.WriteLine($"Package round trip passed on .NET {Environment.Version}.");
 
-[ApexPackable]
+[Packable]
 public partial class Reading
 {
     public int Value { get; set; }

@@ -18,8 +18,8 @@ public class MemoryPackComparisonTest
         var mpResult = MemoryPackSerializer.Deserialize<Person>(mpBytes);
 
         // ApexPack roundtrip
-        byte[] apexBytes = ApexPackSerializer.Serialize(person);
-        var apexResult = ApexPackSerializer.Deserialize<Person>(apexBytes);
+        byte[] apexBytes = Serializer.Serialize(person);
+        var apexResult = Serializer.Deserialize<Person>(apexBytes);
 
         // Verify correctness
         Assert.NotNull(mpResult);
@@ -39,8 +39,8 @@ public class MemoryPackComparisonTest
         byte[] mpBytes = MemoryPackSerializer.Serialize(vector);
         var mpResult = MemoryPackSerializer.Deserialize<MpVector3>(mpBytes);
 
-        byte[] apexBytes = ApexPackSerializer.Serialize(vector);
-        var apexResult = ApexPackSerializer.Deserialize<MpVector3>(apexBytes);
+        byte[] apexBytes = Serializer.Serialize(vector);
+        var apexResult = Serializer.Deserialize<MpVector3>(apexBytes);
 
         // Both serializers perform direct memory blit: exactly sizeof(float) * 3 = 12 bytes!
         Assert.Equal(12, mpBytes.Length);
@@ -70,8 +70,8 @@ public class MemoryPackComparisonTest
         byte[] mpBytes = MemoryPackSerializer.Serialize(model);
         var mpResult = MemoryPackSerializer.Deserialize<MultiPrimitiveModel>(mpBytes);
 
-        byte[] apexBytes = ApexPackSerializer.Serialize(model);
-        var apexResult = ApexPackSerializer.Deserialize<MultiPrimitiveModel>(apexBytes);
+        byte[] apexBytes = Serializer.Serialize(model);
+        var apexResult = Serializer.Deserialize<MultiPrimitiveModel>(apexBytes);
 
         Assert.NotNull(mpResult);
         Assert.NotNull(apexResult);
@@ -101,7 +101,7 @@ public class MemoryPackComparisonTest
         };
 
         byte[] mpBytes = MemoryPackSerializer.Serialize(sparse);
-        byte[] apexBytes = ApexPackSerializer.Serialize(sparse);
+        byte[] apexBytes = Serializer.Serialize(sparse);
 
         // MemoryPack stores:
         // - Object header / member count
@@ -115,7 +115,7 @@ public class MemoryPackComparisonTest
             $"ApexPack ({apexBytes.Length} bytes) should be smaller than MemoryPack ({mpBytes.Length} bytes) due to bit-packing!");
 
         // Verify deserialization correctness
-        var apexResult = ApexPackSerializer.Deserialize<SparseNullableModel>(apexBytes);
+        var apexResult = Serializer.Deserialize<SparseNullableModel>(apexBytes);
         Assert.Equal(100, apexResult.Id);
         Assert.False(apexResult.IsActive);
         Assert.Null(apexResult.Level);
@@ -136,7 +136,7 @@ public class MemoryPackComparisonTest
             Balance = balance ? 0x0102030405060708L : null
         };
 
-        Assert.Equal(Convert.FromHexString(expectedHex), ApexPackSerializer.Serialize(model));
+        Assert.Equal(Convert.FromHexString(expectedHex), Serializer.Serialize(model));
     }
 
     [Fact]
@@ -159,8 +159,8 @@ public class MemoryPackComparisonTest
         byte[] mpBytes = MemoryPackSerializer.Serialize(model);
         var mpResult = MemoryPackSerializer.Deserialize<SparseNullableModel>(mpBytes);
 
-        byte[] apexBytes = ApexPackSerializer.Serialize(model);
-        var apexResult = ApexPackSerializer.Deserialize<SparseNullableModel>(apexBytes);
+        byte[] apexBytes = Serializer.Serialize(model);
+        var apexResult = Serializer.Deserialize<SparseNullableModel>(apexBytes);
 
         Assert.NotNull(mpResult);
         Assert.NotNull(apexResult);

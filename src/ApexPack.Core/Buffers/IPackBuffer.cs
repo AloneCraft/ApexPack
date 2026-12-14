@@ -3,13 +3,13 @@ using System;
 namespace ApexPack.Buffers;
 
 /// <summary>
-/// 書き込み先バッファの最小契約。値の符号化は <see cref="ApexBufferExtensions"/> に集約し、各実装は領域確保だけを持つ。
+/// 書き込み先バッファの最小契約。値の符号化は <see cref="BufferExtensions"/> に集約し、各実装は領域確保だけを持つ。
 /// </summary>
 /// <remarks>
 /// ワイヤ形式はリトルエンディアン固定。<see cref="IsHostLittleEndian"/> は JIT 時定数として畳み込まれ、
 /// リトルエンディアン機ではバイト反転経路がコードごと消える。
 /// </remarks>
-public interface IApexBufferWriter
+public interface IPackBufferWriter
 {
     /// <summary>ネイティブのメモリ表現がワイヤ形式(LE)と一致するなら true。</summary>
     static abstract bool IsHostLittleEndian { get; }
@@ -28,9 +28,9 @@ public interface IApexBufferWriter
 }
 
 /// <summary>
-/// 読み取り元バッファの最小契約。値の復号は <see cref="ApexBufferExtensions"/> に集約する。
+/// 読み取り元バッファの最小契約。値の復号は <see cref="BufferExtensions"/> に集約する。
 /// </summary>
-public interface IApexBufferReader
+public interface IPackBufferReader
 {
     /// <summary>ネイティブのメモリ表現がワイヤ形式(LE)と一致するなら true。</summary>
     static abstract bool IsHostLittleEndian { get; }

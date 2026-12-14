@@ -14,11 +14,11 @@ namespace ApexPack.Buffers;
 /// ヘッダーは <c>CompactUInt(((length &lt;&lt; 1) | wide) + 1)</c>、0 は null。
 /// 全文字が U+00FF 以下なら 1 バイト/文字(Latin1)、それ以外は UTF-16LE。
 /// </summary>
-public static class ApexStringCodec
+public static class StringCodec
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Write<TWriter>(ref TWriter writer, string? value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         if (value is null)
         {
@@ -35,7 +35,7 @@ public static class ApexStringCodec
 #if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool TryWriteShortLatin1<TWriter>(ref TWriter writer, string value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         int length = value.Length;
         ref char source = ref MemoryMarshal.GetReference(value.AsSpan());
@@ -82,7 +82,7 @@ public static class ApexStringCodec
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static void WriteChars<TWriter>(ref TWriter writer, ReadOnlySpan<char> chars)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         int length = chars.Length;
         if (length == 0)
@@ -93,8 +93,8 @@ public static class ApexStringCodec
 
         bool le = TWriter.IsHostLittleEndian;
         uint narrowHeader = ((uint)length << 1) + 1;
-        int narrowHeaderSize = ApexWire.CompactSize(narrowHeader);
-        int wideHeaderSize = ApexWire.CompactSize(narrowHeader + 1);
+        int narrowHeaderSize = Wire.CompactSize(narrowHeader);
+        int wideHeaderSize = Wire.CompactSize(narrowHeader + 1);
         ref byte dest = ref writer.Reserve(wideHeaderSize + length * 2);
 
         if (narrowHeaderSize == wideHeaderSize)
@@ -102,7 +102,7 @@ public static class ApexStringCodec
             // 縮小しながら非 Latin1 を検出する 1 パス。失敗したら UTF-16 で書き直す。
             if (TryNarrow(chars, ref Unsafe.Add(ref dest, narrowHeaderSize)))
             {
-                ApexWire.WriteCompact(ref dest, narrowHeader, le);
+                Wire.WriteCompact(ref dest, narrowHeader, le);
                 writer.Advance(narrowHeaderSize + length);
                 return;
             }
@@ -111,12 +111,12 @@ public static class ApexStringCodec
         {
             // ヘッダー長が縮小/非縮小で変わる境界の長さだけ事前判定する(長さ 32767 などまれな場合)
             TryNarrow(chars, ref Unsafe.Add(ref dest, narrowHeaderSize));
-            ApexWire.WriteCompact(ref dest, narrowHeader, le);
+            Wire.WriteCompact(ref dest, narrowHeader, le);
             writer.Advance(narrowHeaderSize + length);
             return;
         }
 
-        ApexWire.WriteCompact(ref dest, narrowHeader + 1, le);
+        Wire.WriteCompact(ref dest, narrowHeader + 1, le);
         ref byte body = ref Unsafe.Add(ref dest, wideHeaderSize);
         var target = MemoryMarshal.CreateSpan(ref Unsafe.As<byte, char>(ref body), length);
         if (le)
@@ -125,18 +125,18 @@ public static class ApexStringCodec
         }
         else
         {
-            ApexEndianHelper.ReverseEndiannessChars(chars, target);
+            EndianHelper.ReverseEndiannessChars(chars, target);
         }
         writer.Advance(wideHeaderSize + length * 2);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string? Read<TReader>(ref TReader reader)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
 #if NET9_0_OR_GREATER
-        if (TReader.IsHostLittleEndian && typeof(TReader) == typeof(ApexSpanReader)
-            && Unsafe.As<TReader, ApexSpanReader>(ref reader).TryReadLatin1Body(out var body))
+        if (TReader.IsHostLittleEndian && typeof(TReader) == typeof(SpanReader)
+            && Unsafe.As<TReader, SpanReader>(ref reader).TryReadLatin1Body(out var body))
         {
             return DecodeLatin1(body);
         }
@@ -158,10 +158,26 @@ public static class ApexStringCodec
         if (source.Length >= 32 && Avx2.IsSupported)
             return string.Create(source.Length, source, WidenLatin1);
 
+        if (source.Length >= 16 && Vector128.IsHardwareAccelerated)
+            return string.Create(source.Length, source, WidenLatin1Vector128);
+
         if (source.Length >= 8 && Vector128.IsHardwareAccelerated)
             return DecodeShortLatin1Vectorized(source);
 
         return Encoding.Latin1.GetString(source);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void WidenLatin1Vector128(Span<char> destination, ReadOnlySpan<byte> input)
+    {
+        ref byte first = ref MemoryMarshal.GetReference(input);
+        ref ushort output = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(destination));
+        int last = input.Length - 16;
+        int offset = 0;
+        for (; offset <= last; offset += 16)
+            Widen16Latin1Block(ref first, ref output, offset);
+        if (offset != input.Length)
+            Widen16Latin1Block(ref first, ref output, last);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -185,14 +201,6 @@ public static class ApexStringCodec
         {
             ref byte first = ref MemoryMarshal.GetReference(input);
             ref ushort output = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(destination));
-            if (input.Length >= 16)
-            {
-                Widen16Latin1Block(ref first, ref output, 0);
-                int tail16 = input.Length - 16;
-                if (tail16 != 0)
-                    Widen16Latin1Block(ref first, ref output, tail16);
-                return;
-            }
             WidenShortLatin1Block(ref first, ref output, 0);
             int tail = input.Length - 8;
             if (tail != 0)
@@ -230,7 +238,7 @@ public static class ApexStringCodec
 #endif
 
 #if NET11_0_OR_GREATER
-    internal static void ReadPairs(ref ApexSpanReader reader, scoped Span<(string?, string?)> destination)
+    internal static void ReadPairs(ref SpanReader reader, scoped Span<(string?, string?)> destination)
     {
         var remaining = reader.RemainingSpan;
         int offset = 0;
@@ -259,7 +267,7 @@ public static class ApexStringCodec
         body = default;
         if (offset == source.Length) return false;
         header = source[offset];
-        if (header != 0 && (header > ApexWire.CompactOneByteMax || (header & 1) == 0)) return false;
+        if (header != 0 && (header > Wire.CompactOneByteMax || (header & 1) == 0)) return false;
 
         int length = header >> 1;
         if (length >= source.Length - offset) return false;
@@ -274,21 +282,21 @@ public static class ApexStringCodec
 #endif
 
     private static string ReadBody<TReader>(ref TReader reader, uint payload)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         uint length = payload >> 1;
         if ((payload & 1) == 0)
         {
-            if (length > (uint)reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
+            if (length > (uint)reader.Remaining) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
             ref readonly byte src = ref reader.GetSpanRef((int)length);
 #if NET9_0_OR_GREATER
-            if (length >= 32 && TReader.IsHostLittleEndian && typeof(TReader) == typeof(ApexSpanReader))
+            if (length >= 32 && TReader.IsHostLittleEndian && typeof(TReader) == typeof(SpanReader))
                 return DecodeLatin1(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
 #endif
             return Encoding.Latin1.GetString(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
         }
 
-        if (length > (uint)(reader.Remaining >> 1)) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
+        if (length > (uint)(reader.Remaining >> 1)) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
         ref readonly byte wide = ref reader.GetSpanRef((int)length * 2);
         var chars = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, char>(ref Unsafe.AsRef(in wide)), (int)length);
         if (TReader.IsHostLittleEndian)
@@ -302,7 +310,7 @@ public static class ApexStringCodec
     /// 文字列と同じ形式を StringBuilder へ直接読む(中間の string を作らない。大きいと LOH の割り当てになるため)。
     /// </summary>
     public static System.Text.StringBuilder? ReadStringBuilder<TReader>(ref TReader reader)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         uint header = reader.ReadCompactUInt();
         if (header == 0) return null;
@@ -312,7 +320,7 @@ public static class ApexStringCodec
         Span<char> chunk = stackalloc char[1024];
         if ((payload & 1) == 0)
         {
-            if (length > (uint)reader.Remaining) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
+            if (length > (uint)reader.Remaining) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
             var bytes = MemoryMarshal.CreateReadOnlySpan(in reader.GetSpanRef((int)length), (int)length);
             // 大きい入力では小さなチャンクを増やす。先頭に余りを含め、末尾の再確保を抑える。
             const int chunkCapacity = 8_000;
@@ -329,7 +337,7 @@ public static class ApexStringCodec
             return builder;
         }
 
-        if (length > (uint)(reader.Remaining >> 1)) ApexThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
+        if (length > (uint)(reader.Remaining >> 1)) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
         ref readonly byte wide = ref reader.GetSpanRef((int)length * 2);
         var chars = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, char>(ref Unsafe.AsRef(in wide)), (int)length);
         var result = new System.Text.StringBuilder((int)length);
@@ -340,7 +348,7 @@ public static class ApexStringCodec
         for (int offset = 0; offset < chars.Length; offset += chunk.Length)
         {
             int n = Math.Min(chunk.Length, chars.Length - offset);
-            ApexEndianHelper.ReverseEndiannessChars(chars.Slice(offset, n), chunk.Slice(0, n));
+            EndianHelper.ReverseEndiannessChars(chars.Slice(offset, n), chunk.Slice(0, n));
             result.Append(chunk.Slice(0, n));
         }
         return result;
@@ -350,7 +358,7 @@ public static class ApexStringCodec
     {
         // 生成直後で未公開の文字列なので書き換えてよい
         var dest = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(target.AsSpan()), target.Length);
-        ApexEndianHelper.ReverseEndiannessChars(source, dest);
+        EndianHelper.ReverseEndiannessChars(source, dest);
         return target;
     }
 

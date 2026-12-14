@@ -33,7 +33,7 @@ public sealed class TestResult
 
     public string? ErrorMessage { get; set; }
 
-    /// <summary>ApexFeatureNotSupportedException の機能名(対象外の機能に当たった)。</summary>
+    /// <summary>FeatureNotSupportedException の機能名(対象外の機能に当たった)。</summary>
     public string? Feature { get; set; }
 
     public string? SkipReason { get; set; }

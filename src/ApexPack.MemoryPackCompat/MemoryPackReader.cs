@@ -8,13 +8,13 @@ namespace MemoryPack;
 
 /// <summary>
 /// MemoryPack と同じ使い方の低レベル reader。連続した領域と複数セグメントの <see cref="ReadOnlySequence{T}"/> の両方を読む。
-/// <see cref="IApexBufferReader"/> を実装するので、<see cref="ReadValue{T}()"/> などは ApexPack のフォーマッタで読む。
+/// <see cref="IPackBufferReader"/> を実装するので、<see cref="ReadValue{T}()"/> などは ApexPack のフォーマッタで読む。
 /// </summary>
 /// <remarks>
 /// セグメントをまたぐ <see cref="GetSpanReference"/> は、要求されたバイト数を一時配列へ写して返す(MemoryPack と同じ考え方)。
 /// 範囲外の読み取りは <see cref="MemoryPackSerializationException"/>。
 /// </remarks>
-public ref struct MemoryPackReader : IApexBufferReader, IDisposable
+public ref struct MemoryPackReader : IPackBufferReader, IDisposable
 {
     private readonly ReadOnlySequence<byte> _sequence; // 連続した領域から作ったときは空
     private readonly bool _isSequence;
@@ -57,7 +57,7 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
 
     public readonly long Remaining => _length - _consumed;
 
-    readonly int IApexBufferReader.Remaining => (int)Math.Min(_length - _consumed, int.MaxValue);
+    readonly int IPackBufferReader.Remaining => (int)Math.Min(_length - _consumed, int.MaxValue);
 
     /// <summary>
     /// 現在位置から <paramref name="sizeHint"/> バイトを読める参照を返す(位置は進めない)。続けて <see cref="Advance"/> で進める。
@@ -152,7 +152,7 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
     {
     }
 
-    // ---- IApexBufferReader ----
+    // ---- IPackBufferReader ----
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly byte GetSpanRef(int size)
@@ -189,7 +189,7 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
 
     public T1 ReadUnmanaged<T1>()
         where T1 : unmanaged
-        => ApexBufferExtensions.ReadUnmanaged<MemoryPackReader, T1>(ref this);
+        => BufferExtensions.ReadUnmanaged<MemoryPackReader, T1>(ref this);
 
     public void ReadUnmanaged<T1>(out T1 value1)
         where T1 : unmanaged
@@ -203,7 +203,7 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
         value2 = ReadUnmanaged<T2>();
     }
 
-    public string? ReadString() => ApexBufferExtensions.ReadString(ref this);
+    public string? ReadString() => BufferExtensions.ReadString(ref this);
 
     public T?[]? ReadArray<T>() => ReadValue<T?[]>();
 
@@ -215,12 +215,12 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
 
     public bool PeekIsNull() => PeekByte() == 0;
 
-    public bool TryReadObjectHeader(out byte memberCount) => ApexLowLevelExtensions.TryReadObjectHeader(ref this, out memberCount);
+    public bool TryReadObjectHeader(out byte memberCount) => LowLevelExtensions.TryReadObjectHeader(ref this, out memberCount);
 
     /// <summary>コレクションの件数ヘッダーを読む。null なら false。残りのバイト数より多い件数は例外。</summary>
     public bool TryReadCollectionHeader(out int length)
     {
-        uint header = ApexBufferExtensions.ReadCompactUInt(ref this);
+        uint header = BufferExtensions.ReadCompactUInt(ref this);
         if (header == 0)
         {
             length = 0;
@@ -234,21 +234,21 @@ public ref struct MemoryPackReader : IApexBufferReader, IDisposable
 
     // ---- 可変長整数(ApexPack 形式) ----
 
-    public byte ReadVarIntByte() => checked((byte)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public byte ReadVarIntByte() => checked((byte)LowLevelExtensions.ReadVarInt(ref this));
 
-    public sbyte ReadVarIntSByte() => checked((sbyte)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public sbyte ReadVarIntSByte() => checked((sbyte)LowLevelExtensions.ReadVarInt(ref this));
 
-    public ushort ReadVarIntUInt16() => checked((ushort)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public ushort ReadVarIntUInt16() => checked((ushort)LowLevelExtensions.ReadVarInt(ref this));
 
-    public short ReadVarIntInt16() => checked((short)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public short ReadVarIntInt16() => checked((short)LowLevelExtensions.ReadVarInt(ref this));
 
-    public uint ReadVarIntUInt32() => checked((uint)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public uint ReadVarIntUInt32() => checked((uint)LowLevelExtensions.ReadVarInt(ref this));
 
-    public int ReadVarIntInt32() => checked((int)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public int ReadVarIntInt32() => checked((int)LowLevelExtensions.ReadVarInt(ref this));
 
-    public ulong ReadVarIntUInt64() => unchecked((ulong)ApexLowLevelExtensions.ReadVarInt(ref this));
+    public ulong ReadVarIntUInt64() => unchecked((ulong)LowLevelExtensions.ReadVarInt(ref this));
 
-    public long ReadVarIntInt64() => ApexLowLevelExtensions.ReadVarInt(ref this);
+    public long ReadVarIntInt64() => LowLevelExtensions.ReadVarInt(ref this);
 }
 
 /// <summary>参照の記録(MemoryPack の CircularReference 用の状態と同じ使い方)。</summary>

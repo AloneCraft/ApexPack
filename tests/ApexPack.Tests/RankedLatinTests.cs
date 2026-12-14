@@ -13,7 +13,7 @@ public class RankedLatinTests
             narrow[0] = (byte)(2 * length + 1);
             for (int i = 0; i < length; i++)
                 narrow[i + 1] = (byte)chars[i];
-            Assert.Equal(narrow, ApexPackSerializer.Serialize(value));
+            Assert.Equal(narrow, Serializer.Serialize(value));
 
             for (int position = 0; position < length; position++)
             {
@@ -23,7 +23,7 @@ public class RankedLatinTests
                 wide[0] = (byte)(2 * length + 2);
                 for (int i = 0; i < length; i++)
                     System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(wide.AsSpan(1 + 2 * i), chars[i]);
-                Assert.Equal(wide, ApexPackSerializer.Serialize(new string(chars)));
+                Assert.Equal(wide, Serializer.Serialize(new string(chars)));
                 chars[position] = original;
             }
         }
@@ -44,9 +44,9 @@ public class RankedLatinTests
             var wide = latin + "\u0100";
             foreach (var text in new[] { latin, wide })
             {
-                var bytes = ApexPackSerializer.Serialize(text);
-                Assert.Equal(text, ApexPackSerializer.Deserialize<string>(bytes));
-                Assert.ThrowsAny<Exception>(() => ApexPackSerializer.Deserialize<string>(bytes[..^1]));
+                var bytes = Serializer.Serialize(text);
+                Assert.Equal(text, Serializer.Deserialize<string>(bytes));
+                Assert.ThrowsAny<Exception>(() => Serializer.Deserialize<string>(bytes[..^1]));
             }
         }
     }

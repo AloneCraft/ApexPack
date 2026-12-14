@@ -55,7 +55,7 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
 `CompactUInt(件数 + 1)`、存在ビットマップ(`(件数 + 7) / 8` バイト、要素 i はバイト i/8 のビット i%8)、存在する値だけを順に。
 ビットマップの余りビット(件数を超える位置)が立っていたら不正。
 
-## [ApexPackable] 型
+## [Packable] 型
 
 ### クラス・構造体(一般形)
 
@@ -68,7 +68,7 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
   - `Nullable<T>`: 値の有無
   - null を取り得る参照型(`?` 付き、または nullable 無効の文脈): null でなければ 1
 - **非 null の印**: マスクを持つ**クラス**は bit0 を常に 1 にする。そのためマスクの先頭バイトは 0 にならない。
-- **固定長領域**: 固定長メンバー(スカラー、固定長の [ApexPackable] 構造体)を宣言順に詰める。パディングなし。
+- **固定長領域**: 固定長メンバー(スカラー、固定長の [Packable] 構造体)を宣言順に詰める。パディングなし。
 - **Nullable 固定長の値**: 値があるものだけを宣言順に詰める。
 - **可変長メンバー**: 文字列・コレクション・他の型など。null を取り得る参照型は、マスクのビットが 1 のときだけ本体を書く。
 - `?` なしの参照型メンバーは null 情報を書かない。実行時に null なら書き込みで例外になる。
@@ -117,22 +117,22 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
 - **ルート**: ルートの型が参照保持の型を含むなら、ルートから追跡する。「含む」とは、自分が `PreserveReferences` であるか、メンバー(配列の要素・ジェネリック引数・Union の case を含む)をたどって `PreserveReferences` の型に届くこと。生成コードはこの結果を `static bool ApexPreserveReferences` に出し、`List<Node>` などのルートは実行時に要素・型引数をたどって判定する。共有・循環の参照は、直列化全体で 1 つの表で扱う(リストの要素同士や、別のメンバーの間でも同じインスタンスになる)。
 - **途中**: 追跡なしで書いている途中で `PreserveReferences` の型に入った場合(コンパイル時に分からない、実行時に登録した型の中など)は、その型の位置から部分木の追跡を始める。読み取りも同じ位置で始めるので、形式は一致する。
 
-### ApexGenerateType.Collection
+### GenerateType.Collection
 
 件数 + 要素(コレクションと同じ形式)。型自身のメンバーは書かない。
 
 ### 参照渡しのルート API
 
-`ApexPackSerializer.SerializeByRef<T>(in T value)` は `T` に制約がない呼び出し元でも参照渡しを保つ。出力は同じ型を `Serialize<T>(T value)` に渡したときと同じ。
+`Serializer.SerializeByRef<T>(in T value)` は `T` に制約がない呼び出し元でも参照渡しを保つ。出力は同じ型を `Serialize<T>(T value)` に渡したときと同じ。
 
 ### 実行時の登録
 
-- `ApexFormatterRegistry.RegisterGeneric(typeof(Box<>), typeof(BoxFormatter<>))`: 開いたジェネリック型にフォーマッタを一括登録する。形式は登録したフォーマッタのもの。`RegisterGenericFactory` は閉じた型を受け取ってフォーマッタを作る。
-- `ApexDynamicUnionFormatter<T>`: 基底型に `[ApexUnion]` を付けられないときの Union。形式は `[ApexUnion]` と同じ(`CompactUInt(タグ + 1)` + 具象型の本体、0 は null)。`Add` / `Remove` で実行中に対応を変えられる。`ApexDynamicUnion.RegisterGeneric(typeof(IUnion<>), (0, typeof(Case<>)))` は、開いたジェネリックの基底型と具象型を、同じ型引数で閉じて対応づける。
-- 登録表は `ConditionalWeakTable` か、型ごとの `ApexFormatterCache<T>` に置く(型を強く握らない)。
-- `ApexPackSerializer.Serialize(Type, object?)` / `Deserialize(Type, ReadOnlySpan<byte>)`: 型を実行時に指定する入口。同じ型を型引数で指定した入口と同じバイト列・値になる(値が null なら型の既定値を書く)。型ごとの橋渡しは `ConditionalWeakTable` に置く。
+- `FormatterRegistry.RegisterGeneric(typeof(Box<>), typeof(BoxFormatter<>))`: 開いたジェネリック型にフォーマッタを一括登録する。形式は登録したフォーマッタのもの。`RegisterGenericFactory` は閉じた型を受け取ってフォーマッタを作る。
+- `DynamicUnionFormatter<T>`: 基底型に `[Union]` を付けられないときの Union。形式は `[Union]` と同じ(`CompactUInt(タグ + 1)` + 具象型の本体、0 は null)。`Add` / `Remove` で実行中に対応を変えられる。`DynamicUnion.RegisterGeneric(typeof(IUnion<>), (0, typeof(Case<>)))` は、開いたジェネリックの基底型と具象型を、同じ型引数で閉じて対応づける。
+- 登録表は `ConditionalWeakTable` か、型ごとの `FormatterCache<T>` に置く(型を強く握らない)。
+- `Serializer.Serialize(Type, object?)` / `Deserialize(Type, ReadOnlySpan<byte>)`: 型を実行時に指定する入口。同じ型を型引数で指定した入口と同じバイト列・値になる(値が null なら型の既定値を書く)。型ごとの橋渡しは `ConditionalWeakTable` に置く。
 
-### 低レベル API(`ApexLowLevelExtensions`)
+### 低レベル API(`LowLevelExtensions`)
 
 手書きのフォーマッタ向け。
 
@@ -148,11 +148,11 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
 
 MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に実装する。ワイヤ形式は ApexPack のもので、MemoryPack とのバイト列の互換はない。
 
-- ジェネレーターは、このアセンブリの `[MemoryPackable]` などを ApexPack の属性と同じ意味に読む(本物の MemoryPack の属性には反応しない)。`GenerateType.CircularReference` → `PreserveReferences`、`Collection` → `ApexGenerateType.Collection`、`NoGenerate` → 生成しない。
+- ジェネレーターは、このアセンブリの `[MemoryPackable]` などを ApexPack の属性と同じ意味に読む(本物の MemoryPack の属性には反応しない)。`GenerateType.CircularReference` → `PreserveReferences`、`Collection` → `GenerateType.Collection`、`NoGenerate` → 生成しない。
 - `[MemoryPackUnionFormatter(typeof(IUnion))]` + `[MemoryPackUnion]` は、実行時 Union として自動登録する。
 - コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では `OnDeserializing` は static だけ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
-- ApexPack が持たない機能は、機能名つきの `ApexFeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
+- ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。
 
 ## エンディアン
@@ -160,23 +160,23 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 ワイヤ形式は LE で固定する。
 
 - 書き込み・読み取りの各処理は `TWriter.IsHostLittleEndian` / `TReader.IsHostLittleEndian` で分岐する。これは JIT 時の定数なので、LE 機ではバイト反転の経路がコードごと消え、実行時の判定コストはかからない。
-- BE 機では反転経路を通る。`ApexBigEndianSimWriter` / `ApexBigEndianSimReader` を使うと、反転経路を LE 機で検証できる。
+- BE 機では反転経路を通る。`BigEndianSimWriter` / `BigEndianSimReader` を使うと、反転経路を LE 機で検証できる。
 - 反転経路の出力は、正規形の各数値フィールドをバイト反転したものになる。
-- `[ApexPackable]` でない unmanaged 構造体は、メモリをそのままコピーする。構造が分からないので反転できず、エンディアンをまたいだ互換性はない。この場合はコンパイル時に警告 APX004 を出す。
+- `[Packable]` でない unmanaged 構造体は、メモリをそのままコピーする。構造が分からないので反転できず、エンディアンをまたいだ互換性はない。この場合はコンパイル時に警告 APX004 を出す。
 
 ## 安全性(信頼できない入力)
 
 - 件数・長さは、残りバイト数と要素の最小サイズを比べて、配列を割り当てる前に検査する。
   - クラス要素の最小サイズは 1 バイトとして扱う(null や後方参照があり得るため)
-- `DeserializeSafe` と `ApexSerializerOptions.Security` では、深さ・1 コレクションの件数・総要素数に上限を設ける。
-- `Type` の値は型名(`AssemblyQualifiedName` から各アセンブリ名の Version / Culture / PublicKeyToken を除いたもの。例: `System.String, System.Private.CoreLib`)で書く。読み取りは元の長い名前でも解決できる。信頼できない入力では `ApexSerializerOptions.TypeResolver` を指定しないと解決しない。
-- 書き込み側: 参照保持なしで循環したグラフを書くと再帰が終わらない。参照型のメンバーを持つクラスは、本体を書く前にスタックの残りを確かめ(`RuntimeHelpers.TryEnsureSufficientExecutionStack`)、足りなければ `ApexSecurityException` にする(スタックあふれでプロセスが落ちるのを防ぐ)。
+- `DeserializeSafe` と `SerializerOptions.Security` では、深さ・1 コレクションの件数・総要素数に上限を設ける。
+- `Type` の値は型名(`AssemblyQualifiedName` から各アセンブリ名の Version / Culture / PublicKeyToken を除いたもの。例: `System.String, System.Private.CoreLib`)で書く。読み取りは元の長い名前でも解決できる。信頼できない入力では `SerializerOptions.TypeResolver` を指定しないと解決しない。
+- 書き込み側: 参照保持なしで循環したグラフを書くと再帰が終わらない。参照型のメンバーを持つクラスは、本体を書く前にスタックの残りを確かめ(`RuntimeHelpers.TryEnsureSufficientExecutionStack`)、足りなければ `PackSecurityException` にする(スタックあふれでプロセスが落ちるのを防ぐ)。
 
 ## アンロード可能性(不変条件)
 
 ApexPack.Core は、利用者の型や `Type` を強く参照する非ジェネリックな static 状態を持たない。
 
-- 型ごとの情報は `ApexFormatterCache<T>` などのジェネリック static にだけ置く。collectible な型で閉じたジェネリック型の static は、その型と一緒に解放される。
+- 型ごとの情報は `FormatterCache<T>` などのジェネリック static にだけ置く。collectible な型で閉じたジェネリック型の static は、その型と一緒に解放される。
 - 共有の配列プールへ返す配列に利用者のオブジェクトを残さない(返す前にクリアする)。
 - スレッドローカルに保持するのはバイト列だけ。
 - 検証: `tests/ApexPack.Tests/UnloadabilityTests.cs`。プラグインを collectible な `AssemblyLoadContext` に読み込み、全経路を通した後に解放されることを確かめる。陰性対照として、static に型を握らせると解放されないことも確かめる。
@@ -189,11 +189,11 @@ ApexPack.Core は、利用者の型や `Type` を強く参照する非ジェネ�
 - Nullable 要素の列(値が 4 / 8 バイト、LE、AVX2)は、`vpermd`(並べ替え命令)で詰める・展開する。それ以外はスカラーで処理する。両者のバイト列は同じ。
 - ルートの `Deserialize<T>` は、固定長型を型ごとの static readonly(JIT が定数として扱う)で判定し、仮想呼び出しを経由せずに読む。`Serialize<T>` も同じく、固定長型は正確な大きさの配列へ直接書く。
 - ルートの直列化は、書くバイト数が安く分かる値(要素が固定長の配列・List、可変長メンバーのない型)では正確な大きさの配列へ直接書き、作業バッファからの写しを省く。要素をメモリからそのまま書ける 1 次元配列(`int[]` など)は、件数ヘッダー + 一括コピーで書く。
-- 作業バッファ(`ApexBufferWriter`)は、足りなくなったら書き終えた分をそのまま残して次のバッファへ進む。それまでの内容を写さないので、大きな出力でも写しは最後の 1 回だけ。
+- 作業バッファ(`BufferWriter`)は、足りなくなったら書き終えた分をそのまま残して次のバッファへ進む。それまでの内容を写さないので、大きな出力でも写しは最後の 1 回だけ。
 - ValueTuple は、要素がすべて固定長なら固定長として扱い、メモリ表現が一致すれば一括コピーする。ジェネリック構造体は、型引数のメンバーが実行時に固定長なら構造体全体を固定長として扱う(形式は変わらない)。
 - 生成コードは、固定長メンバーをローカル変数に取らずに直接読み書きし、メモリ上でもワイヤと同じ順にすき間なく並ぶ連続したフィールド(型ごとに 1 回調べる)は一括コピーする。
 - 実行時に解決するフォーマッタ(型引数のメンバー、実行時に登録した型)は、固定長なら固定長の経路を使い、よく使う writer / reader の組み合わせでは非ジェネリックな仮想メソッドを呼ぶ(ジェネリックな仮想メソッドは呼び出しごとに実行時の検索が要るため)。
-- 非ジェネリックな [ApexPackable] クラス・インターフェースは、型を具体的に書いたルート用フォーマッタ(入れ子クラス `__ApexRootFormatter`)を生成して登録する。参照型の汎用フォーマッタは共有ジェネリックコードになり、型の静的メソッドを呼ぶたびに実行時の検索が入るため。
+- 非ジェネリックな [Packable] クラス・インターフェースは、型を具体的に書いたルート用フォーマッタ(入れ子クラス `__ApexRootFormatter`)を生成して登録する。参照型の汎用フォーマッタは共有ジェネリックコードになり、型の静的メソッドを呼ぶたびに実行時の検索が入るため。
 - クラスの要素の並び(配列・List など、2 件以上)は、追跡なし・信頼済みの読み取りでは、要素の型のルート用フォーマッタ(`TryReadElements`)がまとめて読む。要素ごとの共有コードの呼び出しを省く。安全な読み取りと参照追跡では要素ごとに読む。
 - 件数の分かるコレクション(インターフェース経由のもの、`Stack<T>`、`Queue<T>`)は、借りた配列へ `CopyTo` で一度に写してから書く(列挙子の箱詰めをなくし、固定長の要素は一括コピーになる)。`Stack<T>` / `Queue<T>` は通常、借りた配列へ読んでから一括で作る。小さい要素の `Stack<T>` が 8 件以下なら、固定長の一時領域から逆順に積む。
 - 互換層の、writer を受け取るコールバックの塊と `MemoryPackFormatter<T>` の橋渡しは、一時バッファ(`ArrayBufferWriter<byte>`)をスレッドごとに使い回す(使用中なら新しく作る。64 KiB を超えたものは手放す)。

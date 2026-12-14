@@ -27,19 +27,19 @@ public static class SecurityProbeRunner
 
         vectors[0] = Probe(
             "20 億件の配列偽装 (本体 3B)",
-            static () => ApexPackSerializer.DeserializeArray<BenchmarkPerson>(CreateCompactUIntBomb(2_000_000_001u, 3)),
+            static () => Serializer.DeserializeArray<BenchmarkPerson>(CreateCompactUIntBomb(2_000_000_001u, 3)),
             ref blockedCount);
 
         vectors[1] = Probe(
             "Int32 上限超過の件数偽装 (0xFFFF_FFFE)",
-            static () => ApexPackSerializer.DeserializeArray<BenchmarkPerson>(CreateCompactUIntBomb(0xFFFF_FFFEu, 3)),
+            static () => Serializer.DeserializeArray<BenchmarkPerson>(CreateCompactUIntBomb(0xFFFF_FFFEu, 3)),
             ref blockedCount);
 
         vectors[2] = Probe(
             "10 億文字の文字列長偽装",
             static () =>
             {
-                var reader = new ApexSpanReader(CreateCompactUIntBomb((1_000_000_000u << 1) + 1u, 4));
+                var reader = new SpanReader(CreateCompactUIntBomb((1_000_000_000u << 1) + 1u, 4));
                 reader.ReadString();
             },
             ref blockedCount);
@@ -54,7 +54,7 @@ public static class SecurityProbeRunner
             attack();
             return new SecurityProbeVectorResult(name, Blocked: false, Detail: "例外が送出されませんでした");
         }
-        catch (ApexSecurityException ex)
+        catch (PackSecurityException ex)
         {
             blockedCount++;
             return new SecurityProbeVectorResult(name, Blocked: true, Detail: ex.Message);

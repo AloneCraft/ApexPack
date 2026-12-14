@@ -49,7 +49,7 @@ internal sealed partial class BrowserReportFileService : IReportFileService
             return;
         }
 
-        await JSHost.ImportAsync(ModuleName, "./fileInterop.js");
+        await JSHost.ImportAsync(ModuleName, "../fileInterop.js");
         _moduleLoaded = true;
     }
 

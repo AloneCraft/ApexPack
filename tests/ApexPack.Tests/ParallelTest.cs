@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Xunit;
 using ApexPack;
-using ApexPack.Parallel;
 
 namespace ApexPack.Tests;
 
@@ -24,12 +23,12 @@ public class ParallelTest
         }
 
         // Parallel chunk serialization
-        byte[] parallelBytes = ApexPackParallel.Serialize(list, chunkSize: 2048);
+        byte[] parallelBytes = ParallelSerializer.Serialize(list, chunkSize: 2048);
         Assert.NotNull(parallelBytes);
         Assert.True(parallelBytes.Length > 0);
 
         // Parallel chunk deserialization
-        var deserialized = ApexPackParallel.Deserialize<SimpleEntity>(parallelBytes, chunkSize: 2048);
+        var deserialized = ParallelSerializer.Deserialize<SimpleEntity>(parallelBytes, chunkSize: 2048);
 
         Assert.Equal(count, deserialized.Length);
         for (int i = 0; i < count; i += 137) // sample check across chunks

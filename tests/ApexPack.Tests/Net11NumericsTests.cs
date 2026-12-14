@@ -45,8 +45,8 @@ public class Net11NumericsTests
 
         // v2 writes the mask and the fixed int before the remaining members in declared order.
         var previousBytes = Convert.FromHexString("0304030201037A803F010000000000C0310000803F000000C0");
-        Assert.Equal(previousBytes, ApexPackSerializer.Serialize(model));
-        var copy = ApexPackSerializer.Deserialize<Net11NumericRecord>(previousBytes);
+        Assert.Equal(previousBytes, Serializer.Serialize(model));
+        var copy = Serializer.Deserialize<Net11NumericRecord>(previousBytes);
         Assert.Equal(model.Name, copy.Name);
         Assert.Equal(model.Sequence, copy.Sequence);
         Assert.Equal(model.Sample, copy.Sample);
@@ -58,11 +58,11 @@ public class Net11NumericsTests
     public void ComplexArrays_RoundTripAndRejectTruncation()
     {
         Complex<BFloat16>[] items = [new(BFloat16.One, BFloat16.Zero), new(BFloat16.Zero, BFloat16.One)];
-        var bytes = ApexPackSerializer.Serialize(items);
+        var bytes = Serializer.Serialize(items);
         Assert.Equal(Convert.FromHexString("03803F00000000803F"), bytes);
-        Assert.Equal(items, ApexPackSerializer.Deserialize<Complex<BFloat16>[]>(bytes));
-        Assert.Equal(bytes, ApexPackSerializer.SerializeUnmanagedArray(items));
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<Complex<BFloat16>[]>(bytes.AsSpan(0, bytes.Length - 1)));
+        Assert.Equal(items, Serializer.Deserialize<Complex<BFloat16>[]>(bytes));
+        Assert.Equal(bytes, Serializer.SerializeUnmanagedArray(items));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<Complex<BFloat16>[]>(bytes.AsSpan(0, bytes.Length - 1)));
     }
 
     [Theory]
@@ -81,37 +81,37 @@ public class Net11NumericsTests
             values[^1] = BitConverter.UInt16BitsToBFloat16(0x8000);
         }
 
-        byte[] bytes = ApexPackSerializer.Serialize(values);
+        byte[] bytes = Serializer.Serialize(values);
         var spanOutput = new byte[bytes.Length];
-        Assert.Equal(bytes.Length, ApexPackSerializer.Serialize(spanOutput.AsSpan(), values));
+        Assert.Equal(bytes.Length, Serializer.Serialize(spanOutput.AsSpan(), values));
         Assert.Equal(spanOutput, bytes);
-        var copy = ApexPackSerializer.Deserialize<BFloat16[]>(bytes);
+        var copy = Serializer.Deserialize<BFloat16[]>(bytes);
         Assert.Equal(length, copy.Length);
-        Assert.Equal(bytes, ApexPackSerializer.Serialize(copy));
+        Assert.Equal(bytes, Serializer.Serialize(copy));
         if (length == 0)
-            Assert.Throws<InvalidOperationException>(() => ApexPackSerializer.Deserialize<BFloat16[]>(ReadOnlySpan<byte>.Empty));
+            Assert.Throws<InvalidOperationException>(() => Serializer.Deserialize<BFloat16[]>(ReadOnlySpan<byte>.Empty));
         else
-            Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<BFloat16[]>(bytes.AsSpan(0, bytes.Length - 1)));
+            Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<BFloat16[]>(bytes.AsSpan(0, bytes.Length - 1)));
     }
 
     private static void AssertScalar<T>(T value, string hex, int componentSize) where T : unmanaged
     {
         var expected = Convert.FromHexString(hex);
-        Assert.Equal(expected, ApexPackSerializer.Serialize(value));
-        Assert.Equal(expected, ApexPackSerializer.Serialize(ApexPackSerializer.Deserialize<T>(expected)));
+        Assert.Equal(expected, Serializer.Serialize(value));
+        Assert.Equal(expected, Serializer.Serialize(Serializer.Deserialize<T>(expected)));
 
         var reversed = (byte[])expected.Clone();
         for (int offset = 0; offset < reversed.Length; offset += componentSize)
             Array.Reverse(reversed, offset, componentSize);
 
         var actual = new byte[expected.Length];
-        ApexWire.Write(ref actual[0], value, le: false);
+        Wire.Write(ref actual[0], value, le: false);
         Assert.Equal(reversed, actual);
-        Assert.Equal(expected, ApexPackSerializer.Serialize(ApexWire.Read<T>(in reversed[0], le: false)));
+        Assert.Equal(expected, Serializer.Serialize(Wire.Read<T>(in reversed[0], le: false)));
     }
 }
 
-[ApexPackable]
+[Packable]
 public partial class Net11NumericRecord
 {
     public string Name { get; set; } = "";

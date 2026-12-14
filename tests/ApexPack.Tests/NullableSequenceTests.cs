@@ -17,7 +17,7 @@ public class NullableSequenceTests
     {
         var bytes = new List<byte>();
         var header = new byte[5];
-        int headerSize = ApexWire.WriteCompact(ref header[0], (uint)values.Length + 1, true);
+        int headerSize = Wire.WriteCompact(ref header[0], (uint)values.Length + 1, true);
         bytes.AddRange(header.Take(headerSize));
         var bitmap = new byte[(values.Length + 7) / 8];
         for (int i = 0; i < values.Length; i++)
@@ -65,13 +65,13 @@ public class NullableSequenceTests
 
     private static void Check<T>(T?[] values, int size, Func<T, byte[]> encode) where T : struct
     {
-        byte[] actual = ApexPackSerializer.Serialize(values);
+        byte[] actual = Serializer.Serialize(values);
         Assert.Equal(Expected(values, size, encode), actual);
-        Assert.Equal(values, ApexPackSerializer.Deserialize<T?[]>(actual));
+        Assert.Equal(values, Serializer.Deserialize<T?[]>(actual));
 
         var list = values.ToList();
-        Assert.Equal(actual, ApexPackSerializer.Serialize(list));
-        Assert.Equal(list, ApexPackSerializer.Deserialize<List<T?>>(actual));
+        Assert.Equal(actual, Serializer.Serialize(list));
+        Assert.Equal(list, Serializer.Deserialize<List<T?>>(actual));
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class NullableSequenceTests
             byte[] destination = new byte[128];
             Array.Fill(destination, guard);
 
-            int written = ApexPackSerializer.Serialize(destination.AsSpan(), values);
+            int written = Serializer.Serialize(destination.AsSpan(), values);
 
             Assert.Equal(expected, destination.AsSpan(0, written).ToArray());
             Assert.True(destination.AsSpan(written).IndexOfAnyExcept(guard) < 0);
@@ -174,7 +174,7 @@ public class NullableSequenceTests
     {
         // 件数 100 万を名乗るが、ビットマップの分がない
         byte[] bytes = { 0xFE, 0x41, 0x42, 0x0F, 0x00, 0xFF };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<int?[]>(bytes));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<int?[]>(bytes));
     }
 
     [Fact]
@@ -184,6 +184,6 @@ public class NullableSequenceTests
         byte[] bytes = new byte[2 + 12];
         bytes[0] = 4;
         bytes[1] = 0b1111_1000;
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<int?[]>(bytes));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<int?[]>(bytes));
     }
 }

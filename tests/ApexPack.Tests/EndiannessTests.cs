@@ -10,22 +10,22 @@ namespace ApexPack.Tests;
 
 /// <summary>
 /// ワイヤ形式はリトルエンディアン固定。BE 機ではバイト反転経路が使われる。
-/// その経路を LE 機で通すため、ネイティブ表現を BE とみなす <see cref="ApexBigEndianSimWriter"/> /
-/// <see cref="ApexBigEndianSimReader"/> を使う。反転経路の出力は「正規形の各数値フィールドをバイト反転したもの」になる。
+/// その経路を LE 機で通すため、ネイティブ表現を BE とみなす <see cref="BigEndianSimWriter"/> /
+/// <see cref="BigEndianSimReader"/> を使う。反転経路の出力は「正規形の各数値フィールドをバイト反転したもの」になる。
 /// </summary>
 public class EndiannessTests
 {
     private static byte[] SimSerialize<T>(in T value) where T : ISerializePackable<T>
     {
         var buffer = new byte[4096];
-        var writer = new ApexBigEndianSimWriter(buffer);
+        var writer = new BigEndianSimWriter(buffer);
         T.Serialize(ref writer, in value);
         return writer.WrittenSpan.ToArray();
     }
 
     private static T SimDeserialize<T>(byte[] bytes) where T : ISerializePackable<T>
     {
-        var reader = new ApexBigEndianSimReader(bytes);
+        var reader = new BigEndianSimReader(bytes);
         T.Deserialize(ref reader, out var value);
         Assert.Equal(bytes.Length, reader.Consumed);
         return value;
@@ -35,7 +35,7 @@ public class EndiannessTests
     public void FixedStruct_ReversePath_ReversesEveryField()
     {
         var value = new EndianProbe { A = 0x01020304, B = 0x05060708090A0B0CL, C = 0x0D0E, D = 0x0F, E = 1.5f, G = new Guid("00112233-4455-6677-8899-aabbccddeeff") };
-        byte[] canonical = ApexPackSerializer.Serialize(value);
+        byte[] canonical = Serializer.Serialize(value);
         byte[] reversed = SimSerialize(value);
 
         // フィールド境界: int(4) long(8) short(2) byte(1) float(4) Guid(4,2,2,8 個の byte)
@@ -50,7 +50,7 @@ public class EndiannessTests
         Assert.Equal(expected, reversed);
 
         Assert.Equal(value, SimDeserialize<EndianProbe>(reversed));
-        Assert.Equal(value, ApexPackSerializer.Deserialize<EndianProbe>(canonical));
+        Assert.Equal(value, Serializer.Deserialize<EndianProbe>(canonical));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class EndiannessTests
         };
 
         byte[] reversed = SimSerialize(model);
-        Assert.NotEqual(ApexPackSerializer.Serialize(model), reversed);
+        Assert.NotEqual(Serializer.Serialize(model), reversed);
         var restored = SimDeserialize<AllStandardTypesModel>(reversed);
         Assert.Equal(model.CharVal, restored.CharVal);
         Assert.Equal(model.ULongVal, restored.ULongVal);
@@ -107,11 +107,11 @@ public class EndiannessTests
     {
         var person = new Person { Name = "Al", Age = 28 };
         // クラスはマスクなし: [1(非 null)] [int 28 LE] [文字列 ヘッダー (2<<1)+1=5, 'A','l']
-        Assert.Equal(new byte[] { 1, 28, 0, 0, 0, 5, (byte)'A', (byte)'l' }, ApexPackSerializer.Serialize(person));
+        Assert.Equal(new byte[] { 1, 28, 0, 0, 0, 5, (byte)'A', (byte)'l' }, Serializer.Serialize(person));
     }
 }
 
-[ApexPackable]
+[Packable]
 public partial struct EndianProbe
 {
     public int A;
@@ -122,7 +122,7 @@ public partial struct EndianProbe
     public Guid G;
 }
 
-[ApexPackable]
+[Packable]
 public partial class EndianCollections
 {
     public string Wide { get; set; } = "";

@@ -6,7 +6,7 @@ using MemoryPack;
 namespace ApexPack.BenchmarkSuite.Models;
 
 // 文字列の符号化差(ASCII / 日本語 / 混在)を測るモデル
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchStrings
 {
@@ -16,7 +16,7 @@ public partial class BenchStrings
 }
 
 // パディングを含む unmanaged 構造体(MemoryPack はパディングごと blit する)
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial struct BenchPadded
 {
@@ -27,7 +27,7 @@ public partial struct BenchPadded
 }
 
 // ネストしたオブジェクト
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchAddress
 {
@@ -36,7 +36,7 @@ public partial class BenchAddress
     public int Zip { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchCustomer
 {
@@ -45,7 +45,7 @@ public partial class BenchCustomer
     public BenchAddress Address { get; set; } = new();
 }
 
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchOrder
 {
@@ -57,7 +57,7 @@ public partial class BenchOrder
 }
 
 // オブジェクトのリスト(小 / 大ペイロード兼用)
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchPersonList
 {
@@ -65,7 +65,7 @@ public partial class BenchPersonList
 }
 
 // bool を多数含む DTO
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchFlags
 {
@@ -89,7 +89,7 @@ public partial class BenchFlags
 }
 
 // Nullable 要素の配列
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchNullableArray
 {

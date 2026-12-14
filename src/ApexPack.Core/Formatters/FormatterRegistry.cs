@@ -10,16 +10,16 @@ namespace ApexPack;
 /// </summary>
 /// <remarks>
 /// 登録表は <see cref="ConditionalWeakTable{TKey, TValue}"/> で、型を強く参照しない(アンロード可能性の不変条件)。
-/// 登録は、その閉じた型を最初に使う前に行うこと(<see cref="ApexFormatterCache{T}"/> と同じ制約)。
+/// 登録は、その閉じた型を最初に使う前に行うこと(<see cref="FormatterCache{T}"/> と同じ制約)。
 /// </remarks>
-public static class ApexFormatterRegistry
+public static class FormatterRegistry
 {
     private static readonly ConditionalWeakTable<Type, Type> s_generic = new();
     private static readonly ConditionalWeakTable<Type, Func<Type, object>> s_factories = new();
 
     /// <summary>
     /// 開いたジェネリック型 <paramref name="genericTypeDefinition"/> に、開いたフォーマッタ型 <paramref name="genericFormatterDefinition"/> を登録する。
-    /// フォーマッタ型は同じ型引数の数を持ち、閉じると <see cref="ApexFormatter{T}"/> を継承し引数なしコンストラクタを持つこと。
+    /// フォーマッタ型は同じ型引数の数を持ち、閉じると <see cref="Formatter{T}"/> を継承し引数なしコンストラクタを持つこと。
     /// </summary>
     public static void RegisterGeneric(Type genericTypeDefinition, Type genericFormatterDefinition)
     {
@@ -34,8 +34,8 @@ public static class ApexFormatterRegistry
     }
 
     /// <summary>
-    /// 開いたジェネリック型に、閉じた型からフォーマッタ(<see cref="ApexFormatter{T}"/>)を作る関数を登録する。
-    /// 関数は閉じた型(例: <c>Box&lt;int&gt;</c>)を受け取り、その型の <see cref="ApexFormatter{T}"/> を返すこと。
+    /// 開いたジェネリック型に、閉じた型からフォーマッタ(<see cref="Formatter{T}"/>)を作る関数を登録する。
+    /// 関数は閉じた型(例: <c>Box&lt;int&gt;</c>)を受け取り、その型の <see cref="Formatter{T}"/> を返すこと。
     /// </summary>
     public static void RegisterGenericFactory(Type genericTypeDefinition, Func<Type, object> factory)
     {
@@ -49,25 +49,25 @@ public static class ApexFormatterRegistry
     public static bool UnregisterGeneric(Type genericTypeDefinition)
         => s_generic.Remove(genericTypeDefinition) | s_factories.Remove(genericTypeDefinition);
 
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "利用者が登録したジェネリック型の閉包。AOT では閉じた型ごとに ApexFormatterCache<T>.Register を使う。")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "利用者が登録したジェネリック型の閉包。AOT では閉じた型ごとに FormatterCache<T>.Register を使う。")]
     [UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "同上")]
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "同上")]
-    internal static ApexFormatter<T>? TryCreate<T>()
+    internal static Formatter<T>? TryCreate<T>()
     {
         var type = typeof(T);
         if (!type.IsGenericType) return null;
         var genericDefinition = type.GetGenericTypeDefinition();
         if (s_factories.TryGetValue(genericDefinition, out var factory))
         {
-            return factory(type) as ApexFormatter<T>
-                ?? throw new InvalidOperationException($"The factory registered for {genericDefinition} did not return ApexFormatter<{type}>.");
+            return factory(type) as Formatter<T>
+                ?? throw new InvalidOperationException($"The factory registered for {genericDefinition} did not return Formatter<{type}>.");
         }
         if (!s_generic.TryGetValue(genericDefinition, out var definition))
         {
             return null;
         }
         var closed = definition.MakeGenericType(type.GetGenericArguments());
-        return Activator.CreateInstance(closed) as ApexFormatter<T>
-            ?? throw new InvalidOperationException($"{closed} does not derive from ApexFormatter<{type}>.");
+        return Activator.CreateInstance(closed) as Formatter<T>
+            ?? throw new InvalidOperationException($"{closed} does not derive from Formatter<{type}>.");
     }
 }

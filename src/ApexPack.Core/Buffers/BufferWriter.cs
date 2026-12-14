@@ -12,7 +12,7 @@ namespace ApexPack.Buffers;
 /// 伸長のたびにそれまでの内容を写さないので、大きな出力でも写しは最後の <see cref="ToArray"/> の 1 回だけになる。
 /// 借りた配列は <see cref="Dispose"/> で返す。
 /// </summary>
-public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
+public ref struct BufferWriter : IPackBufferWriter, IDisposable
 {
     private byte[] _buffer;
     private ref byte _current;
@@ -28,7 +28,7 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
 
     public static bool IsHostLittleEndian => BitConverter.IsLittleEndian;
 
-    public ApexBufferWriter(int initialCapacity = 256)
+    public BufferWriter(int initialCapacity = 256)
     {
         _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(initialCapacity, 64));
         _current = ref MemoryMarshal.GetArrayDataReference(_buffer);
@@ -40,7 +40,7 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
 
     /// <summary>呼び出し側が所有する初期バッファで開始する。この配列はプールへ返さない。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ApexBufferWriter(byte[] initialBuffer)
+    public BufferWriter(byte[] initialBuffer)
     {
         _buffer = initialBuffer;
         _current = ref MemoryMarshal.GetArrayDataReference(initialBuffer);
@@ -197,7 +197,7 @@ public ref struct ApexBufferWriter : IApexBufferWriter, IDisposable
 /// <see cref="IBufferWriter{T}"/> へ直接書き込む writer。終了時に <see cref="Flush"/> を呼ぶこと。
 /// 書き込み先は参照で持つので、構造体の <see cref="IBufferWriter{T}"/> でも呼び出し元の変数に状態が反映される。
 /// </summary>
-public ref struct ApexBufferWriterAdapter<TBufferWriter> : IApexBufferWriter
+public ref struct BufferWriterAdapter<TBufferWriter> : IPackBufferWriter
     where TBufferWriter : IBufferWriter<byte>
 {
     private ref TBufferWriter _target;
@@ -207,7 +207,7 @@ public ref struct ApexBufferWriterAdapter<TBufferWriter> : IApexBufferWriter
 
     public static bool IsHostLittleEndian => BitConverter.IsLittleEndian;
 
-    public ApexBufferWriterAdapter(ref TBufferWriter target)
+    public BufferWriterAdapter(ref TBufferWriter target)
     {
         _target = ref target;
         _current = default;

@@ -3,7 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using ApexPack.Buffers;
 
-namespace ApexPack.Parallel;
+namespace ApexPack;
 
 /// <summary>
 /// 大きなコレクションをチャンクに分けて CPU コアごとに並列に読み書きする。
@@ -12,7 +12,7 @@ namespace ApexPack.Parallel;
 /// 形式: "APXP"(u32 LE) / 総件数(u32 LE) / チャンク数(u32 LE) / 各チャンクの開始位置(u32 LE × チャンク数) / 各チャンク本体。
 /// チャンク本体は要素を null 可の位置として連結したもの。
 /// </remarks>
-public static class ApexPackParallel
+public static class ParallelSerializer
 {
     private const uint MagicParallelHeader = 0x50585041; // "APXP"
 
@@ -28,7 +28,7 @@ public static class ApexPackParallel
         {
             int start = chunkIndex * chunkSize;
             int count = Math.Min(chunkSize, totalCount - start);
-            var writer = new ApexBufferWriter(count * 32);
+            var writer = new BufferWriter(count * 32);
             try
             {
                 var tracker = new NullReferenceTracker();
@@ -50,7 +50,7 @@ public static class ApexPackParallel
         foreach (var chunk in chunks) total += chunk.Length;
         var result = GC.AllocateUninitializedArray<byte>(checked((int)total));
 
-        var header = new ApexSpanWriter(result);
+        var header = new SpanWriter(result);
         header.WriteUInt32(MagicParallelHeader);
         header.WriteInt32(totalCount);
         header.WriteInt32(chunkCount);
@@ -68,7 +68,7 @@ public static class ApexPackParallel
         where T : ISerializePackable<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunkSize);
-        var reader = new ApexSpanReader(bytes);
+        var reader = new SpanReader(bytes);
         if (reader.ReadUInt32() != MagicParallelHeader)
         {
             throw new InvalidOperationException("Invalid parallel serialized data stream.");
@@ -79,7 +79,7 @@ public static class ApexPackParallel
         if (totalCount < 0 || chunkCount < 0 || chunkCount > reader.Remaining / 4
             || (long)chunkCount * chunkSize < totalCount || (chunkCount > 0 && (long)(chunkCount - 1) * chunkSize >= totalCount))
         {
-            ApexThrowHelper.ThrowInvalidLength(totalCount);
+            ThrowHelper.ThrowInvalidLength(totalCount);
         }
         if (totalCount == 0) return Array.Empty<T>();
 
@@ -91,7 +91,7 @@ public static class ApexPackParallel
         offsets[chunkCount] = bytes.Length;
         for (int i = 0; i < chunkCount; i++)
         {
-            if (offsets[i] < reader.Consumed || offsets[i] > offsets[i + 1]) ApexThrowHelper.ThrowInvalidLength(offsets[i]);
+            if (offsets[i] < reader.Consumed || offsets[i] > offsets[i + 1]) ThrowHelper.ThrowInvalidLength(offsets[i]);
         }
 
         var result = new T[totalCount];
@@ -99,7 +99,7 @@ public static class ApexPackParallel
         {
             int startItem = chunkIndex * chunkSize;
             int count = Math.Min(chunkSize, totalCount - startItem);
-            var chunkReader = new ApexSpanReader(bytes.AsSpan(offsets[chunkIndex], offsets[chunkIndex + 1] - offsets[chunkIndex]));
+            var chunkReader = new SpanReader(bytes.AsSpan(offsets[chunkIndex], offsets[chunkIndex + 1] - offsets[chunkIndex]));
             var tracker = new NullReferenceTracker();
             var guard = new TrustedSecurityGuard();
             for (int i = 0; i < count; i++)

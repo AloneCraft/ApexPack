@@ -24,7 +24,7 @@ public static class Classification
         new(@"^SerializerStructBufferWriterTest\.Serialize_ShouldSupportStructAsBufferWriter_WhenValueIsUnmanagedSZArray$", "MemoryPack の出力バイト数(16)を比べる"),
     };
 
-    /// <summary>ApexPack では対象外(理由つき)。実行時に ApexFeatureNotSupportedException で分かるもの以外。</summary>
+    /// <summary>ApexPack では対象外(理由つき)。実行時に FeatureNotSupportedException で分かるもの以外。</summary>
     public static readonly IReadOnlyList<Rule> OutOfScope = new Rule[]
     {
         new(@"^(SafeNullableTest|Net10DateTimeOffsetTest|UnityDateTimeOffsetTest)\.", "MemoryPack 独自の型(SafeNullable / Net10DateTimeOffset / UnityDateTimeOffset)"),

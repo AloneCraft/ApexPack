@@ -133,7 +133,7 @@ internal static class NullableVector<T> where T : struct
     /// 端数(8 要素未満)は扱わず、処理した要素数を <paramref name="processed"/> に返す。
     /// </summary>
     public static int Write<TWriter>(ref T? source, int count, ref byte bitmap, ref byte values, out int processed)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         ref byte src = ref Unsafe.As<T?, byte>(ref source);
         if (ValueSize == 4)
@@ -165,7 +165,7 @@ internal static class NullableVector<T> where T : struct
     // 1回の呼び出しで配列全体を処理するため、読み書きのAVX2ループは初回から最適化する。
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Write32<TWriter>(ref byte source, int count, ref byte bitmap, ref byte values, out int processed)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         ref Vector256<int> indices = ref MemoryMarshal.GetArrayDataReference(Nullable32Tables.Compress32);
         ref byte wireBits = ref MemoryMarshal.GetArrayDataReference(Nullable32Tables.WireBits32);
@@ -188,7 +188,7 @@ internal static class NullableVector<T> where T : struct
             var shuffled = Avx.Shuffle(low, high, 0xDD).AsInt32();
             var compressed = Avx2.PermuteVar8x32(shuffled, Unsafe.Add(ref indices, lanes));
             int packedBytes = BitOperations.PopCount(lanes) * sizeof(int);
-            if (typeof(TWriter) == typeof(ApexSpanWriter))
+            if (typeof(TWriter) == typeof(SpanWriter))
             {
                 // 呼び出し元の Span には、返却長を超える作業バイトを書かない。
                 ref byte sourceBytes = ref Unsafe.As<Vector256<int>, byte>(ref compressed);

@@ -7,13 +7,13 @@ using ApexPack.Buffers;
 namespace MemoryPack;
 
 /// <summary>
-/// MemoryPack と同じ使い方の低レベル writer。<see cref="IApexBufferWriter"/> を実装するので、
+/// MemoryPack と同じ使い方の低レベル writer。<see cref="IPackBufferWriter"/> を実装するので、
 /// <see cref="WriteValue{T}(in T)"/> などは ApexPack のフォーマッタでそのまま書く(ワイヤ形式は ApexPack)。
 /// </summary>
 /// <remarks>
 /// 下位の <see cref="IBufferWriter{T}"/> には要求された大きさをそのまま渡す(MemoryPack と同じ。下位の writer が実際の大きさを決める)。
 /// </remarks>
-public ref struct MemoryPackWriter<TBufferWriter> : IApexBufferWriter
+public ref struct MemoryPackWriter<TBufferWriter> : IPackBufferWriter
     where TBufferWriter : IBufferWriter<byte>
 {
     private ref TBufferWriter _bufferWriter;
@@ -87,7 +87,7 @@ public ref struct MemoryPackWriter<TBufferWriter> : IApexBufferWriter
         _current = default;
     }
 
-    // ---- IApexBufferWriter ----
+    // ---- IPackBufferWriter ----
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref byte GetSpanRef(int size)
@@ -112,17 +112,17 @@ public ref struct MemoryPackWriter<TBufferWriter> : IApexBufferWriter
     /// <summary>既知のスカラー型(数値、enum、日時、Guid など)を正規形(リトルエンディアン)で書く。</summary>
     public void WriteUnmanaged<T1>(scoped in T1 value1)
         where T1 : unmanaged
-        => ApexBufferExtensions.WriteUnmanaged(ref this, value1);
+        => BufferExtensions.WriteUnmanaged(ref this, value1);
 
     public void WriteUnmanaged<T1, T2>(scoped in T1 value1, scoped in T2 value2)
         where T1 : unmanaged
         where T2 : unmanaged
     {
-        ApexBufferExtensions.WriteUnmanaged(ref this, value1);
-        ApexBufferExtensions.WriteUnmanaged(ref this, value2);
+        BufferExtensions.WriteUnmanaged(ref this, value1);
+        BufferExtensions.WriteUnmanaged(ref this, value2);
     }
 
-    public void WriteString(string? value) => ApexBufferExtensions.WriteString(ref this, value);
+    public void WriteString(string? value) => BufferExtensions.WriteString(ref this, value);
 
     public void WriteUnmanagedArray<T>(T[]? value)
         where T : unmanaged
@@ -136,33 +136,33 @@ public ref struct MemoryPackWriter<TBufferWriter> : IApexBufferWriter
     public void WriteObjectHeader(byte memberCount)
     {
         if (memberCount >= MemoryPackCode.Reserved1) MemoryPackSerializationException.ThrowWriteInvalidMemberCount(memberCount);
-        ApexLowLevelExtensions.WriteObjectHeader(ref this, memberCount);
+        LowLevelExtensions.WriteObjectHeader(ref this, memberCount);
     }
 
-    public void WriteNullObjectHeader() => ApexLowLevelExtensions.WriteNullObjectHeader(ref this);
+    public void WriteNullObjectHeader() => LowLevelExtensions.WriteNullObjectHeader(ref this);
 
-    public void WriteCollectionHeader(int length) => ApexBufferExtensions.WriteCollectionHeader(ref this, length);
+    public void WriteCollectionHeader(int length) => BufferExtensions.WriteCollectionHeader(ref this, length);
 
-    public void WriteNullCollectionHeader() => ApexBufferExtensions.WriteNullCollectionHeader(ref this);
+    public void WriteNullCollectionHeader() => BufferExtensions.WriteNullCollectionHeader(ref this);
 
     // ---- 可変長整数(ApexPack 形式: ZigZag + 7 ビット単位) ----
     // どの型の値も同じ符号つき形式で書く(MemoryPack と同じく、書いた型と違う型の ReadVarIntXxx でも読める)。ulong は long として書く。
 
-    public void WriteVarInt(byte x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(byte x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(sbyte x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(sbyte x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(ushort x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(ushort x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(short x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(short x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(uint x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(uint x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(int x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(int x) => LowLevelExtensions.WriteVarInt(ref this, x);
 
-    public void WriteVarInt(ulong x) => ApexLowLevelExtensions.WriteVarInt(ref this, unchecked((long)x));
+    public void WriteVarInt(ulong x) => LowLevelExtensions.WriteVarInt(ref this, unchecked((long)x));
 
-    public void WriteVarInt(long x) => ApexLowLevelExtensions.WriteVarInt(ref this, x);
+    public void WriteVarInt(long x) => LowLevelExtensions.WriteVarInt(ref this, x);
 }
 
 /// <summary>参照の記録(MemoryPack の CircularReference 用の状態と同じ使い方)。</summary>

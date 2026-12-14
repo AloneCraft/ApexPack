@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 
 namespace ApexPack.Generator;
 
-/// <summary>[ApexPackable] 型の直列化方法。</summary>
+/// <summary>[Packable] 型の直列化方法。</summary>
 internal enum PackKind
 {
     /// <summary>[マスク][固定長領域][可変長メンバー] の一般形。</summary>
@@ -17,12 +17,12 @@ internal enum PackKind
     /// <summary>抽象クラス・インターフェース(タグ + 具象型の本体)。</summary>
     Union,
 
-    /// <summary>ApexGenerateType.Collection(件数 + 要素)。</summary>
+    /// <summary>GenerateType.Collection(件数 + 要素)。</summary>
     Collection,
 
     /// <summary>
     /// ApexPack が持たない機能を要求する型(MemoryPack 互換属性の VersionTolerant など)。
-    /// コンパイルは通し、直列化・逆直列化で ApexFeatureNotSupportedException を投げる。
+    /// コンパイルは通し、直列化・逆直列化で FeatureNotSupportedException を投げる。
     /// </summary>
     Unsupported,
 }
@@ -45,7 +45,7 @@ internal enum MemberEncoding
     /// <summary>Nullable&lt;可変長の構造体&gt;。マスク 1 ビット + 値。</summary>
     NullableVariable,
 
-    /// <summary>[ApexPackable] 参照型の T[] / List&lt;T&gt;。要素ループを直接展開する。</summary>
+    /// <summary>[Packable] 参照型の T[] / List&lt;T&gt;。要素ループを直接展開する。</summary>
     InlineCollection,
 }
 
@@ -55,7 +55,7 @@ internal sealed record FixedInfo
     public string TypeName = "";
     public int Size;
 
-    /// <summary>[ApexPackable] 固定長構造体なら true(WriteFixed / ReadFixed を呼ぶ)。</summary>
+    /// <summary>[Packable] 固定長構造体なら true(WriteFixed / ReadFixed を呼ぶ)。</summary>
     public bool IsPackable;
 
     /// <summary>LE 機のメモリ表現が正規形と一致する(静的に判定できる範囲)。</summary>

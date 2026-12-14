@@ -11,14 +11,14 @@ internal static class ExactSizeCollectionHelper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static byte[]? SerializeSingle<T, TElementFormatter>(T item)
         where T : class, ISerializePackable<T>
-        where TElementFormatter : struct, IApexFormatter<T>
+        where TElementFormatter : struct, IFormatter<T>
     {
         int size = T.ApexExactSize(in item);
         if ((uint)size >= Array.MaxLength)
             return null;
 
         var result = new byte[1 + size];
-        var writer = new ApexSpanWriter(result);
+        var writer = new SpanWriter(result);
         var tracker = new NullReferenceTracker();
         writer.WriteCollectionHeader(1);
         TElementFormatter.Write(ref writer, in item, ref tracker);
@@ -27,9 +27,9 @@ internal static class ExactSizeCollectionHelper
 }
 
 /// <summary>サイズを取得できるクラス要素を持つ、参照追跡なしのルート配列。</summary>
-internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : ApexFormatter<T[]?>
+internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : Formatter<T[]?>
     where T : class, ISerializePackable<T>
-    where TElementFormatter : struct, IApexFormatter<T>
+    where TElementFormatter : struct, IFormatter<T>
 {
     private static readonly bool s_canWriteDirect = T.ApexFixedSize < 0 && !T.ApexPreserveReferences;
     private static readonly FormatterAdapter<T[]?, ArrayFormatter<T, TElementFormatter>> s_general = new();
@@ -47,7 +47,7 @@ internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : ApexFormat
         => ArrayFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override T[]? ReadFrom(ref ApexSpanReader reader)
+    public override T[]? ReadFrom(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -56,7 +56,7 @@ internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : ApexFormat
 
     public override T[]? Deserialize(ReadOnlySpan<byte> source, out int consumed)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var value = ReadFrom(ref reader);
         consumed = reader.Consumed;
         return value;
@@ -74,9 +74,9 @@ internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : ApexFormat
 }
 
 /// <summary>サイズを取得できるクラス要素を持つ、参照追跡なしのルート List。</summary>
-internal sealed class ExactSizeListFormatter<T, TElementFormatter> : ApexFormatter<List<T>?>
+internal sealed class ExactSizeListFormatter<T, TElementFormatter> : Formatter<List<T>?>
     where T : class, ISerializePackable<T>
-    where TElementFormatter : struct, IApexFormatter<T>
+    where TElementFormatter : struct, IFormatter<T>
 {
     private static readonly bool s_canWriteDirect = T.ApexFixedSize < 0 && !T.ApexPreserveReferences;
     private static readonly FormatterAdapter<List<T>?, ListFormatter<T, TElementFormatter>> s_general = new();
@@ -94,7 +94,7 @@ internal sealed class ExactSizeListFormatter<T, TElementFormatter> : ApexFormatt
         => ListFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public override List<T>? ReadFrom(ref ApexSpanReader reader)
+    public override List<T>? ReadFrom(ref SpanReader reader)
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -103,7 +103,7 @@ internal sealed class ExactSizeListFormatter<T, TElementFormatter> : ApexFormatt
 
     public override List<T>? Deserialize(ReadOnlySpan<byte> source, out int consumed)
     {
-        var reader = new ApexSpanReader(source);
+        var reader = new SpanReader(source);
         var value = ReadFrom(ref reader);
         consumed = reader.Consumed;
         return value;

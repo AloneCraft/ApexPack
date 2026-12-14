@@ -17,12 +17,12 @@ using ApexPack.Buffers;
 namespace ApexPack;
 
 /// <summary>
-/// 登録のない型のフォーマッタを実行時に組み立てる。結果は呼び出し元の <see cref="ApexFormatterCache{T}"/> にだけ置かれ、ここでは何もキャッシュしない。
+/// 登録のない型のフォーマッタを実行時に組み立てる。結果は呼び出し元の <see cref="FormatterCache{T}"/> にだけ置かれ、ここでは何もキャッシュしない。
 /// </summary>
 /// <remarks>
 /// NativeAOT では生成コードのモジュール初期化子による登録を使う。ここはその登録がない型のための経路。
 /// </remarks>
-public static partial class ApexFormatterResolver
+public static partial class FormatterResolver
 {
 
     private static readonly Dictionary<Type, Type> s_simple = new()
@@ -56,7 +56,7 @@ public static partial class ApexFormatterResolver
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "同上")]
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "同上")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "同上")]
-    public static ApexFormatter<T> Create<T>()
+    public static Formatter<T> Create<T>()
     {
         var formatterType = GetFormatterType(typeof(T), root: true);
         if (formatterType is null)
@@ -69,7 +69,7 @@ public static partial class ApexFormatterResolver
         if (!preserveReferences && BitConverter.IsLittleEndian && typeof(T) == typeof(SortedDictionary<int, int>)
             && formatterType == typeof(SortedDictionaryFormatter<int, int, ScalarFormatter<int>, ScalarFormatter<int>>))
         {
-            return (ApexFormatter<T>)(object)new SortedIntDictionaryRootFormatter();
+            return (Formatter<T>)(object)new SortedIntDictionaryRootFormatter();
         }
 #endif
         if (!preserveReferences && typeof(T).IsSZArray)
@@ -83,7 +83,7 @@ public static partial class ApexFormatterResolver
                 if (elementFormatter.IsGenericType && elementFormatter.GetGenericTypeDefinition() == typeof(PackableFormatter<>))
                 {
                     var rawType = typeof(RawPackableArrayRootFormatter<>).MakeGenericType(element);
-                    var raw = (ApexFormatter<T>)Activator.CreateInstance(rawType)!;
+                    var raw = (Formatter<T>)Activator.CreateInstance(rawType)!;
                     if (raw.RootRawArrayElementSize > 0) return raw;
                 }
             }
@@ -91,7 +91,7 @@ public static partial class ApexFormatterResolver
             if (TryGetExactNonNullSize(element, out int nonNullSize))
             {
                 var exactType = typeof(ExactSizeArrayFormatter<,>).MakeGenericType(formatterType.GetGenericArguments());
-                return (ApexFormatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
+                return (Formatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
             }
         }
         if (!preserveReferences && typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(List<>))
@@ -100,16 +100,16 @@ public static partial class ApexFormatterResolver
             if (TryGetExactNonNullSize(element, out int nonNullSize))
             {
                 var exactType = typeof(ExactSizeListFormatter<,>).MakeGenericType(formatterType.GetGenericArguments());
-                return (ApexFormatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
+                return (Formatter<T>)Activator.CreateInstance(exactType, new object[] { nonNullSize })!;
             }
         }
         var adapterType = typeof(FormatterAdapter<,>).MakeGenericType(typeof(T), formatterType);
         // 引数は配列で渡す(bool 1 つだと CreateInstance(Type, bool nonPublic) が選ばれ、コンストラクタに渡らない)
-        return (ApexFormatter<T>)Activator.CreateInstance(adapterType, new object[] { preserveReferences })!;
+        return (Formatter<T>)Activator.CreateInstance(adapterType, new object[] { preserveReferences })!;
     }
 
     /// <summary>
-    /// ルートで参照追跡を始めるか。[ApexPackable] 型は生成コードの static ApexPreserveReferences
+    /// ルートで参照追跡を始めるか。[Packable] 型は生成コードの static ApexPreserveReferences
     /// (自分かメンバーに参照保持の型を含む)で決め、配列・ジェネリック型(List&lt;Node&gt; など)は要素・型引数をたどる。
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "非 AOT 経路")]
@@ -117,7 +117,7 @@ public static partial class ApexFormatterResolver
     private static bool NeedsReferences(Type type, int depth)
     {
         if (depth > 8) return false;
-        if (type.GetCustomAttribute<ApexPackableAttribute>(inherit: false) is { PreserveReferences: true }) return true;
+        if (type.GetCustomAttribute<PackableAttribute>(inherit: false) is { PreserveReferences: true }) return true;
         if (IsPackable(type))
         {
             return type.GetProperty("ApexPreserveReferences", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is true;
@@ -151,7 +151,7 @@ public static partial class ApexFormatterResolver
             if (!root && type.IsClass && !type.IsGenericType
                 && type.GetNestedType("__ApexCollectionElement", BindingFlags.NonPublic) is { IsValueType: true } generated
                 && generated.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
-                && typeof(IApexFormatter<>).MakeGenericType(type).IsAssignableFrom(generated))
+                && typeof(IFormatter<>).MakeGenericType(type).IsAssignableFrom(generated))
                 return generated;
             return typeof(PackableFormatter<>).MakeGenericType(type);
         }
@@ -295,14 +295,14 @@ public static partial class ApexFormatterResolver
 }
 
 /// <summary>対応していない型。使った時点で例外を投げる。</summary>
-internal sealed class UnsupportedFormatter<T> : ApexFormatter<T>
+internal sealed class UnsupportedFormatter<T> : Formatter<T>
 {
     public override void Write<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        => ApexThrowHelper.ThrowNotSupported(typeof(T));
+        => ThrowHelper.ThrowNotSupported(typeof(T));
 
     public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
     {
-        ApexThrowHelper.ThrowNotSupported(typeof(T));
+        ThrowHelper.ThrowNotSupported(typeof(T));
         return default!;
     }
 }

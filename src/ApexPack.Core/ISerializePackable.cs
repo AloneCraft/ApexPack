@@ -19,26 +19,26 @@ public interface ISerializePackable<T> where T : ISerializePackable<T>
 {
     /// <summary>null を取り得る位置での書き込み。</summary>
     static abstract void SerializeWithTracker<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct;
 
     /// <summary>null を取り得る位置での読み取り。</summary>
     static abstract void DeserializeGuarded<TReader, TTracker, TGuard>(ref TReader reader, scoped out T value, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct;
 
     /// <summary>null を取らない位置での書き込み。クラスで null が渡されたら例外。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual void SerializeNonNull<TWriter, TTracker>(ref TWriter writer, scoped in T value, ref TTracker tracker)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         => T.SerializeWithTracker(ref writer, in value, ref tracker);
 
     /// <summary>null を取らない位置での読み取り。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual void DeserializeNonNull<TReader, TTracker, TGuard>(ref TReader reader, scoped out T value, ref TTracker tracker, ref TGuard guard)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TGuard : ISecurityGuard, allows ref struct
         => T.DeserializeGuarded(ref reader, out value, ref tracker, ref guard);
@@ -75,7 +75,7 @@ public interface ISerializePackable<T> where T : ISerializePackable<T>
     /// <summary>追跡なしで書き込む。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual void Serialize<TWriter>(ref TWriter writer, scoped in T value)
-        where TWriter : struct, IApexBufferWriter, allows ref struct
+        where TWriter : struct, IPackBufferWriter, allows ref struct
     {
         var tracker = new NullReferenceTracker();
         T.SerializeWithTracker(ref writer, in value, ref tracker);
@@ -84,7 +84,7 @@ public interface ISerializePackable<T> where T : ISerializePackable<T>
     /// <summary>追跡なし・信頼済み入力として読み取る。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual void Deserialize<TReader>(ref TReader reader, scoped out T value)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
     {
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
@@ -94,7 +94,7 @@ public interface ISerializePackable<T> where T : ISerializePackable<T>
     /// <summary>指定の追跡器で、信頼済み入力として読み取る。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual void DeserializeWithTracker<TReader, TTracker>(ref TReader reader, scoped out T value, ref TTracker tracker)
-        where TReader : struct, IApexBufferReader, allows ref struct
+        where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
         var guard = new TrustedSecurityGuard();

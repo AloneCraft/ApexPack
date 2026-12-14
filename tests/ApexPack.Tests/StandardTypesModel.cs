@@ -13,7 +13,7 @@ public enum TestRank : byte
     Diamond = 5
 }
 
-[ApexPackable]
+[Packable]
 public partial class AllStandardTypesModel
 {
     public byte ByteVal { get; set; }
@@ -41,7 +41,7 @@ public partial class AllStandardTypesModel
     public DateTime? NullableDateTime { get; set; }
 }
 
-[ApexPackable]
+[Packable]
 public partial class StringEdgeCasesModel
 {
     public string? NullString { get; set; }
@@ -51,7 +51,7 @@ public partial class StringEdgeCasesModel
     public string LongString { get; set; } = "";
 }
 
-[ApexPackable]
+[Packable]
 public partial class CollectionContainerModel
 {
     public int[]? UnmanagedArray { get; set; }

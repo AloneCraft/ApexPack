@@ -21,8 +21,8 @@ public class BulkStringPairTests
             foreach (var row in rows) yield return row;
         }
 
-        byte[] expected = ApexPackSerializer.Serialize<IEnumerable<(string?, string?)>>(rows);
-        Assert.Equal(expected, ApexPackSerializer.Serialize(Enumerate()));
+        byte[] expected = Serializer.Serialize<IEnumerable<(string?, string?)>>(rows);
+        Assert.Equal(expected, Serializer.Serialize(Enumerate()));
         Assert.Equal(1, enumerations);
     }
 
@@ -38,16 +38,16 @@ public class BulkStringPairTests
             ("Latin-1", "日本語"),
             ("tail", "after fallback"),
         ];
-        byte[] bytes = ApexPackSerializer.Serialize<IEnumerable<(string?, string?)>>(source);
+        byte[] bytes = Serializer.Serialize<IEnumerable<(string?, string?)>>(source);
         byte[] withTrailingValue = [.. bytes, 42];
 
-        var restored = ApexPackSerializer.Deserialize<IEnumerable<(string?, string?)>>(withTrailingValue, out int consumed);
+        var restored = Serializer.Deserialize<IEnumerable<(string?, string?)>>(withTrailingValue, out int consumed);
         Assert.Equal(source, restored);
         Assert.Equal(bytes.Length, consumed);
         for (int length = 0; length < bytes.Length; length++)
         {
             byte[] truncated = bytes[..length];
-            Assert.ThrowsAny<Exception>(() => ApexPackSerializer.Deserialize<IEnumerable<(string?, string?)>>(truncated));
+            Assert.ThrowsAny<Exception>(() => Serializer.Deserialize<IEnumerable<(string?, string?)>>(truncated));
         }
     }
 }

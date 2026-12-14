@@ -6,7 +6,7 @@ using MemoryPack;
 namespace ApexPack.BenchmarkSuite.Models;
 
 // Tier 3 Models: Sparse Nullable, Trees, Circular
-[ApexPackable]
+[Packable]
 [MemoryPackable]
 public partial class BenchSparseDto
 {
@@ -22,8 +22,8 @@ public partial class BenchSparseDto
     public DateTime? D1 { get; set; }
 }
 
-[ApexPackable(PreserveReferences = true)]
-[MemoryPackable(GenerateType.CircularReference)]
+[Packable(PreserveReferences = true)]
+[MemoryPackable(MemoryPack.GenerateType.CircularReference)]
 public partial class BenchGraphNode
 {
     [MemoryPackOrder(0)] public int Id { get; set; }

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace ApexPack.Tests;
 
-[ApexPackable]
+[Packable]
 public partial class ElementItem
 {
     public int Id { get; set; }
@@ -48,9 +48,9 @@ public class ClassElementArrayTests
     public void Array_RoundTrips_OnBothPaths(int count)
     {
         var values = Make(count);
-        var bytes = ApexPackSerializer.Serialize(values);
-        AssertSame(values, ApexPackSerializer.Deserialize<ElementItem?[]>(bytes));
-        AssertSame(values, ApexPackSerializer.DeserializeSafe<ElementItem?[]>(bytes, ApexSecurityOptions.Default));
+        var bytes = Serializer.Serialize(values);
+        AssertSame(values, Serializer.Deserialize<ElementItem?[]>(bytes));
+        AssertSame(values, Serializer.DeserializeSafe<ElementItem?[]>(bytes, SecurityOptions.Default));
     }
 
     [Theory]
@@ -58,15 +58,15 @@ public class ClassElementArrayTests
     public void List_RoundTrips_OnBothPaths(int count)
     {
         var values = Make(count).ToList();
-        var bytes = ApexPackSerializer.Serialize(values);
-        AssertSame(values, ApexPackSerializer.Deserialize<List<ElementItem?>>(bytes));
-        AssertSame(values, ApexPackSerializer.DeserializeSafe<List<ElementItem?>>(bytes, ApexSecurityOptions.Default));
+        var bytes = Serializer.Serialize(values);
+        AssertSame(values, Serializer.Deserialize<List<ElementItem?>>(bytes));
+        AssertSame(values, Serializer.DeserializeSafe<List<ElementItem?>>(bytes, SecurityOptions.Default));
     }
 
     [Fact]
     public void Truncated_Throws()
     {
-        var bytes = ApexPackSerializer.Serialize(Make(5));
-        Assert.ThrowsAny<Exception>(() => ApexPackSerializer.Deserialize<ElementItem?[]>(bytes.AsSpan(0, bytes.Length - 1)));
+        var bytes = Serializer.Serialize(Make(5));
+        Assert.ThrowsAny<Exception>(() => Serializer.Deserialize<ElementItem?[]>(bytes.AsSpan(0, bytes.Length - 1)));
     }
 }

@@ -69,11 +69,11 @@ namespace MemoryPack.Compression
 
         public readonly void Advance(int count) => ApexCompatThrow.Feature(ApexCompatThrow.BrotliFeature);
 
-        public readonly Memory<byte> GetMemory(int sizeHint = 0) => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+        public readonly Memory<byte> GetMemory(int sizeHint = 0) => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
-        public readonly Span<byte> GetSpan(int sizeHint = 0) => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+        public readonly Span<byte> GetSpan(int sizeHint = 0) => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
-        public readonly byte[] ToArray() => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+        public readonly byte[] ToArray() => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
         public readonly void CopyTo<TBufferWriter>(in TBufferWriter destBufferWriter)
             where TBufferWriter : IBufferWriter<byte>
@@ -84,7 +84,7 @@ namespace MemoryPack.Compression
             => ApexCompatThrow.Feature(ApexCompatThrow.BrotliFeature);
 
         public readonly ValueTask CopyToAsync(Stream stream, int bufferSize = 65535, CancellationToken cancellationToken = default)
-            => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+            => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
         public readonly void Dispose()
         {
@@ -94,13 +94,13 @@ namespace MemoryPack.Compression
     public struct BrotliDecompressor : IDisposable
     {
         public readonly ReadOnlySequence<byte> Decompress(ReadOnlySpan<byte> compressedSpan)
-            => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+            => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
         public readonly ReadOnlySequence<byte> Decompress(ReadOnlySpan<byte> compressedSpan, out int consumed)
-            => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+            => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
         public readonly ReadOnlySequence<byte> Decompress(ReadOnlySequence<byte> compressedSequence)
-            => throw new ApexFeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
+            => throw new FeatureNotSupportedException(ApexCompatThrow.BrotliFeature);
 
         public readonly void Dispose()
         {

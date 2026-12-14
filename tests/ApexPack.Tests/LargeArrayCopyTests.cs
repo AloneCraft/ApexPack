@@ -22,7 +22,7 @@ public class LargeArrayCopyTests
         int[] source = Enumerable.Range(0, count)
             .Select(static i => unchecked(i * 16777619))
             .ToArray();
-        byte[] payload = ApexPackSerializer.Serialize(source);
+        byte[] payload = Serializer.Serialize(source);
         var expected = new byte[headerSize + count * sizeof(int)];
         if (headerSize == 1)
         {
@@ -43,26 +43,26 @@ public class LargeArrayCopyTests
 
         Assert.Equal(expected, payload);
         var spanOutput = new byte[expected.Length];
-        Assert.Equal(expected.Length, ApexPackSerializer.Serialize(spanOutput.AsSpan(), source));
+        Assert.Equal(expected.Length, Serializer.Serialize(spanOutput.AsSpan(), source));
         Assert.Equal(expected, spanOutput);
 
-        Assert.Equal(source, ApexPackSerializer.Deserialize<int[]>([.. expected, 42], out int consumed));
+        Assert.Equal(source, Serializer.Deserialize<int[]>([.. expected, 42], out int consumed));
         Assert.Equal(payload.Length, consumed);
 
         byte[] truncated = payload[..^1];
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.Deserialize<int[]>(truncated));
+        Assert.Throws<PackSecurityException>(() => Serializer.Deserialize<int[]>(truncated));
     }
 
     [Fact]
     public void IntArrayRootPreservesNullEmptyAndSafeLimit()
     {
-        Assert.Equal(new byte[] { 0 }, ApexPackSerializer.Serialize<int[]?>(null));
-        Assert.Equal(new byte[] { 1 }, ApexPackSerializer.Serialize(Array.Empty<int>()));
-        Assert.Null(ApexPackSerializer.Deserialize<int[]?>(new byte[] { 0 }));
-        Assert.Empty(ApexPackSerializer.Deserialize<int[]>(new byte[] { 1 }));
+        Assert.Equal(new byte[] { 0 }, Serializer.Serialize<int[]?>(null));
+        Assert.Equal(new byte[] { 1 }, Serializer.Serialize(Array.Empty<int>()));
+        Assert.Null(Serializer.Deserialize<int[]?>(new byte[] { 0 }));
+        Assert.Empty(Serializer.Deserialize<int[]>(new byte[] { 1 }));
 
-        byte[] payload = ApexPackSerializer.Serialize(new int[1024]);
-        var limits = new ApexSecurityOptions { MaxCollectionLength = 1023, MaxTotalElements = 4096, MaxDepth = 8 };
-        Assert.Throws<ApexSecurityException>(() => ApexPackSerializer.DeserializeSafe<int[]>(payload, in limits));
+        byte[] payload = Serializer.Serialize(new int[1024]);
+        var limits = new SecurityOptions { MaxCollectionLength = 1023, MaxTotalElements = 4096, MaxDepth = 8 };
+        Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<int[]>(payload, in limits));
     }
 }

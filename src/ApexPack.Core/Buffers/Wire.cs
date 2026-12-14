@@ -12,7 +12,7 @@ namespace ApexPack.Buffers;
 /// ワイヤ形式の基本符号化。すべてリトルエンディアン正規形。
 /// <c>le</c> 引数には呼び出し側の <c>TWriter.IsHostLittleEndian</c> などの JIT 時定数を渡す。
 /// </summary>
-public static class ApexWire
+public static class Wire
 {
     /// <summary>CompactUInt の 1 バイト表現の上限。</summary>
     public const uint CompactOneByteMax = 0xFC;
