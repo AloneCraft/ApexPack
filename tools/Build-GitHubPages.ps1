@@ -18,6 +18,12 @@ $demoDir = Join-Path $siteDir 'demo'
 $guiProj = Join-Path $RepoRoot 'benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj'
 
 if (!$SkipDocfxMetadata) {
+    $apiDir = Join-Path $docsDir 'api'
+    if (Test-Path $apiDir) {
+        Get-ChildItem -Path $apiDir -Filter '*.yml' -File | Remove-Item -Force
+        $apiManifest = Join-Path $apiDir '.manifest'
+        if (Test-Path $apiManifest) { Remove-Item -LiteralPath $apiManifest -Force }
+    }
     Write-Host "Running docfx metadata..."
     & $DocfxPath metadata $docfxJson
     if ($LASTEXITCODE -ne 0) { throw "docfx metadata failed ($LASTEXITCODE)" }

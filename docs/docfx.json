@@ -11,6 +11,7 @@
         }
       ],
       "dest": "api",
+      "filter": "filterConfig.yml",
       "includePrivateMembers": false,
       "properties": {
         "TargetFramework": "net10.0"
@@ -28,8 +29,8 @@
       "index.html",
       "app.js",
       "styles.css",
-      "data/*.csv",
-      "data/*.json",
+      "data/windows-benchmarks.json",
+      "data/nullable-array-benchmarks.csv",
       "demo/index.html",
       "examples/QuickStart.cs"
     ],

@@ -1,19 +1,20 @@
-name: GitHub Pages documentation
+name: Docs & Pages Verification
 
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  group: docs-verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -24,26 +25,19 @@ jobs:
         run: dotnet workload install wasm-tools wasm-tools-net10
       - name: Run the quickstart
         run: dotnet run --configuration Release --file docs/examples/QuickStart.cs
-      - name: Build GitHub Pages site (DocFX + Static WASM Demo)
+      - name: Build documentation site (DocFX + Static WASM Demo)
         shell: pwsh
         run: |
           dotnet tool install docfx --version 2.81.0 --tool-path "$env:RUNNER_TEMP/docfx"
           ./tools/Build-GitHubPages.ps1 -DocfxPath "$env:RUNNER_TEMP/docfx/docfx" -WasmFramework net10.0-browserwasm
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: docs/_site
-
-  deploy:
-    needs: build
-    if: github.event.repository.has_pages
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          foreach ($required in @(
+            'docs/_site/index.html',
+            'docs/_site/api/index.html',
+            'docs/_site/api/ApexPack.Serializer.html',
+            'docs/_site/WireFormat.html',
+            'docs/_site/demo/index.html'
+          )) {
+            if (!(Test-Path $required) -or (Get-Item $required).Length -eq 0) {
+              throw "Missing or empty build output: $required"
+            }
+          }

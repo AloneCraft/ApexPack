@@ -1,0 +1,13 @@
+apiRules:
+- exclude:
+    uidRegex: ^ApexPack\.Buffers\.(BigEndianSim|EndianHelper|LowLevelExtensions|BufferExtensions|StringCodec|Wire)
+    type: Type
+- exclude:
+    uidRegex: ^ApexPack\.(?!DynamicUnionFormatter|IFormatter|FormatterRegistry|FormatterAttribute|Formatter`1).*Formatter
+    type: Type
+- exclude:
+    uidRegex: ^ApexPack\.(ActiveReferenceTracker|NullReferenceTracker|ReferenceHeader|TrustedSecurityGuard|TrustedResolvingGuard|UntrustedSecurityGuard|RecursionGuard|ThrowHelper|FormatterCache|FormatterResolver|WorkBuffer|Sequence|NullableVector|SortedDictionaryAscending|SortedListAscendingInt|ObjectBridge)
+    type: Type
+- exclude:
+    uidRegex: ^MemoryPack\.(ApexCompatBlob|ApexUnsupportedAttribute|SuppressDefaultInitializationAttribute|MemoryPackCustomFormatterAttribute|Utf8StringFormatterAttribute|Utf16StringFormatterAttribute|OrdinalIgnoreCaseStringDictionaryFormatter|InternStringFormatterAttribute|BitPackFormatterAttribute|Brotli.*|MemoryPoolFormatterAttribute|ReadOnlyMemoryPoolFormatterAttribute|SafeNullable|Net10DateTimeOffset|UnityDateTimeOffset|MemoryPackReaderOptionalState.*|MemoryPackWriterOptionalState.*|MemoryPackCode|MemoryPackStreamingSerializer|GenerateTypeScriptAttribute|MemoryPackAllowSerializeAttribute|MemoryPackUnionFormatterAttribute|IFixedSizeMemoryPackable)
+    type: Type
