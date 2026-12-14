@@ -69,27 +69,15 @@ public static class Sequence
         where TFormatter : IFormatter<T>
     {
         if (!typeof(T).IsValueType && typeof(TTracker) == typeof(NullReferenceTracker)
-            && TFormatter.ReadsLikeRoot && span.Length > 0)
+            && TFormatter.ReadsLikeRoot && span.Length > 1)
         {
             if (typeof(TWriter) == typeof(BufferWriter))
             {
-                ref var bw = ref Unsafe.As<TWriter, BufferWriter>(ref writer);
-                if (span.Length == 1)
-                {
-                    FormatterCache<T>.Instance.WriteTo(ref bw, in MemoryMarshal.GetReference(span));
-                    return true;
-                }
-                return FormatterCache<T>.Instance.TryWriteElements(ref bw, span);
+                return FormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, BufferWriter>(ref writer), span);
             }
             if (typeof(TWriter) == typeof(SpanWriter))
             {
-                ref var sw = ref Unsafe.As<TWriter, SpanWriter>(ref writer);
-                if (span.Length == 1)
-                {
-                    FormatterCache<T>.Instance.WriteTo(ref sw, in MemoryMarshal.GetReference(span));
-                    return true;
-                }
-                return FormatterCache<T>.Instance.TryWriteElements(ref sw, span);
+                return FormatterCache<T>.Instance.TryWriteElements(ref Unsafe.As<TWriter, SpanWriter>(ref writer), span);
             }
         }
         return false;
@@ -183,15 +171,9 @@ public static class Sequence
         // 参照型の要素は共有ジェネリックコードになり、要素ごとの呼び出しに実行時の検索が入る。
         // よく使う組み合わせ(SpanReader・追跡なし・信頼済み)では、型を具体的に書いた生成コードにまとめて読ませる
         if (!typeof(T).IsValueType && typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
-            && typeof(TGuard) == typeof(TrustedSecurityGuard) && TFormatter.ReadsLikeRoot && destination.Length > 0)
+            && typeof(TGuard) == typeof(TrustedSecurityGuard) && TFormatter.ReadsLikeRoot && destination.Length > 1)
         {
-            ref var spanReader = ref Unsafe.As<TReader, SpanReader>(ref reader);
-            if (destination.Length == 1)
-            {
-                MemoryMarshal.GetReference(destination) = FormatterCache<T>.Instance.ReadFrom(ref spanReader);
-                return;
-            }
-            if (FormatterCache<T>.Instance.TryReadElements(ref spanReader, destination))
+            if (FormatterCache<T>.Instance.TryReadElements(ref Unsafe.As<TReader, SpanReader>(ref reader), destination))
                 return;
         }
 
@@ -278,15 +260,7 @@ public static class Sequence
         {
             var single = new T[1];
             // ここで確保した正確な型の配列へ書くため、共変配列の型チェックは不要。
-            if (TFormatter.ReadsLikeRoot && typeof(TReader) == typeof(SpanReader)
-                && typeof(TTracker) == typeof(NullReferenceTracker) && typeof(TGuard) == typeof(TrustedSecurityGuard))
-            {
-                MemoryMarshal.GetArrayDataReference(single) = FormatterCache<T>.Instance.ReadFrom(ref Unsafe.As<TReader, SpanReader>(ref reader));
-            }
-            else
-            {
-                MemoryMarshal.GetArrayDataReference(single) = TFormatter.Read(ref reader, ref tracker, ref guard);
-            }
+            MemoryMarshal.GetArrayDataReference(single) = TFormatter.Read(ref reader, ref tracker, ref guard);
             return single;
         }
         var array = AllocateArray<T, TFormatter>(count);

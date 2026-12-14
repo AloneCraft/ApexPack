@@ -18,14 +18,21 @@ public static class Wire
     public const uint CompactOneByteMax = 0xFC;
     private const byte CompactUInt16Tag = 0xFD;
     private const byte CompactUInt32Tag = 0xFE;
+    private const byte CompactUInt64Tag = 0xFF;
 
     /// <summary>CompactUInt の最大長。</summary>
     public const int CompactMaxSize = 5;
 
+    /// <summary>64 ビット CompactUInt の最大長。</summary>
+    public const int CompactMaxSize64 = 9;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CompactSize(uint value) => value <= CompactOneByteMax ? 1 : value <= ushort.MaxValue ? 3 : 5;
 
-    /// <summary>CompactUInt を書き、使ったバイト数を返す。<paramref name="p"/> から <see cref="CompactSize"/> バイトを書き込めること。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int CompactSize(ulong value) => value <= CompactOneByteMax ? 1 : value <= ushort.MaxValue ? 3 : value <= uint.MaxValue ? 5 : 9;
+
+    /// <summary>CompactUInt を書き、使ったバイト数を返す。<paramref name="p"/> から <see cref="CompactSize(uint)"/> バイトを書き込めること。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int WriteCompact(ref byte p, uint value, bool le)
     {
@@ -35,6 +42,19 @@ public static class Wire
             return 1;
         }
         return WriteCompactLong(ref p, value, le);
+    }
+
+    /// <summary>64 ビット CompactUInt を書き、使ったバイト数を返す。<paramref name="p"/> から <see cref="CompactSize(ulong)"/> バイトを書き込めること。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int WriteCompact(ref byte p, ulong value, bool le)
+    {
+        if (value <= uint.MaxValue)
+        {
+            return WriteCompact(ref p, (uint)value, le);
+        }
+        p = CompactUInt64Tag;
+        WriteUInt64(ref Unsafe.Add(ref p, 1), value, le);
+        return 9;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -357,6 +357,47 @@ public class WireFormatTests
         Assert.Throws<PackSecurityException>(() => Serializer.DeserializeSafe<List<int>>(payload, in limit));
     }
 
+    [Theory]
+    [InlineData(0UL, 1)]
+    [InlineData(0xFCUL, 1)]
+    [InlineData(0xFDUL, 3)]
+    [InlineData(ushort.MaxValue, 3)]
+    [InlineData((ulong)ushort.MaxValue + 1, 5)]
+    [InlineData(uint.MaxValue, 5)]
+    [InlineData((ulong)uint.MaxValue + 1, 9)]
+    [InlineData(ulong.MaxValue, 9)]
+    public void CompactUInt64_EncodesAndDecodesBoundaries(ulong value, int expectedLength)
+    {
+        Assert.Equal(expectedLength, Wire.CompactSize(value));
+
+        var buffer = new byte[Wire.CompactMaxSize64];
+        var writer = new SpanWriter(buffer);
+        writer.WriteCompactUInt64(value);
+        Assert.Equal(expectedLength, writer.BytesWritten);
+        if (expectedLength == 9)
+        {
+            Assert.Equal((byte)0xFF, buffer[0]);
+        }
+
+        var reader = new SpanReader(buffer.AsSpan(0, expectedLength));
+        Assert.Equal(value, reader.ReadCompactUInt64());
+        Assert.Equal(expectedLength, reader.Consumed);
+
+        if (expectedLength == 9)
+        {
+            Assert.Throws<PackSecurityException>(() =>
+            {
+                var r32 = new SpanReader(buffer.AsSpan(0, expectedLength));
+                r32.ReadCompactUInt();
+            });
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                var truncated = new SpanReader(buffer.AsSpan(0, expectedLength - 1));
+                truncated.ReadCompactUInt64();
+            });
+        }
+    }
+
     [Fact]
     public void NullableArray_UsesPresenceBitmap()
     {

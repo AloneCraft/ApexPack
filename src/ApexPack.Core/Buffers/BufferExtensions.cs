@@ -119,6 +119,19 @@ public static class BufferExtensions
         writer.Advance(n);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteCompactUInt64<TWriter>(ref this TWriter writer, ulong value)
+        where TWriter : struct, IPackBufferWriter, allows ref struct
+    {
+        if (value <= Wire.CompactOneByteMax)
+        {
+            writer.GetSpanRef(1) = (byte)value;
+            return;
+        }
+        int n = Wire.WriteCompact(ref writer.Reserve(Wire.CompactMaxSize64), value, TWriter.IsHostLittleEndian);
+        writer.Advance(n);
+    }
+
     /// <summary>コレクションの件数ヘッダー(<c>count + 1</c>)を書く。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void WriteCollectionHeader<TWriter>(ref this TWriter writer, int count)
@@ -251,6 +264,26 @@ public static class BufferExtensions
     {
         if (first == 0xFD) return Wire.ReadUInt16(in reader.GetSpanRef(2), TReader.IsHostLittleEndian);
         if (first == 0xFE) return Wire.ReadUInt32(in reader.GetSpanRef(4), TReader.IsHostLittleEndian);
+        ThrowHelper.ThrowInvalidCompactHeader(first);
+        return 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong ReadCompactUInt64<TReader>(ref this TReader reader)
+        where TReader : struct, IPackBufferReader, allows ref struct
+    {
+        byte first = reader.GetSpanRef(1);
+        if (first <= Wire.CompactOneByteMax) return first;
+        return ReadCompactUInt64Slow(ref reader, first);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ReadCompactUInt64Slow<TReader>(ref TReader reader, byte first)
+        where TReader : struct, IPackBufferReader, allows ref struct
+    {
+        if (first == 0xFD) return Wire.ReadUInt16(in reader.GetSpanRef(2), TReader.IsHostLittleEndian);
+        if (first == 0xFE) return Wire.ReadUInt32(in reader.GetSpanRef(4), TReader.IsHostLittleEndian);
+        if (first == 0xFF) return Wire.ReadUInt64(in reader.GetSpanRef(8), TReader.IsHostLittleEndian);
         ThrowHelper.ThrowInvalidCompactHeader(first);
         return 0;
     }

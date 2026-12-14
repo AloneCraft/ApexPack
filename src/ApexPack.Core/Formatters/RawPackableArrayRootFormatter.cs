@@ -14,6 +14,9 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
 
     public override int RootRawArrayElementSize => s_elementSize;
 
+#if NET9_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
         var items = value;
@@ -30,10 +33,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
                 ref byte header = ref MemoryMarshal.GetArrayDataReference(result);
                 header = (byte)(length + 1);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-                if (bodyLength >= 64 * 1024)
-                    MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 1), bodyLength));
-                else
-                    Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 1), ref source, (uint)bodyLength);
+                Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 1), ref source, (uint)bodyLength);
                 return result;
             }
             if ((uint)length <= ushort.MaxValue - 1)
@@ -44,10 +44,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
                 header = 0xFD;
                 Wire.WriteUInt16(ref Unsafe.Add(ref header, 1), (ushort)(length + 1), le: true);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-                if (bodyLength >= 64 * 1024)
-                    MemoryMarshal.CreateReadOnlySpan(ref source, bodyLength).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref header, 3), bodyLength));
-                else
-                    Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 3), ref source, (uint)bodyLength);
+                Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref header, 3), ref source, (uint)bodyLength);
                 return result;
             }
         }
