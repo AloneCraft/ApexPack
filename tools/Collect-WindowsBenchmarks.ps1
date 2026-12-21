@@ -94,6 +94,8 @@ function Invoke-BenchSlice([string] $dllPath, [int] $offset, [int] $count, [stri
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['DOTNET_CLI_TELEMETRY_OPTOUT'] = '1'
+    $psi.EnvironmentVariables['DOTNET_gcServer'] = '1'
+    $psi.EnvironmentVariables['DOTNET_GCDynamicAdaptationMode'] = '0'
     if ($largeHeap) {
         $psi.EnvironmentVariables['DOTNET_GCHeapHardLimit'] = '0x40000000' # 1 GiB
         $psi.EnvironmentVariables['DOTNET_GCConserveMemory'] = '9'

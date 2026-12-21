@@ -164,7 +164,15 @@ public static class StringCodec
         if (source.Length >= 8 && Vector128.IsHardwareAccelerated)
             return DecodeShortLatin1Vectorized(source);
 
-        return Encoding.Latin1.GetString(source);
+        return string.Create(source.Length, source, static (destination, input) =>
+        {
+            ref byte src = ref MemoryMarshal.GetReference(input);
+            ref char dst = ref MemoryMarshal.GetReference(destination);
+            for (int i = 0; i < input.Length; i++)
+            {
+                Unsafe.Add(ref dst, i) = (char)Unsafe.Add(ref src, i);
+            }
+        });
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

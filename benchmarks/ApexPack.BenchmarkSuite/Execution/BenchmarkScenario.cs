@@ -77,13 +77,17 @@ internal sealed class BenchmarkScenario<T, TOps> : IBenchmarkScenario
 
         int iters = Calibrate(item, apexBytes, mpBytes, profile.BatchTargetMs);
         int rounds = Math.Max(1, profile.Rounds);
+        bool settleLoh = !OperatingSystem.IsBrowser() && (apexBytes.Length >= 65536 || mpBytes.Length >= 65536);
+        if (settleLoh)
+        {
+            int maxPayload = Math.Max(apexBytes.Length, mpBytes.Length);
+            iters = Math.Min(iters, Math.Max(16, (16 * 1024 * 1024) / maxPayload));
+        }
 
         Span<double> apexSer = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
         Span<double> apexDes = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
         Span<double> mpSer = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
         Span<double> mpDes = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
-
-        bool settleLoh = !OperatingSystem.IsBrowser() && (apexBytes.Length >= 65536 || mpBytes.Length >= 65536);
 
         for (int r = 0; r < rounds; r++)
         {

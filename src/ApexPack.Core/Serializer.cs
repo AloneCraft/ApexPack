@@ -727,11 +727,24 @@ public static class Serializer
 #else
         int body = checked(items.Length * Wire.SizeOf<T>());
 #endif
-        uint header = (uint)items.Length + 1;
-        int headerSize = Wire.CompactSize(header);
-        var result = GC.AllocateUninitializedArray<byte>(headerSize + body);
+        int count = items.Length;
+        uint header = (uint)count + 1;
+        int headerSize = header <= Wire.CompactOneByteMax ? 1 : header <= ushort.MaxValue ? 3 : 5;
+        var result = GC.AllocateUninitializedArray<byte>(checked(headerSize + body));
         ref byte dest = ref MemoryMarshal.GetArrayDataReference(result);
-        Wire.WriteCompact(ref dest, header, BitConverter.IsLittleEndian);
+        if (headerSize == 1)
+        {
+            dest = (byte)header;
+        }
+        else if (headerSize == 3)
+        {
+            dest = 0xFD;
+            Wire.WriteUInt16(ref Unsafe.Add(ref dest, 1), (ushort)header, BitConverter.IsLittleEndian);
+        }
+        else
+        {
+            Wire.WriteCompact(ref dest, header, BitConverter.IsLittleEndian);
+        }
 #if NET10_0_OR_GREATER
 #if NET11_0_OR_GREATER
         if (BitConverter.IsLittleEndian && ScalarFormatter<T>.IsRawLayout

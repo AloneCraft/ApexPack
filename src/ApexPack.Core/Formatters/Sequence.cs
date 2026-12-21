@@ -220,6 +220,31 @@ public static class Sequence
             return result;
         }
 #endif
+#if NET9_0_OR_GREATER
+        if (typeof(TReader) == typeof(SpanReader) && typeof(TGuard) == typeof(TrustedSecurityGuard)
+            && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && TFormatter.IsRawLayout && TFormatter.FixedSize == Unsafe.SizeOf<T>()
+            && TFormatter.MinWireSize == TFormatter.FixedSize
+            && Unsafe.As<TReader, SpanReader>(ref reader).TryReadShortOrMediumCollectionBody(Unsafe.SizeOf<T>(), out int rawCount, out var rawBody))
+        {
+            if (rawCount == 1)
+#if NET11_0_OR_GREATER
+                return ReadRawSingle<T>(in MemoryMarshal.GetReference(rawBody));
+#else
+                return [Unsafe.ReadUnaligned<T>(in MemoryMarshal.GetReference(rawBody))];
+#endif
+#if NET10_0_OR_GREATER
+            if (rawBody.Length >= 64 * 1024)
+                return CopyLargeArray<T>(in MemoryMarshal.GetReference(rawBody), rawCount, rawBody.Length);
+#endif
+            var rawResult = GC.AllocateUninitializedArray<T>(rawCount);
+            Unsafe.CopyBlockUnaligned(
+                ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(rawResult)),
+                ref MemoryMarshal.GetReference(rawBody),
+                (uint)rawBody.Length);
+            return rawResult;
+        }
+#endif
         int count = ReadCount<TReader, TGuard, T, TFormatter>(ref reader, ref guard);
         if (count < 0) return null;
         if (count != 0 && TReader.IsHostLittleEndian && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()

@@ -24,7 +24,8 @@ public ref struct SpanWriter : IPackBufferWriter
     }
 
     public readonly int BytesWritten => _length - _remaining;
-    internal readonly int Remaining => _remaining;
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public readonly int Remaining => _remaining;
     public readonly ReadOnlySpan<byte> WrittenSpan
     {
         get

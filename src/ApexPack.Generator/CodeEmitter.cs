@@ -1110,6 +1110,11 @@ internal sealed class CodeEmitter
         L();
         if (!_m.PreserveReferences)
         {
+            var bulkRuns = RawRuns();
+            bool hasSingleFullRawRun = FuseClassMarker && _m.MaskBytes == 0 && !NullableFixedMembers.Any()
+                && VariableMembers.Count == 0 && !HasAnyCallback
+                && bulkRuns.Count == 1 && bulkRuns[0].Start == 0 && bulkRuns[0].Members.Count == FixedMembers.Count
+                && bulkRuns[0].Bytes > 0;
             foreach (var writerType in new[] { "BufferWriter", "SpanWriter" })
             {
                 if (optimizeBulk)
@@ -1119,8 +1124,35 @@ internal sealed class CodeEmitter
                     L("#endif");
                 }
                 Open($"public override bool TryWriteElements(ref global::ApexPack.Buffers.{writerType} writer, scoped global::System.ReadOnlySpan<{t}> source)");
-                L($"var tracker = new {Ns}NullReferenceTracker();");
                 L("ref var __first = ref global::System.Runtime.InteropServices.MemoryMarshal.GetReference(source);");
+                if (hasSingleFullRawRun)
+                {
+                    var run = bulkRuns[0];
+                    var firstField = run.Members[0];
+                    int stride = run.Bytes + 1;
+                    string capCond = writerType == "SpanWriter"
+                        ? $"(ulong)(uint)source.Length * {stride}u <= (ulong)(uint)writer.Remaining"
+                        : $"(ulong)(uint)source.Length * {stride}u <= (ulong)int.MaxValue";
+                    Open($"if (global::System.BitConverter.IsLittleEndian && __ApexRaw.R{run.Id} && source.Length > 0 && {capCond})");
+                    L($"ref byte __start = ref writer.Reserve(source.Length * {stride});");
+                    L("ref byte __dst = ref __start;");
+                    Open("for (int i = 0; i < source.Length; i++)");
+                    L($"var __item = {Un}.Add(ref __first, i);");
+                    Open("if (__item is null)");
+                    L("__dst = 0;");
+                    L($"__dst = ref {Un}.Add(ref __dst, 1);");
+                    Close();
+                    Open("else");
+                    L("__dst = 1;");
+                    L($"{Un}.CopyBlockUnaligned(ref {Un}.Add(ref __dst, 1), ref {Un}.As<{firstField.TypeName}, byte>(ref {Un}.AsRef(in __item.{Esc(firstField.Name)})), {run.Bytes}u);");
+                    L($"__dst = ref {Un}.Add(ref __dst, {stride});");
+                    Close();
+                    Close();
+                    L($"writer.Advance((int){Un}.ByteOffset(ref __start, ref __dst));");
+                    L("return true;");
+                    Close();
+                }
+                L($"var tracker = new {Ns}NullReferenceTracker();");
                 L($"for (int i = 0; i < source.Length; i++) {{ {writeElement} }}");
                 L("return true;");
                 Close();
