@@ -340,7 +340,7 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
     {
         if (_preserveReferences) return SerializeWithReferences(in value);
 
-#if NET11_0
+#if NET9_0_OR_GREATER
         if (typeof(TFormatter) == typeof(ListFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian)
         {
             var list = Unsafe.As<T, System.Collections.Generic.List<int>?>(ref Unsafe.AsRef(in value));

@@ -69,24 +69,40 @@ public ref struct BufferWriter : IPackBufferWriter, IDisposable
         ref byte destination = ref MemoryMarshal.GetArrayDataReference(array);
         if (_segmentBytes == 0)
         {
-            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)written);
+            ref byte src = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            if (written >= 4096)
+                MemoryMarshal.CreateReadOnlySpan(ref src, written)
+                    .CopyTo(MemoryMarshal.CreateSpan(ref destination, written));
+            else
+                Unsafe.CopyBlockUnaligned(ref destination, ref src, (uint)written);
             return array;
         }
-        Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetArrayDataReference(_first.Array), (uint)_first.Length);
+        CopySegment(ref destination, _first.Array, _first.Length);
         int offset = _first.Length;
         if (_segments is not null)
         {
             foreach (var segment in _segments)
             {
-                Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, offset), ref MemoryMarshal.GetArrayDataReference(segment.Array), (uint)segment.Length);
+                CopySegment(ref Unsafe.Add(ref destination, offset), segment.Array, segment.Length);
                 offset += segment.Length;
             }
         }
         if (written > 0)
         {
-            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, offset), ref MemoryMarshal.GetArrayDataReference(_buffer), (uint)written);
+            CopySegment(ref Unsafe.Add(ref destination, offset), _buffer, written);
         }
         return array;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopySegment(ref byte destination, byte[] source, int length)
+    {
+        ref byte src = ref MemoryMarshal.GetArrayDataReference(source);
+        if (length >= 4096)
+            MemoryMarshal.CreateReadOnlySpan(ref src, length)
+                .CopyTo(MemoryMarshal.CreateSpan(ref destination, length));
+        else
+            Unsafe.CopyBlockUnaligned(ref destination, ref src, (uint)length);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

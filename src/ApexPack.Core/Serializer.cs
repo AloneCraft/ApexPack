@@ -40,18 +40,12 @@ public static class Serializer
         int fixedSize = T.ApexFixedSize;
         if (fixedSize >= 0)
         {
-#if NET10_0
+#if NET9_0_OR_GREATER
             var result = fixedSize is > 0 and <= 128
-                ? new byte[fixedSize]
-                : GC.AllocateUninitializedArray<byte>(fixedSize);
-#elif NET9_0
-            var result = fixedSize is > 0 and <= 64
                 ? new byte[fixedSize]
                 : GC.AllocateUninitializedArray<byte>(fixedSize);
 #else
-            var result = fixedSize is > 0 and <= 128
-                ? new byte[fixedSize]
-                : GC.AllocateUninitializedArray<byte>(fixedSize);
+            var result = GC.AllocateUninitializedArray<byte>(fixedSize);
 #endif
             if (fixedSize > 0)
             {
@@ -420,7 +414,7 @@ public static class Serializer
                 CopyLargeArrayBody(ref output, ref source, body);
                 return result;
             }
-            if (body >= 16 * 1024)
+            if (body >= 4096)
             {
                 MemoryMarshal.CreateReadOnlySpan(ref source, body)
                     .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
@@ -764,26 +758,13 @@ public static class Serializer
             Wire.WriteCompact(ref dest, header, BitConverter.IsLittleEndian);
         }
 #if NET10_0_OR_GREATER
-#if NET11_0_OR_GREATER
-        if (BitConverter.IsLittleEndian && ScalarFormatter<T>.IsRawLayout
-            && elementSize == 12
-            && elementSize == Unsafe.SizeOf<T>())
-#else
         if (BitConverter.IsLittleEndian && ScalarFormatter<T>.IsRawLayout && elementSize == Unsafe.SizeOf<T>())
-#endif
         {
             if (body != 0)
             {
                 ref byte output = ref Unsafe.Add(ref dest, headerSize);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-#if NET11_0_OR_GREATER
-                if (body >= 16 * 1024)
-                    MemoryMarshal.CreateReadOnlySpan(ref source, body)
-                        .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
-                else
-                    Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
-#else
-                if (elementSize == 12 && body >= 64 * 1024)
+                if (body >= 4096)
                 {
                     MemoryMarshal.CreateReadOnlySpan(ref source, body)
                         .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
@@ -792,7 +773,6 @@ public static class Serializer
                 {
                     Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
                 }
-#endif
             }
             return result;
         }

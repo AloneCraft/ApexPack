@@ -157,7 +157,7 @@ public static class Sequence
             return;
         }
 
-#if NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
         if (typeof(TReader) == typeof(SpanReader) && typeof(TTracker) == typeof(NullReferenceTracker)
             && typeof(TGuard) == typeof(TrustedSecurityGuard)
             && typeof(TFormatter) == typeof(ValueTupleFormatter<string?, string?, StringFormatter, StringFormatter>))
@@ -336,7 +336,7 @@ public static class Sequence
             var rawList = new List<T>(rawCount);
             CollectionsMarshal.SetCount(rawList, rawCount);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(rawList)));
-            if (body.Length >= 64 * 1024)
+            if (body.Length >= 4096)
                 body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);

@@ -245,7 +245,7 @@ public static class StringCodec
     }
 #endif
 
-#if NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
     internal static void ReadPairs(ref SpanReader reader, scoped Span<(string?, string?)> destination)
     {
         var remaining = reader.RemainingSpan;
@@ -298,7 +298,7 @@ public static class StringCodec
             if (length > (uint)reader.Remaining) ThrowHelper.ThrowInvalidLength((int)Math.Min(length, int.MaxValue));
             ref readonly byte src = ref reader.GetSpanRef((int)length);
 #if NET9_0_OR_GREATER
-            if (length >= 32 && TReader.IsHostLittleEndian && typeof(TReader) == typeof(SpanReader))
+            if (TReader.IsHostLittleEndian && typeof(TReader) == typeof(SpanReader))
                 return DecodeLatin1(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
 #endif
             return Encoding.Latin1.GetString(MemoryMarshal.CreateReadOnlySpan(in src, (int)length));
@@ -373,7 +373,7 @@ public static class StringCodec
     /// <summary>
     /// UTF-16 を 1 バイト/文字へ縮小する。U+00FF を超える文字があれば false(出力は途中まで書かれている)。
     /// </summary>
-#if NET9_0 || NET10_0
+#if NET9_0_OR_GREATER
     // Compile the narrowing loop early while leaving the UTF-16 fallback eligible for tiered PGO.
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
 #else
