@@ -400,7 +400,7 @@ EXACT = {
 EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter", "SortedListFormatter"}
 
 OPTIMIZED_READ_TFMS = {
-    "DictionaryFormatter": "NET9_0_OR_GREATER",
+    "DictionaryFormatter": "NET9_0 || NET10_0",
     "SortedListFormatter": "NET9_0_OR_GREATER",
 }
 

@@ -955,7 +955,7 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<Di
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
-#if NET9_0_OR_GREATER
+#if NET9_0 || NET10_0
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static Dictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)

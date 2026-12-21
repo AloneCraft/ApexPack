@@ -98,7 +98,7 @@ function Invoke-BenchSlice([string] $dllPath, [int] $offset, [int] $count, [stri
         $psi.EnvironmentVariables['DOTNET_GCHeapHardLimit'] = '0x40000000' # 1 GiB
         $psi.EnvironmentVariables['DOTNET_GCConserveMemory'] = '9'
     } else {
-        $psi.EnvironmentVariables['DOTNET_GCHeapHardLimit'] = '0x18000000' # 384 MiB
+        $psi.EnvironmentVariables.Remove('DOTNET_GCHeapHardLimit')
         $psi.EnvironmentVariables.Remove('DOTNET_GCConserveMemory')
     }
     $proc = [System.Diagnostics.Process]::Start($psi)
@@ -138,17 +138,20 @@ foreach ($tfm in $Frameworks) {
     $runtimeDescription = ""
     $i = 0
     while ($i -lt $total) {
-        $id = [string]$scenarios[$i].ScenarioId
+        $sc = $scenarios[$i]
+        $id = [string]$sc.ScenarioId
         $isLargeGraph = $id -match '^Compare_Graph_.*_1000$'
-        if ($isLargeGraph) {
+        $isLargePayload = ([int]$sc.ApexSizeBytes -ge 65536) -or ([int]$sc.MpSizeBytes -ge 65536)
+        if ($isLargeGraph -or $isLargePayload) {
             $count = 1
-            $largeHeap = $true
+            $largeHeap = $isLargeGraph
         } else {
-            # Collect up to BatchSize, stopping before any 1000-node graph
+            # Collect up to BatchSize, stopping before any 1000-node graph or >=64 KiB LOH payload
             $count = 0
             while (($i + $count) -lt $total -and $count -lt $BatchSize) {
-                $nextId = [string]$scenarios[$i + $count].ScenarioId
-                if ($nextId -match '^Compare_Graph_.*_1000$') { break }
+                $nextSc = $scenarios[$i + $count]
+                $nextId = [string]$nextSc.ScenarioId
+                if ($nextId -match '^Compare_Graph_.*_1000$' -or ([int]$nextSc.ApexSizeBytes -ge 65536) -or ([int]$nextSc.MpSizeBytes -ge 65536)) { break }
                 $count++
             }
             $largeHeap = $false

@@ -14,9 +14,6 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
 
     public override int RootRawArrayElementSize => s_elementSize;
 
-#if NET9_0_OR_GREATER
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-#endif
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
         var items = value;

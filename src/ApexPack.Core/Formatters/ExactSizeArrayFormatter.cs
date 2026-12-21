@@ -24,6 +24,36 @@ internal static class ExactSizeCollectionHelper
         TElementFormatter.Write(ref writer, in item, ref tracker);
         return result;
     }
+
+#if NET9_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
+    public static byte[]? SerializeFixedBodies<T, TElementFormatter>(ReadOnlySpan<T> values, int nonNullSize)
+        where T : class, ISerializePackable<T>
+        where TElementFormatter : struct, IFormatter<T>
+    {
+        int count = values.Length;
+        int header = Wire.CompactSize((uint)count + 1);
+        if (count > (Array.MaxLength - header) / nonNullSize)
+            return null;
+
+        ref T first = ref MemoryMarshal.GetReference(values);
+        for (int i = 0; i < count; i++)
+        {
+            if (Unsafe.Add(ref first, i) is null)
+                return null;
+        }
+
+        var bytes = GC.AllocateUninitializedArray<byte>(header + count * nonNullSize);
+        var writer = new SpanWriter(bytes);
+        var tracker = new NullReferenceTracker();
+        Sequence.WriteSpan<SpanWriter, NullReferenceTracker, T, TElementFormatter>(ref writer, values, ref tracker);
+
+        // A slot can become null after the scan; the bounded writer then uses fewer bytes.
+        if (writer.BytesWritten != bytes.Length)
+            Array.Resize(ref bytes, writer.BytesWritten);
+        return bytes;
+    }
 }
 
 /// <summary>サイズを取得できるクラス要素を持つ、参照追跡なしのルート配列。</summary>
@@ -64,12 +94,19 @@ internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : Formatter<
 
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
-        if (!s_canWriteDirect || value is not { Length: 1 } items)
+        if (!s_canWriteDirect || value is null)
             return s_general.SerializeToArray(in value);
 
-        // 配列の要素は一度だけ取り出し、サイズの算出と書き込みに同じ値を使う。
-        return ExactSizeCollectionHelper.SerializeSingle<T, TElementFormatter>(items[0])
-            ?? s_general.SerializeToArray(in value);
+        int length = value.Length;
+        if (length == 1)
+            return ExactSizeCollectionHelper.SerializeSingle<T, TElementFormatter>(value[0])
+                ?? s_general.SerializeToArray(in value);
+
+        if (_nonNullSize > 0 && length > 1)
+            return ExactSizeCollectionHelper.SerializeFixedBodies<T, TElementFormatter>(value, _nonNullSize)
+                ?? s_general.SerializeToArray(in value);
+
+        return s_general.SerializeToArray(in value);
     }
 }
 
@@ -117,6 +154,10 @@ internal sealed class ExactSizeListFormatter<T, TElementFormatter> : Formatter<L
         var span = CollectionsMarshal.AsSpan(value);
         if (span.Length == 1)
             return ExactSizeCollectionHelper.SerializeSingle<T, TElementFormatter>(span[0])
+                ?? s_general.SerializeToArray(in value);
+
+        if (_nonNullSize > 0 && span.Length > 1)
+            return ExactSizeCollectionHelper.SerializeFixedBodies<T, TElementFormatter>(span, _nonNullSize)
                 ?? s_general.SerializeToArray(in value);
 
         return s_general.SerializeToArray(in value);

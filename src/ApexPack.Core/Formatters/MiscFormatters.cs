@@ -201,6 +201,8 @@ internal static class NullableSequence
         if (size > 0 && le && TF.IsRawLayout && NullableVector<T>.ValueSize == size)
             offset = NullableVector<T>.Read(ref dst, count, ref bits, ref values, bytes, out start);
 
+        if (start >= count) return;
+
         // ベクトル経路が書き終えた後の領域を null にして、値のある要素だけ上書きする。
         destination.Slice(start).Clear();
         for (int b = start >> 3, i = start; b < bitmapBytes; b++, i += 8)
@@ -230,7 +232,7 @@ public readonly struct NullableArrayFormatter<T, TF> : IFormatter<T?[]?>
         NullableSequence.Write<TWriter, TTracker, T, TF>(ref writer, value, ref tracker);
     }
 
-#if NET11_0_OR_GREATER
+#if NET9_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
     public static T?[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
