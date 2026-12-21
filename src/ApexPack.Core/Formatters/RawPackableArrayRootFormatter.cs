@@ -105,7 +105,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
                             ? GC.AllocateUninitializedArray<T>(length)
                             : new T[length];
                         ref byte target = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
-                        if (byteCount >= 64 * 1024)
+                        if (byteCount >= 4096)
                             MemoryMarshal.CreateReadOnlySpan(ref first, byteCount).CopyTo(MemoryMarshal.CreateSpan(ref target, byteCount));
                         else
                             Unsafe.CopyBlockUnaligned(ref target, ref first, (uint)byteCount);
@@ -125,7 +125,7 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
                             var items = GC.AllocateUninitializedArray<T>(length);
                             ref byte target = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
                             ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(source), 3);
-                            if (bytes >= 64 * 1024)
+                            if (bytes >= 4096)
                                 MemoryMarshal.CreateReadOnlySpan(ref first, bytes).CopyTo(MemoryMarshal.CreateSpan(ref target, bytes));
                             else
                                 Unsafe.CopyBlockUnaligned(ref target, ref first, (uint)bytes);

@@ -469,7 +469,7 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
         {
             int[] values = GC.AllocateUninitializedArray<int>(count);
             ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(values));
-            if (body.Length >= 64 * 1024)
+            if (body.Length >= 4096)
                 body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
@@ -484,7 +484,7 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
             var list = new System.Collections.Generic.List<int>(listCount);
             CollectionsMarshal.SetCount(list, listCount);
             ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(list)));
-            if (listBody.Length >= 64 * 1024)
+            if (listBody.Length >= 4096)
                 listBody.CopyTo(MemoryMarshal.CreateSpan(ref destination, listBody.Length));
             else
                 Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(listBody), (uint)listBody.Length);

@@ -233,18 +233,12 @@ public static class Sequence
 #else
                 return [Unsafe.ReadUnaligned<T>(in MemoryMarshal.GetReference(rawBody))];
 #endif
-#if NET11_0_OR_GREATER
-            if (rawBody.Length >= 32 * 1024)
-                return CopyLargeArray<T>(in MemoryMarshal.GetReference(rawBody), rawCount, rawBody.Length);
-#elif NET10_0_OR_GREATER
-            if (rawBody.Length >= 64 * 1024)
-                return CopyLargeArray<T>(in MemoryMarshal.GetReference(rawBody), rawCount, rawBody.Length);
-#endif
             var rawResult = GC.AllocateUninitializedArray<T>(rawCount);
-            Unsafe.CopyBlockUnaligned(
-                ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(rawResult)),
-                ref MemoryMarshal.GetReference(rawBody),
-                (uint)rawBody.Length);
+            ref byte rawDst = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(rawResult));
+            if (rawBody.Length >= 4096)
+                rawBody.CopyTo(MemoryMarshal.CreateSpan(ref rawDst, rawBody.Length));
+            else
+                Unsafe.CopyBlockUnaligned(ref rawDst, ref MemoryMarshal.GetReference(rawBody), (uint)rawBody.Length);
             return rawResult;
         }
 #endif

@@ -41,7 +41,7 @@ public static class Serializer
         if (fixedSize >= 0)
         {
 #if NET10_0
-            var result = fixedSize is > 0 and <= 16
+            var result = fixedSize is > 0 and <= 128
                 ? new byte[fixedSize]
                 : GC.AllocateUninitializedArray<byte>(fixedSize);
 #elif NET9_0
@@ -176,10 +176,12 @@ public static class Serializer
                 ref byte dest = ref MemoryMarshal.GetArrayDataReference(result);
                 dest = 0xFD;
                 Wire.WriteUInt16(ref Unsafe.Add(ref dest, 1), (ushort)(count + 1), le: true);
-                Unsafe.CopyBlockUnaligned(
-                    ref Unsafe.Add(ref dest, 3),
-                    ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(ints)),
-                    (uint)bodySize);
+                ref byte src = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(ints));
+                if (bodySize >= 4096)
+                    MemoryMarshal.CreateReadOnlySpan(ref src, bodySize)
+                        .CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref dest, 3), bodySize));
+                else
+                    Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref dest, 3), ref src, (uint)bodySize);
                 return result;
             }
             return SerializeRawArray(ints, sizeof(int));
@@ -211,7 +213,11 @@ public static class Serializer
         destination = 0xFD;
         Wire.WriteUInt16(ref Unsafe.Add(ref destination, 1), (ushort)(count + 1), le: true);
         ref byte source = ref Unsafe.As<BFloat16, byte>(ref MemoryMarshal.GetArrayDataReference(array));
-        Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref source, (uint)bodySize);
+        if (bodySize >= 4096)
+            MemoryMarshal.CreateReadOnlySpan(ref source, bodySize)
+                .CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination, headerSize), bodySize));
+        else
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref source, (uint)bodySize);
         return result;
     }
 
@@ -242,7 +248,11 @@ public static class Serializer
         destination = 0xFD;
         Wire.WriteUInt16(ref Unsafe.Add(ref destination, 1), (ushort)(count + 1), le: true);
         ref byte source = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetReference(values));
-        Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref source, (uint)bodySize);
+        if (bodySize >= 4096)
+            MemoryMarshal.CreateReadOnlySpan(ref source, bodySize)
+                .CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination, headerSize), bodySize));
+        else
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref destination, headerSize), ref source, (uint)bodySize);
         if (list.Count != count)
             throw new InvalidOperationException("The value changed while it was being serialized.");
         return result;
