@@ -83,21 +83,31 @@ internal sealed class BenchmarkScenario<T, TOps> : IBenchmarkScenario
         Span<double> mpSer = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
         Span<double> mpDes = rounds <= MaxStackRounds ? stackalloc double[rounds] : new double[rounds];
 
+        bool settleLoh = !OperatingSystem.IsBrowser() && (apexBytes.Length >= 65536 || mpBytes.Length >= 65536);
+
         for (int r = 0; r < rounds; r++)
         {
             // Alternate library order across rounds to cancel frequency scaling and cache bias.
             if ((r & 1) == 0)
             {
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 apexSer[r] = TimeApexSerialize(item, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 mpSer[r] = TimeMpSerialize(item, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 apexDes[r] = TimeApexDeserialize(apexBytes, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 mpDes[r] = TimeMpDeserialize(mpBytes, iters);
             }
             else
             {
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 mpSer[r] = TimeMpSerialize(item, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 apexSer[r] = TimeApexSerialize(item, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 mpDes[r] = TimeMpDeserialize(mpBytes, iters);
+                if (settleLoh) GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
                 apexDes[r] = TimeApexDeserialize(apexBytes, iters);
             }
         }

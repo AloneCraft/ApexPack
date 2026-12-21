@@ -399,11 +399,14 @@
         const fill = adv >= 0 ? (adv >= 20 ? "var(--apex)" : "var(--read)") : "var(--mp)";
         const pctStr = (adv >= 0 ? "+" : "") + adv.toFixed(1) + "%";
         const valStr = `${fmtMetric(state.metric, p.apex)} / ${fmtMetric(state.metric, p.mp)}`;
-        const lx = adv >= 0 ? midX + bw + 6 : midX - bw - 6;
-        const anchor = adv >= 0 ? "start" : "end";
+        const labelText = `${pctStr} (${valStr})`;
+        const estLabelW = labelText.length * 6.5;
+        const placeRightOfZero = adv < 0 && (midX - bw - 6 - estLabelW) < (leftW + 4);
+        const lx = adv >= 0 ? midX + bw + 6 : (placeRightOfZero ? midX + 6 : midX - bw - 6);
+        const anchor = (adv >= 0 || placeRightOfZero) ? "start" : "end";
 
         svg += `<rect class="tip-bar" data-idx="${idx}" x="${bx}" y="${y + 5}" width="${bw}" height="15" rx="3" fill="${fill}" />`;
-        svg += `<text x="${lx}" y="${y + 17}" text-anchor="${anchor}" font-size="10.5" font-weight="600" fill="${fill}">${pctStr} (${escHtml(valStr)})</text>`;
+        svg += `<text x="${lx}" y="${y + 17}" text-anchor="${anchor}" font-size="10.5" font-weight="600" fill="${fill}">${escHtml(labelText)}</text>`;
       });
       svg += `</svg>`;
       host.innerHTML = svg;
