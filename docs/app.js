@@ -135,6 +135,12 @@
       dt ? `計測: ${dt}` : null
     ].filter(Boolean);
     $("env-badges").innerHTML = badges.map((b) => `<span class="badge">${escHtml(b)}</span>`).join("");
+    const dataUpdatedEl = $("data-updated");
+    if (dataUpdatedEl && dt) dataUpdatedEl.textContent = dt;
+    const pageUpdatedEl = $("page-updated");
+    if (pageUpdatedEl && pageUpdatedEl.textContent.includes("__PAGE_UPDATED_AT__")) {
+      pageUpdatedEl.textContent = document.lastModified || dt || "--";
+    }
   }
 
   function renderRuntimeTabs() {

@@ -49,7 +49,9 @@ public static class Serializer
                 ? new byte[fixedSize]
                 : GC.AllocateUninitializedArray<byte>(fixedSize);
 #else
-            var result = GC.AllocateUninitializedArray<byte>(fixedSize);
+            var result = fixedSize is > 0 and <= 128
+                ? new byte[fixedSize]
+                : GC.AllocateUninitializedArray<byte>(fixedSize);
 #endif
             if (fixedSize > 0)
             {
@@ -107,8 +109,8 @@ public static class Serializer
         if (!RuntimeHelpers.IsReferenceOrContainsReferences<T>() && RootInfo<T>.CanCopyUnmanagedRoot)
 #endif
         {
-#if NET10_0
-            var bytes = Unsafe.SizeOf<T>() == 128 ? new byte[128] : GC.AllocateUninitializedArray<byte>(Unsafe.SizeOf<T>());
+#if NET10_0_OR_GREATER
+            var bytes = Unsafe.SizeOf<T>() is > 0 and <= 128 ? new byte[Unsafe.SizeOf<T>()] : GC.AllocateUninitializedArray<byte>(Unsafe.SizeOf<T>());
 #else
             var bytes = GC.AllocateUninitializedArray<byte>(Unsafe.SizeOf<T>());
 #endif
@@ -406,6 +408,12 @@ public static class Serializer
             if (body >= streamingCopyThreshold && Avx.IsSupported)
             {
                 CopyLargeArrayBody(ref output, ref source, body);
+                return result;
+            }
+            if (body >= 16 * 1024)
+            {
+                MemoryMarshal.CreateReadOnlySpan(ref source, body)
+                    .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
                 return result;
             }
 #endif
@@ -759,7 +767,11 @@ public static class Serializer
                 ref byte output = ref Unsafe.Add(ref dest, headerSize);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
 #if NET11_0_OR_GREATER
-                Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
+                if (body >= 16 * 1024)
+                    MemoryMarshal.CreateReadOnlySpan(ref source, body)
+                        .CopyTo(MemoryMarshal.CreateSpan(ref output, body));
+                else
+                    Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
 #else
                 if (elementSize == 12 && body >= 64 * 1024)
                 {
@@ -821,11 +833,7 @@ public static class Serializer
 
             var result = GC.AllocateUninitializedArray<T>(count);
             ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
-#if NET10_0
-            body.CopyTo(MemoryMarshal.CreateSpan(ref destination, body.Length));
-#else
             Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
-#endif
             return result;
         }
 #elif NET11_0_OR_GREATER

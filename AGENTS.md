@@ -8,3 +8,7 @@
 - 現在の対象は `.NET: Refactoring Benchmarks`、`.NET: Launch BenchmarkGui (Desktop)`、`.NET: Launch BenchmarkGui (Browser)`、`.NET: Launch Benchmarks (Console)`、`.NET: Launch GitHub Pages (Static HTML)` の5つ。選択後に Release 構成で起動できるようにする。
 - 表示名、プロジェクトパス、構成、ターゲットフレームワークを両 IDE で一致させ、IDE 個人設定やマシン固有の絶対パスに依存させない。
 - 実行対象・プロジェクトパス・ターゲットフレームワーク・起動名を変更したときは `ApexPack.slnLaunch`、`.vscode/launch.json`、`.vscode/tasks.json`、[docs/Debugging.md](docs/Debugging.md) を同時に更新し、両 IDE の一覧を照合する。
+
+## ドキュメントページの不変条件
+
+- ドキュメントページ（[docs/index.html](docs/index.html) および DocFX で生成する全 HTML ページ）には、ページの更新日時を必ず表示する（[tools/Build-GitHubPages.ps1](tools/Build-GitHubPages.ps1) でビルド時に自動埋め込みする）。

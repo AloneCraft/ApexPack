@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string[]] $Frameworks = @('net9.0', 'net10.0', 'net11.0'),
-    [int] $BatchSize = 8,
+    [int] $BatchSize = 1,
     [string] $RepoRoot = ''
 )
 
@@ -104,6 +104,13 @@ function Invoke-BenchSlice([string] $dllPath, [int] $offset, [int] $count, [stri
         $psi.EnvironmentVariables.Remove('DOTNET_GCConserveMemory')
     }
     $proc = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $proc.PriorityClass = 'AboveNormal'
+        if ([Environment]::ProcessorCount -eq 28) {
+            # Pin to the 8 P-cores (16 logical processors) on 20C/28T hybrid Intel CPUs to avoid E-core throttling.
+            $proc.ProcessorAffinity = [IntPtr]0xFFFF
+        }
+    } catch {}
     $stdout = $proc.StandardOutput.ReadToEnd()
     $stderr = $proc.StandardError.ReadToEnd()
     $proc.WaitForExit()

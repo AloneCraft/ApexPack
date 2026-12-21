@@ -233,7 +233,10 @@ public static class Sequence
 #else
                 return [Unsafe.ReadUnaligned<T>(in MemoryMarshal.GetReference(rawBody))];
 #endif
-#if NET10_0_OR_GREATER
+#if NET11_0_OR_GREATER
+            if (rawBody.Length >= 32 * 1024)
+                return CopyLargeArray<T>(in MemoryMarshal.GetReference(rawBody), rawCount, rawBody.Length);
+#elif NET10_0_OR_GREATER
             if (rawBody.Length >= 64 * 1024)
                 return CopyLargeArray<T>(in MemoryMarshal.GetReference(rawBody), rawCount, rawBody.Length);
 #endif

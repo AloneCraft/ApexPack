@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string] $RepoRoot = '',
     [string] $WasmFramework = 'net10.0-browserwasm',
@@ -75,6 +75,36 @@ if (Test-Path $unoConfigPath) {
     $unoConfig = $unoConfig.Replace('"/package_', '"./package_')
     $unoConfig = $unoConfig.Replace('["UNO_BOOTSTRAP_WEBAPP_BASE_PATH"] = "/"', '["UNO_BOOTSTRAP_WEBAPP_BASE_PATH"] = "./"')
     [IO.File]::WriteAllText($unoConfigPath, $unoConfig, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# Stamp page update timestamp (JST) into index.html and all DocFX-built HTML pages.
+$jstZone = $null
+foreach ($tzId in @('Tokyo Standard Time', 'Asia/Tokyo')) {
+    try { $jstZone = [TimeZoneInfo]::FindSystemTimeZoneById($tzId); break } catch {}
+}
+$updatedStamp = if ($null -ne $jstZone) {
+    [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $jstZone).ToString('yyyy-MM-dd HH:mm') + ' JST'
+} else {
+    [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm') + ' UTC'
+}
+
+$rootIndex = Join-Path $siteDir 'index.html'
+if (Test-Path $rootIndex) {
+    $rootHtml = [IO.File]::ReadAllText($rootIndex)
+    $rootHtml = $rootHtml.Replace('__PAGE_UPDATED_AT__', $updatedStamp)
+    [IO.File]::WriteAllText($rootIndex, $rootHtml, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+$docHtmlFiles = Get-ChildItem -Path $siteDir -Filter '*.html' -Recurse -File | Where-Object {
+    $_.FullName -ne $rootIndex -and !$_.FullName.StartsWith($demoDir, [StringComparison]::OrdinalIgnoreCase)
+}
+foreach ($htmlFile in $docHtmlFiles) {
+    $html = [IO.File]::ReadAllText($htmlFile.FullName)
+    if ($html.Contains('</footer>') -and !$html.Contains('page-updated-stamp')) {
+        $stampHtml = "<div class=`"page-updated-stamp`" style=`"margin-top:4px;opacity:0.75;font-size:0.85em;`">ページ更新日時: $updatedStamp</div></footer>"
+        $html = $html.Replace('</footer>', $stampHtml)
+        [IO.File]::WriteAllText($htmlFile.FullName, $html, (New-Object System.Text.UTF8Encoding($false)))
+    }
 }
 
 # Disable Jekyll on GitHub Pages so _site/_framework and _site/demo/_framework are served.

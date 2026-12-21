@@ -477,6 +477,21 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
             // This formatter implements IFormatter<int[]?>, so T is int[].
             return Unsafe.As<int[], T>(ref values);
         }
+#if NET9_0_OR_GREATER
+        if (typeof(TFormatter) == typeof(ListFormatter<int, ScalarFormatter<int>>) && BitConverter.IsLittleEndian
+            && reader.TryReadMediumCollectionBody(sizeof(int), out int listCount, out var listBody))
+        {
+            var list = new System.Collections.Generic.List<int>(listCount);
+            CollectionsMarshal.SetCount(list, listCount);
+            ref byte destination = ref Unsafe.As<int, byte>(ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(list)));
+            if (listBody.Length >= 64 * 1024)
+                listBody.CopyTo(MemoryMarshal.CreateSpan(ref destination, listBody.Length));
+            else
+                Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(listBody), (uint)listBody.Length);
+            consumed = reader.Consumed;
+            return Unsafe.As<System.Collections.Generic.List<int>, T>(ref list);
+        }
+#endif
         var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
         T value = TFormatter.Read(ref reader, ref tracker, ref guard);
