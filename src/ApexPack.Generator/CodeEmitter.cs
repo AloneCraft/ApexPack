@@ -741,12 +741,9 @@ internal sealed class CodeEmitter
             Close();
             L();
 
-            if (!_m.PreserveReferences && !HasAnyCallback && _m.Members.Count == 1 && _m.Members[0].CallGeneratedNonNull)
-            {
-                L("#if NET11_0");
-                L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
-                L("#endif");
-            }
+            // Intentionally omit AggressiveOptimization (and NoInlining) for single-child non-null __ApexWriteBody:
+            // A/B tests showed eager Tier 1 regressed OptionalChild (-32.6% on .NET 9, -17.9% on .NET 10),
+            // and removing it gained +5.0% (RequiredChild) / +19.0% (NestedObject) on .NET 11.
             SignatureWrite("__ApexWriteBody", valueModifier: "", access: "private static ",
                 extraParameters: FuseClassMarker ? ", int __markerBytes = 0" : "");
         }

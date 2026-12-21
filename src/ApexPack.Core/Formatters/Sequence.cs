@@ -543,9 +543,7 @@ public static class Sequence
         }
     }
 
-#if NET11_0
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-#endif
+    // Intentionally omit AggressiveOptimization (and NoInlining): keeping Dynamic PGO measured +6.0% faster on .NET 11 FullJoin.
     private static void WriteUnknownCount<TWriter, TTracker, T, TFormatter>(ref TWriter writer, IEnumerable<T> source, ref TTracker tracker)
         where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct

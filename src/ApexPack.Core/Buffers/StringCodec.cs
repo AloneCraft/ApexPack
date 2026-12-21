@@ -78,9 +78,8 @@ public static class StringCodec
         => (uint)((chars & 0xFF) | ((chars >> 8) & 0xFF00) | ((chars >> 16) & 0xFF0000) | ((chars >> 24) & 0xFF000000));
 #endif
 
-#if NET11_0_OR_GREATER
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-#endif
+    // Intentionally omit AggressiveOptimization (and NoInlining): keeping Tiered Compilation / Dynamic PGO
+    // measured faster in A/B tests on StructLongText_Array1024 across .NET 9 (-5.4% with AO), .NET 10 (-14.0%), and .NET 11 (+12.2% without AO).
     public static void WriteChars<TWriter>(ref TWriter writer, ReadOnlySpan<char> chars)
         where TWriter : struct, IPackBufferWriter, allows ref struct
     {

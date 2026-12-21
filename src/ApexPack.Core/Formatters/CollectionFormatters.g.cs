@@ -955,6 +955,8 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<Di
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
+// Intentionally omit AggressiveOptimization on .NET 11+ (no NoInlining):
+// keeping Dynamic PGO on .NET 11 measured faster than eager Tier 1 without profile data (see commit 4ff39e9).
 #if NET9_0 || NET10_0
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
@@ -1092,6 +1094,11 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IFormat
         foreach (var pair in value) { TKey key = pair.Key; TValue item = pair.Value; FK.Write(ref writer, in key, ref tracker); FV.Write(ref writer, in item, ref tracker); }
     }
 
+// Intentionally omit AggressiveOptimization on .NET 10 (no NoInlining):
+// A/B tests showed +8.8% (.NET 9) and +17.6% (.NET 11) on Int32_1024 with AO, but -3.5%/-3.8% on .NET 10.
+#if NET9_0 || NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
     public static SortedDictionary<TKey, TValue>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         where TReader : struct, IPackBufferReader, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct

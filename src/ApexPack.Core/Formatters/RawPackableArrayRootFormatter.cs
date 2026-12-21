@@ -14,6 +14,8 @@ internal sealed class RawPackableArrayRootFormatter<T> : Formatter<T[]?> where T
 
     public override int RootRawArrayElementSize => s_elementSize;
 
+    // Intentionally omit AggressiveOptimization (and NoInlining): keeping Tiered Compilation / Dynamic PGO
+    // was faster in benchmarks than eager Tier 1 compilation without profile data (see commit 4ff39e9).
     public override byte[] SerializeToArray(scoped in T[]? value)
     {
         var items = value;

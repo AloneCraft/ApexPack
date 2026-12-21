@@ -401,7 +401,18 @@ EXACT_INT_DICTIONARIES = {"DictionaryFormatter", "SortedDictionaryFormatter", "S
 
 OPTIMIZED_READ_TFMS = {
     "DictionaryFormatter": "NET9_0 || NET10_0",
+    "SortedDictionaryFormatter": "NET9_0 || NET11_0_OR_GREATER",
     "SortedListFormatter": "NET9_0_OR_GREATER",
+}
+OPTIMIZED_READ_COMMENTS = {
+    "DictionaryFormatter": [
+        "// Intentionally omit AggressiveOptimization on .NET 11+ (no NoInlining):",
+        "// keeping Dynamic PGO on .NET 11 measured faster than eager Tier 1 without profile data (see commit 4ff39e9).",
+    ],
+    "SortedDictionaryFormatter": [
+        "// Intentionally omit AggressiveOptimization on .NET 10 (no NoInlining):",
+        "// A/B tests showed +8.8% (.NET 9) and +17.6% (.NET 11) on Int32_1024 with AO, but -3.5%/-3.8% on .NET 10.",
+    ],
 }
 
 
@@ -427,6 +438,7 @@ def emit(spec, out):
     out.append("")
     optimized_read_tfms = OPTIMIZED_READ_TFMS.get(name)
     if optimized_read_tfms:
+        out.extend(OPTIMIZED_READ_COMMENTS.get(name, []))
         out.extend([
             f"#if {optimized_read_tfms}",
             "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
