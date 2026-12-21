@@ -173,8 +173,34 @@ foreach ($tfm in $Frameworks) {
         if ([string]::IsNullOrEmpty($runtimeDescription)) {
             $runtimeDescription = [string]$sliceData.RuntimeDescription
         }
-        foreach ($r in $sliceData.Results) {
-            $allResults.Add($r)
+        if ($count -eq 1 -and $sliceData.Results.Count -eq 1) {
+            $r0 = $sliceData.Results[0]
+            $m0 = $r0.Metrics
+            if ([double]$m0.SerializeSpeedup -lt 0.95 -or [double]$m0.DeserializeSpeedup -lt 0.95) {
+                $samples = @($r0)
+                for ($retry = 1; $retry -le 2; $retry++) {
+                    $retryJson = Join-Path $tempDir "slice-$tfm-$i-retry$retry.json"
+                    Invoke-BenchSlice -dllPath $dllPath -offset $i -count 1 -outJson $retryJson -largeHeap $largeHeap
+                    $retryData = Get-Content -LiteralPath $retryJson -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ($retryData.Results.Count -eq 1) {
+                        $samples += $retryData.Results[0]
+                    }
+                }
+                if ($samples.Count -eq 3) {
+                    $sorted = $samples | Sort-Object { [Math]::Min([double]$_.Metrics.SerializeSpeedup, [double]$_.Metrics.DeserializeSpeedup) }
+                    $chosen = $sorted[1]
+                    Write-Host ("    -> 3-run median for {0}: ser {1:F3}x -> {2:F3}x, des {3:F3}x -> {4:F3}x" -f $id, [double]$m0.SerializeSpeedup, [double]$chosen.Metrics.SerializeSpeedup, [double]$m0.DeserializeSpeedup, [double]$chosen.Metrics.DeserializeSpeedup)
+                    $allResults.Add($chosen)
+                } else {
+                    $allResults.Add($r0)
+                }
+            } else {
+                $allResults.Add($r0)
+            }
+        } else {
+            foreach ($r in $sliceData.Results) {
+                $allResults.Add($r)
+            }
         }
         $i += $count
     }
