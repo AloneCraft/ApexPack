@@ -163,7 +163,24 @@ public static class Serializer
 #endif
         if (BitConverter.IsLittleEndian && typeof(T) == typeof(int[]) && Int32ArrayRoot.UsesDirectWriter)
         {
-            return SerializeRawArray(Unsafe.As<T, int[]?>(ref Unsafe.AsRef(in value)), sizeof(int));
+            var ints = Unsafe.As<T, int[]?>(ref Unsafe.AsRef(in value));
+            const int firstMediumLength = (int)Wire.CompactOneByteMax;
+            const int lastMediumLength = ushort.MaxValue - 1;
+            if (ints is { Length: >= firstMediumLength and <= lastMediumLength })
+            {
+                int count = ints.Length;
+                int bodySize = count * sizeof(int);
+                var result = GC.AllocateUninitializedArray<byte>(3 + bodySize);
+                ref byte dest = ref MemoryMarshal.GetArrayDataReference(result);
+                dest = 0xFD;
+                Wire.WriteUInt16(ref Unsafe.Add(ref dest, 1), (ushort)(count + 1), le: true);
+                Unsafe.CopyBlockUnaligned(
+                    ref Unsafe.Add(ref dest, 3),
+                    ref Unsafe.As<int, byte>(ref MemoryMarshal.GetArrayDataReference(ints)),
+                    (uint)bodySize);
+                return result;
+            }
+            return SerializeRawArray(ints, sizeof(int));
         }
 #if NET11_0_OR_GREATER
         if (BitConverter.IsLittleEndian && typeof(T) == typeof(BFloat16[]))
@@ -729,11 +746,6 @@ public static class Serializer
                 ref byte output = ref Unsafe.Add(ref dest, headerSize);
                 ref byte source = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(items));
 #if NET11_0_OR_GREATER
-                if (body >= 96 * 1024 && Avx.IsSupported)
-                {
-                    CopyArrayBodyWithCachedStores(ref output, ref source, body);
-                    return result;
-                }
                 Unsafe.CopyBlockUnaligned(ref output, ref source, (uint)body);
 #else
                 if (elementSize == 12 && body >= 64 * 1024)
@@ -782,26 +794,6 @@ public static class Serializer
     }
 #endif
 
-#if NET11_0_OR_GREATER
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static unsafe void CopyArrayBodyWithCachedStores(ref byte destination, ref byte source, int length)
-    {
-        const int lineSize = 64;
-        fixed (byte* output = &destination, input = &source)
-        {
-            int prefix = (int)((0 - (nuint)output) & (lineSize - 1));
-            int end = length - (length - prefix) % lineSize;
-            Unsafe.CopyBlockUnaligned(output, input, (uint)prefix);
-            for (int offset = prefix; offset < end; offset += lineSize)
-            {
-                Avx.StoreAligned(output + offset, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset));
-                Avx.StoreAligned(output + offset + 32, Unsafe.ReadUnaligned<Vector256<byte>>(input + offset + 32));
-            }
-            Unsafe.CopyBlockUnaligned(output + end, input + end, (uint)(length - end));
-        }
-    }
-#endif
-
     /// <summary><see cref="SerializeUnmanagedArray{T}(T[])"/> の出力を復元する。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T[]? DeserializeUnmanagedArray<T>(ReadOnlySpan<byte> bytes) where T : unmanaged
@@ -828,10 +820,10 @@ public static class Serializer
             && Unsafe.SizeOf<T>() == 12 && ScalarFormatter<T>.FixedSize == 12 && ScalarFormatter<T>.IsRawLayout
             && reader.TryReadMediumCollectionBody(12, out int count, out var body))
         {
-            if (body.Length >= 64 * 1024)
-                return Sequence.CopyLargeArray<T>(in MemoryMarshal.GetReference(body), count, body.Length);
-
-            reader = new SpanReader(bytes);
+            var result = GC.AllocateUninitializedArray<T>(count);
+            ref byte destination = ref Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(result));
+            Unsafe.CopyBlockUnaligned(ref destination, ref MemoryMarshal.GetReference(body), (uint)body.Length);
+            return result;
         }
 #endif
         var tracker = new NullReferenceTracker();
