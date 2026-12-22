@@ -56,6 +56,7 @@ public static partial class FormatterResolver
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "同上")]
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "同上")]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "同上")]
+    [UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "同上")]
     public static Formatter<T> Create<T>()
     {
         var formatterType = GetFormatterType(typeof(T), root: true);
@@ -84,6 +85,19 @@ public static partial class FormatterResolver
                 {
                     var rawType = typeof(RawPackableArrayRootFormatter<>).MakeGenericType(element);
                     var raw = (Formatter<T>)Activator.CreateInstance(rawType)!;
+                    if (raw.RootRawArrayElementSize > 0) return raw;
+                }
+            }
+#endif
+#if NET9_0_OR_GREATER
+            // AOT では閉じた型のコードが残る保証がないので、従来の FormatterAdapter のままにする。
+            if (RuntimeFeature.IsDynamicCodeSupported && BitConverter.IsLittleEndian
+                && formatterType.IsGenericType && formatterType.GetGenericTypeDefinition() == typeof(ArrayFormatter<,>))
+            {
+                var elementFormatter = formatterType.GetGenericArguments()[1];
+                if (elementFormatter.IsGenericType && elementFormatter.GetGenericTypeDefinition() == typeof(ScalarFormatter<>))
+                {
+                    var raw = (Formatter<T>)Activator.CreateInstance(typeof(RawScalarArrayRootFormatter<>).MakeGenericType(element))!;
                     if (raw.RootRawArrayElementSize > 0) return raw;
                 }
             }

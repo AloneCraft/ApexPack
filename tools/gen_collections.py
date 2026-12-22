@@ -233,7 +233,20 @@ def dict_r(create, add, result="dictionary", read_int_pairs=False, read_referenc
                 "    const int pairSize = 2 * sizeof(int);",
                 "    int bytes = checked(count * pairSize);",
                 "    ref readonly byte source = ref spanReader.GetSpanReference(bytes);",
-                "    for (int offset = 0; offset < bytes; offset += pairSize)",
+                *(
+                    [
+                        "    int start = 0;",
+                        "    if (count >= IntDictionaryBuilder.MinimumCount && IntDictionaryBuilder.IsSupported)",
+                        "    {",
+                        "        // 重複キーがあれば新しい辞書で下の通常処理へ進み、Dictionary.Add の例外を使う。",
+                        "        if (IntDictionaryBuilder.TryFill(Unsafe.As<Dictionary<int, int>>(dictionary), in source, count)) start = bytes;",
+                        f"        else dictionary = {create};",
+                        "    }",
+                    ]
+                    if is_std_dict
+                    else []
+                ),
+                f"    for (int offset = {'start' if is_std_dict else '0'}; offset < bytes; offset += pairSize)",
                 "    {",
                 "        ulong pair = Unsafe.ReadUnaligned<ulong>(in Unsafe.Add(ref Unsafe.AsRef(in source), offset));",
                 "        int key = unchecked((int)pair);",

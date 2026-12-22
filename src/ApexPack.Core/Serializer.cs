@@ -222,8 +222,8 @@ public static class Serializer
         static BFloat16ArrayRoot()
         {
             UsesDirectWriter =
-                FormatterCache<BFloat16[]?>.Instance is FormatterAdapter<BFloat16[]?, ArrayFormatter<BFloat16, ScalarFormatter<BFloat16>>>
-                    { PreserveReferences: false };
+                FormatterCache<BFloat16[]?>.Instance is RawScalarArrayRootFormatter<BFloat16>
+                    or FormatterAdapter<BFloat16[]?, ArrayFormatter<BFloat16, ScalarFormatter<BFloat16>>> { PreserveReferences: false };
         }
     }
 #endif
@@ -270,8 +270,8 @@ public static class Serializer
         {
             // int[] の経路に入るまで、既定または登録済みフォーマッタを確定しない。
             UsesDirectWriter =
-                FormatterCache<int[]?>.Instance is FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>>
-                    { PreserveReferences: false };
+                FormatterCache<int[]?>.Instance is RawScalarArrayRootFormatter<int>
+                    or FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>> { PreserveReferences: false };
         }
     }
 
@@ -562,11 +562,11 @@ public static class Serializer
         }
 
         int length = checked((int)bytes.Length);
-        if (typeof(T) == typeof(int[]) && FormatterCache<T>.Instance is FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>> ints
-            && ints.RootRawArrayElementSize == sizeof(int))
+        if (typeof(T) == typeof(int[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<int> or FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>>
+            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(int))
             return (T)(object)ReadSegmentedArray<int>(bytes, length)!;
-        if (typeof(T) == typeof(byte[]) && FormatterCache<T>.Instance is FormatterAdapter<byte[]?, ArrayFormatter<byte, ScalarFormatter<byte>>> octets
-            && octets.RootRawArrayElementSize == sizeof(byte))
+        if (typeof(T) == typeof(byte[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<byte> or FormatterAdapter<byte[]?, ArrayFormatter<byte, ScalarFormatter<byte>>>
+            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(byte))
             return (T)(object)ReadSegmentedArray<byte>(bytes, length)!;
 
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
