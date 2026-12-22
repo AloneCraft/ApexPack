@@ -32,9 +32,11 @@ public sealed partial class UpstreamComparisonViewModel : ObservableObject
 
     public bool CanExecuteOnPlatform => _service.CanExecute;
 
-    public bool ShowPlatformBanner => !_service.CanExecute;
+    public bool CanBuildOnPlatform => _service.CanBuild;
 
-    public string PlatformBannerText => _service.StatusHint;
+    public bool ShowPlatformBanner => _service.Notice is not null;
+
+    public string PlatformBannerText => _service.Notice ?? "";
 
     [ObservableProperty]
     private bool _measureTiming = true;
@@ -150,11 +152,12 @@ public sealed partial class UpstreamComparisonViewModel : ObservableObject
     }
 
     private bool CanStartExecution() => _service.CanExecute && !IsRunning;
+    private bool CanStartBuild() => _service.CanBuild && !IsRunning;
     private bool CanCancelExecution() => IsRunning;
     private bool CanOpenFile() => !IsRunning;
     private bool CanSaveFile() => !IsRunning && _report is not null;
 
-    [RelayCommand(CanExecute = nameof(CanStartExecution))]
+    [RelayCommand(CanExecute = nameof(CanStartBuild))]
     private Task BuildAndRunAsync() => ExecuteInternalAsync(build: true);
 
     [RelayCommand(CanExecute = nameof(CanStartExecution))]
@@ -231,6 +234,8 @@ public sealed partial class UpstreamComparisonViewModel : ObservableObject
 
         var progress = new Progress<UpstreamComparison.Progress>(p =>
         {
+            // 進捗は後から届くことがある。終わった後の表示(完了・中止)を上書きしない
+            if (!IsRunning) return;
             if (p.Total > 0)
             {
                 IsProgressIndeterminate = false;
@@ -251,7 +256,7 @@ public sealed partial class UpstreamComparisonViewModel : ObservableObject
         {
             var report = await _service.ExecuteAsync(build, MeasureTiming, progress, _runCts.Token);
             ApplyReport(report);
-            StatusText = $"完了: {report.Rows.Count} 件。結果を保存しました。";
+            StatusText = $"完了: {report.Rows.Count} 件。{_service.CompletionNote}";
         }
         catch (OperationCanceledException)
         {

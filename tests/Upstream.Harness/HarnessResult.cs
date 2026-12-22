@@ -2,8 +2,14 @@
 // 両方からこのファイルを共有する。
 
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Upstream.Harness;
+
+/// <summary>結果の JSON の読み書き。ブラウザー版は不要なコードを削って配るため、反射を使わない形にしている。</summary>
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(HarnessRun))]
+public sealed partial class HarnessJsonContext : JsonSerializerContext;
 
 public sealed class HarnessRun
 {

@@ -10,6 +10,16 @@ public sealed record LoadedComparisonReport(string SourceLabel, ComparisonReport
 public interface IUpstreamComparisonService
 {
     bool CanExecute { get; }
+
+    /// <summary>実行の前にテストをビルドできるか(ブラウザー版はビルド済みのテストを一緒に配る)。</summary>
+    bool CanBuild { get; }
+
+    /// <summary>実行や表示の前に知らせること。なければ null。</summary>
+    string? Notice { get; }
+
+    /// <summary>実行が終わったときの、結果の保存についての案内。</summary>
+    string CompletionNote { get; }
+
     string? RepositoryRoot { get; }
     string StatusHint { get; }
 

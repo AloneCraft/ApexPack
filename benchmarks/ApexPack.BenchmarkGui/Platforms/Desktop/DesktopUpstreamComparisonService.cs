@@ -14,6 +14,12 @@ internal sealed class DesktopUpstreamComparisonService : IUpstreamComparisonServ
 
     public bool CanExecute => RepositoryRoot is not null;
 
+    public bool CanBuild => CanExecute;
+
+    public string? Notice => CanExecute ? null : StatusHint;
+
+    public string CompletionNote => "結果を保存しました。";
+
     public string StatusHint => RepositoryRoot is not null
         ? "「ビルドして実行」で両側のテストを実行します(数分かかります)。"
         : "リポジトリ(ApexPack.slnx)が見つかりません。実行はできません。保存済みの結果は開けます。";

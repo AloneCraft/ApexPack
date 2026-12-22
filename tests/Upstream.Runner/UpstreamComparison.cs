@@ -209,8 +209,12 @@ public static class UpstreamComparison
         {
             throw new InvalidOperationException($"{side} 側のテスト実行が終了コード {code} で止まりました(プロセスごと落ちた可能性があります)。\n{Tail(log, 40)}");
         }
-        return JsonSerializer.Deserialize<HarnessRun>(File.ReadAllText(output)) ?? new HarnessRun();
+        return ParseRun(File.ReadAllText(output));
     }
+
+    /// <summary>テスト実行の結果(JSON)を読む。</summary>
+    public static HarnessRun ParseRun(string json)
+        => JsonSerializer.Deserialize(json, HarnessJsonContext.Default.HarnessRun) ?? new HarnessRun();
 
     /// <summary>両側の結果を突き合わせて分類する。</summary>
     public static ComparisonReport Compare(HarnessRun memoryPack, HarnessRun apexPack, bool timing)

@@ -26,7 +26,7 @@ Visual Studio と Visual Studio Code の両方で、次の実行対象を選ん�
 - WebAssembly 実行パック（`Microsoft.NET.Runtime.WebAssembly.Sdk` / `wasm-tools`）
 - DocFX CLI（`docfx` 2.81.0 以上、`dotnet tool install -g docfx --version 2.81.0`）
 - `ApexPack.BenchmarkGui` は `Uno.Sdk/7.0.22` Single Project 構成のため、Desktop（Skia）と Browser（WebAssembly）を同一プロジェクトから起動できます。
-- ブラウザー版（および静的 HTML 版 `/demo/`）はパフォーマンス計測値の比較ではなく動作確認用途です。既定で軽量な `Browser` プロファイルが選ばれ、1 シナリオ完了ごとに結果行と KPI サマリーが順次表示されます。実行速度の比較は [統合トップページ（ベンチマーク比較チャート）](index.html#charts) の Windows 実測データをご参照ください。`MemoryPack テスト比較` タブのテスト実行は Desktop 版のみで動作し、ブラウザー版では保存済み `upstream_report.json` の読み込み・絞り込み・詳細閲覧ができます。
+- ブラウザー版（および静的 HTML 版 `/demo/`）はパフォーマンス計測値の比較ではなく動作確認用途です。既定で軽量な `Browser` プロファイルが選ばれ、1 シナリオ完了ごとに結果行と KPI サマリーが順次表示されます。実行速度の比較は [統合トップページ（ベンチマーク比較チャート）](index.html#charts) の Windows 実測データをご参照ください。`MemoryPack テスト比較` タブは、Desktop 版ではテストを別プロセスで、ブラウザー版では画面と同じプロセスで実行します。ブラウザー版はビルド済みのテストを一緒に配るので、「ビルドして実行」はありません。
 
 ## Visual Studio
 

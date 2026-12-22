@@ -21,7 +21,7 @@ namespace Upstream.Harness;
 /// </summary>
 public static class HarnessProgram
 {
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         int index = Array.IndexOf(args, "--harness");
         if (index < 0 || index + 1 >= args.Length)
@@ -35,6 +35,24 @@ public static class HarnessProgram
         string? filter = filterIndex >= 0 && filterIndex + 1 < args.Length ? args[filterIndex + 1] : null;
         bool timing = !args.Contains("--no-timing");
 
+        // 進捗(Runner が読む)
+        Func<string, bool>? include = filter is null ? null : id => id.Contains(filter, StringComparison.OrdinalIgnoreCase);
+        var json = await RunToJsonAsync(include, timing, (done, total, message) => Console.WriteLine($"progress {done}/{total} {message}"), CancellationToken.None);
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(output));
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        File.WriteAllText(output, json);
+        Console.WriteLine($"done -> {output}");
+        return 0;
+    }
+
+    /// <summary>
+    /// このアセンブリの全テストを今のプロセスの中で実行し、結果(<see cref="HarnessRun"/>)を JSON で返す。
+    /// <paramref name="include"/> はテストの ID を受け取り、実行するかを返す(null なら全部)。
+    /// ブラウザーは別プロセスを起動できないので、比較画面がこれを直接呼ぶ。両側のアセンブリが同じ名前の型を持つため、受け渡しは JSON で行う。
+    /// </summary>
+    public static async Task<string> RunToJsonAsync(Func<string, bool>? include, bool timing, Action<int, int, string>? progress, CancellationToken cancellationToken)
+    {
         var run = new HarnessRun
         {
             Backend = typeof(global::MemoryPack.MemoryPackSerializer).Assembly.GetName().Name == "MemoryPack.Core" ? "MemoryPack" : "ApexPack",
@@ -44,22 +62,25 @@ public static class HarnessProgram
 
         // 引数の表示が同じ Theory の行は同じ名前になるので、2 件目から " #2" などを付けて区別する(両側で同じ順に付く)
         var seen = new Dictionary<string, int>();
-        var cases = Discover(Assembly.GetEntryAssembly() ?? typeof(HarnessProgram).Assembly)
+        var cases = Discover(typeof(HarnessProgram).Assembly)
             .Select(c =>
             {
                 int n = seen.TryGetValue(c.Id, out var count) ? count + 1 : 1;
                 seen[c.Id] = n;
                 return n == 1 ? c : c with { Id = $"{c.Id} #{n}" };
             })
-            .Where(c => filter is null || c.Id.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            .Where(c => include is null || include(c.Id))
             .ToList();
+        var breather = new Breather(cancellationToken);
 
         // 1. テストを実行し、呼び出しを記録して確認する(再現性・往復)
         var measured = new List<(CallRecord Record, CallResult Result)>();
         int done = 0;
         foreach (var testCase in cases)
         {
-            var (result, records) = Execute(testCase);
+            progress?.Invoke(done, cases.Count, testCase.Id);
+            await breather.PauseAsync();
+            var (result, records) = await ExecuteAsync(testCase);
             run.Tests.Add(result);
             foreach (var record in records)
             {
@@ -68,9 +89,8 @@ public static class HarnessProgram
                 measured.Add((record, call));
             }
             done++;
-            // 進捗(Runner が読む)
-            Console.WriteLine($"progress {done}/{cases.Count} {testCase.Id}");
         }
+        progress?.Invoke(done, cases.Count, "実行済み");
 
         // 2. 全記録をまとめて暖機し、段階的コンパイルが最適化を終えるのを待ってから測る
         if (timing)
@@ -80,22 +100,41 @@ public static class HarnessProgram
                 for (int i = 0; i < measured.Count; i++)
                 {
                     measured[i].Record.Warm(calls: 60, milliseconds: 150);
-                    if (i % 50 == 0) Console.WriteLine($"progress {i}/{measured.Count} 暖機 {round + 1}/3");
+                    if (i % 50 == 0) progress?.Invoke(i, measured.Count, $"暖機 {round + 1}/3");
+                    await breather.PauseAsync();
                 }
-                WaitForJitIdle();
+                // ブラウザーには段階的コンパイルがなく、待つとその間ずっと画面が止まる
+                if (!OperatingSystem.IsBrowser()) WaitForJitIdle();
             }
             for (int i = 0; i < measured.Count; i++)
             {
-                measured[i].Record.Measure(measured[i].Result);
-                Console.WriteLine($"progress {i + 1}/{measured.Count} 計測 {measured[i].Result.Type}");
+                progress?.Invoke(i, measured.Count, $"計測 {measured[i].Result.Type}");
+                await measured[i].Record.MeasureAsync(measured[i].Result, breather.PauseAsync);
             }
         }
 
-        var directory = Path.GetDirectoryName(Path.GetFullPath(output));
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(output, JsonSerializer.Serialize(run, new JsonSerializerOptions { WriteIndented = true }));
-        Console.WriteLine($"done {run.Tests.Count} tests -> {output}");
-        return 0;
+        return JsonSerializer.Serialize(run, HarnessJsonContext.Default.HarnessRun);
+    }
+
+    /// <summary>
+    /// ブラウザーではテストと画面が同じスレッドで動く。続けて動かすと画面が固まるので、ときどき画面へ処理を返す。
+    /// それ以外では中止の確認だけを行い、休まない(計測に影響させない)。
+    /// </summary>
+    private sealed class Breather(CancellationToken cancellationToken)
+    {
+        private long _last = Stopwatch.GetTimestamp();
+        private double _slice = 50;
+
+        public async Task PauseAsync()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!OperatingSystem.IsBrowser() || Stopwatch.GetElapsedTime(_last).TotalMilliseconds < _slice) return;
+            long start = Stopwatch.GetTimestamp();
+            await Task.Delay(1, cancellationToken);
+            _last = Stopwatch.GetTimestamp();
+            // 隠れたタブでは、ブラウザーが 1 ミリ秒の休みを 1 秒以上に延ばす。休んだ分だけ続けて動かし、進みが極端に遅くならないようにする
+            _slice = Math.Clamp(Stopwatch.GetElapsedTime(start, _last).TotalMilliseconds, 50, 2000);
+        }
     }
 
     /// <summary>
@@ -175,7 +214,7 @@ public static class HarnessProgram
         _ => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? value.GetType().Name,
     };
 
-    private static (TestResult Result, List<CallRecord> Records) Execute(TestCase testCase)
+    private static async Task<(TestResult Result, List<CallRecord> Records)> ExecuteAsync(TestCase testCase)
     {
         var result = new TestResult { Id = testCase.Id, Class = testCase.Class.Name, Method = testCase.Method.Name };
         if (testCase.Skip is not null)
@@ -191,7 +230,7 @@ public static class HarnessProgram
         try
         {
             if (testCase.Arguments.Length == 1 && testCase.Arguments[0] is DataError dataError) throw dataError.Exception;
-            InvokeTest(testCase);
+            await InvokeTestAsync(testCase);
         }
         catch (Exception e)
         {
@@ -217,7 +256,7 @@ public static class HarnessProgram
         return (result, Deduplicate(records).ToList());
     }
 
-    private static void InvokeTest(TestCase testCase)
+    private static async Task InvokeTestAsync(TestCase testCase)
     {
         object? instance = testCase.Method.IsStatic ? null : Activator.CreateInstance(testCase.Class);
         try
@@ -232,10 +271,10 @@ public static class HarnessProgram
             switch (returned)
             {
                 case Task task:
-                    task.GetAwaiter().GetResult();
+                    await task;
                     break;
                 case ValueTask valueTask:
-                    valueTask.AsTask().GetAwaiter().GetResult();
+                    await valueTask;
                     break;
             }
         }

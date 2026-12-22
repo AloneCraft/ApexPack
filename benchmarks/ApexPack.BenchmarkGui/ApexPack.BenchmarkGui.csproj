@@ -24,8 +24,25 @@
   <ItemGroup>
     <ProjectReference Include="..\ApexPack.BenchmarkSuite\ApexPack.BenchmarkSuite.csproj" />
     <ProjectReference Include="..\..\src\ApexPack.Core\ApexPack.Core.csproj" />
-    <!-- MemoryPack 公式テスト比較のモデル・実行器(Desktop では実行可、BrowserWasm では結果 JSON の閲覧に利用) -->
+    <!-- MemoryPack 公式テスト比較のモデル・実行器(Desktop は別プロセス、BrowserWasm は画面と同じプロセスでテストを実行する) -->
     <ProjectReference Include="..\..\tests\Upstream.Runner\Upstream.Runner.csproj" />
+  </ItemGroup>
+
+  <!--
+    ブラウザーは別プロセスを起動できないので、公式テストの 2 つのアセンブリを一緒に配り、同じプロセスで動かす。
+    どちらも同じ名前の型(MemoryPack.Tests.*、Upstream.Harness.*)を持つため、別名を付けて区別する。
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-browserwasm'">
+    <ProjectReference Include="..\..\tests\Upstream.OnMemoryPack\Upstream.OnMemoryPack.csproj" Aliases="OnMemoryPack" />
+    <ProjectReference Include="..\..\tests\Upstream.OnApexPack\Upstream.OnApexPack.csproj" Aliases="OnApexPack" />
+    <TrimmerRootAssembly Include="Upstream.OnMemoryPack" />
+    <TrimmerRootAssembly Include="Upstream.OnApexPack" />
+    <TrimmerRootAssembly Include="ApexPack.MemoryPackCompat" />
+    <TrimmerRootAssembly Include="MemoryPack.Streaming" />
+    <TrimmerRootAssembly Include="FluentAssertions" />
+    <TrimmerRootAssembly Include="RandomFixtureKit" />
+    <TrimmerRootAssembly Include="xunit.core" />
+    <TrimmerRootAssembly Include="xunit.assert" />
   </ItemGroup>
 
   <!-- MemoryPack.Core・ApexPack.Core・BenchmarkSuite の実行時動的フォーマッタ生成 / リフレクション検証を WASM Trimmer から保護 -->

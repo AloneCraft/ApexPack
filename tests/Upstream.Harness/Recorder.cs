@@ -70,7 +70,7 @@ public static class Recorder
 }
 
 /// <summary>
-/// 記録した呼び出し 1 件。テストの後に、確認(<see cref="Check"/>)→ 暖機(<see cref="Warm"/>)→ 計測(<see cref="Measure"/>)の順に再生する。
+/// 記録した呼び出し 1 件。テストの後に、確認(<see cref="Check"/>)→ 暖機(<see cref="Warm"/>)→ 計測(<see cref="MeasureAsync"/>)の順に再生する。
 /// </summary>
 /// <remarks>
 /// .NET は呼び出しの回数と時間がたまるまで最適化の弱いコードで動く(段階的コンパイル)。テストの直後にすぐ測ると、
@@ -141,16 +141,16 @@ public abstract class CallRecord
         for (int i = 0; i < calls && spent < limit; i++) spent += run(1);
     }
 
-    /// <summary>1 回あたりの時間を測って <paramref name="result"/> に書く。</summary>
-    public void Measure(CallResult result)
+    /// <summary>1 回あたりの時間を測って <paramref name="result"/> に書く。<paramref name="pause"/> は計測区間の合間に呼ぶ。</summary>
+    public async Task MeasureAsync(CallResult result, Func<Task> pause)
     {
         if (!Ready) return;
         try
         {
-            result.SerializeNs = ReplayTimer.MeasureNs(RunSerialize);
-            result.DeserializeNs = ReplayTimer.MeasureNs(RunDeserialize);
+            result.SerializeNs = await ReplayTimer.MeasureNsAsync(RunSerialize, pause);
+            result.DeserializeNs = await ReplayTimer.MeasureNsAsync(RunDeserialize, pause);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             result.SerializeNs = result.DeserializeNs = -1;
             result.ReplayError = $"{e.GetType().Name}: {e.Message}";
@@ -385,14 +385,14 @@ internal static class Direct
 /// <summary>繰り返し実行して 1 回あたりの時間を測る。</summary>
 public static class ReplayTimer
 {
-    /// <summary>1 回の計測区間の目安(ミリ秒)。</summary>
-    public static double BatchMilliseconds { get; set; } = 3;
+    /// <summary>1 回の計測区間の目安(ミリ秒)。ブラウザーの時計は 0.1 ミリ秒刻みのことがあるので、長めに取って誤差を抑える。</summary>
+    public static double BatchMilliseconds { get; set; } = OperatingSystem.IsBrowser() ? 5 : 3;
 
     /// <summary>計測区間の数。最小値を採用する。</summary>
-    public static int Batches { get; set; } = 7;
+    public static int Batches { get; set; } = OperatingSystem.IsBrowser() ? 5 : 7;
 
-    /// <summary><paramref name="run"/> は n 回実行して経過した Stopwatch の刻みを返す。</summary>
-    public static double MeasureNs(Func<int, long> run)
+    /// <summary><paramref name="run"/> は n 回実行して経過した Stopwatch の刻みを返す。<paramref name="pause"/> は区間の合間に呼び、時間には含めない。</summary>
+    public static async Task<double> MeasureNsAsync(Func<int, long> run, Func<Task> pause)
     {
         // 1 区間がおよそ BatchMilliseconds になる回数を決める
         int n = 1;
@@ -400,16 +400,21 @@ public static class ReplayTimer
         while (n < 1 << 24)
         {
             long ticks = run(n);
+            await pause();
             if (ticks >= target / 4) break;
             n *= 4;
         }
         long probe = Math.Max(run(n), 1);
+        await pause();
         n = (int)Math.Clamp((long)((double)n * target / probe), 1, 1 << 24);
+        // ブラウザーでは 1 回に数秒かかるものがある。長い処理は 1 回ごとの揺れの割合が小さいので、区間を減らす
+        int batches = OperatingSystem.IsBrowser() && probe > Stopwatch.Frequency / 5 ? Math.Min(Batches, 2) : Batches;
 
         double best = double.MaxValue;
-        for (int b = 0; b < Batches; b++)
+        for (int b = 0; b < batches; b++)
         {
             long ticks = run(n);
+            await pause();
             best = Math.Min(best, ticks * 1e9 / Stopwatch.Frequency / n);
         }
         return best;

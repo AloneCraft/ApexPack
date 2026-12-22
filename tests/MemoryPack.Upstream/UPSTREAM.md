@@ -47,7 +47,11 @@ MemoryPack のジェネレーター本体(`MemoryPack.Generator.MemoryPackGenera
 - 呼び出しはインライン展開しない 1 回の呼び出しとして測り、結果は必ず保持する(結果を捨てると、固定長の読み取りなどが最適化で消える)。
 - この PC のように他の処理の負荷が高い環境では、全件の実行ごとに数 ns の呼び出しが ±数十 % ずれる。テストごとの倍率の幾何平均で見る。合計時間の比は、大きな多次元配列のテスト 1 件が大半を占めるので目安にとどめる。
 - 比較は `dotnet run --project tests/Upstream.Runner -c Release -f net9.0 -- --build` で実行する。使う SDK に合わせて `-f net10.0` または `-f net11.0` も指定できる。ランナーと両側のハーネスは同じターゲットで動き、結果をリポジトリ直下の `upstream_report.json` に保存する。
-- GUI の比較画面は「MemoryPack テスト比較」タブ。起動時は `dotnet run --project benchmarks/ApexPack.BenchmarkGui -c Release -f net9.0-windows` のように Windows 用のターゲットを指定する。
+- GUI の比較画面は「MemoryPack テスト比較」タブ。起動時は `dotnet run --project benchmarks/ApexPack.BenchmarkGui -c Release -f net11.0-desktop` のようにターゲットを指定する。
+- ブラウザー版(`net10.0-browserwasm`)は別プロセスを起動できないので、両側のテストのアセンブリを一緒に配り、画面と同じプロセスで MemoryPack → ApexPack の順に実行する(`HarnessProgram.RunToJsonAsync`)。アセンブリは別名(extern alias)で区別し、結果は JSON で受け渡す。テストと画面が同じスレッドで動くので、テストの合間に画面へ処理を返す。1 つのテストの途中では返せないため、`Fuzz.Random` のような重いテストの間は画面が止まる。
+- ブラウザー版の計測は、全テストの判定を終えてから、比べられるテストだけをもう一度動かして行う(記録した呼び出しの大半は対象外のテストのもので、全部測ると時間がかかりすぎるため)。そのため、対象外のテストの詳細には時間が出ない。`GeneratorTest.ManyMemebrs` も、くり返し呼ぶとブラウザー用の .NET 10 が落ちるので時間を測らない(判定とサイズは出す)。
+- ブラウザー版の `UnionTest.Dynamic` は、ApexPack 側をページごとに 1 回だけ動かし、結果を使い回す。ApexPack は一度使った型のフォーマッタを固定するので、同じプロセスで 2 回目を動かすと「使った後のフォーマッタ差し替え」になり、判定が変わってしまうため。
+- ブラウザー版では、PC 版で合格する 19 件が「MemoryPack も失敗」になる。どれもブラウザー用の .NET 10 の制限や違いで、MemoryPack 側が合格しない: Brotli 圧縮がない(6 件)、構造体の並びが違う(`MemoryLayoutTest` 2 件と `Net10DateTimeOffsetTest` 9 件)、インターフェース自身を型引数にして静的メンバーを呼べない(`GeneratorTest.Union` と `GeneratorTest.Generics`)。`Generics` は、ジェネリックなインターフェースの Union を ApexPack でも読み書きできない。
 
 ## 判定
 
