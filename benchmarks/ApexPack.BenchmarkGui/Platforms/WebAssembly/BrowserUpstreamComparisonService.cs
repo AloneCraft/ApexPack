@@ -28,7 +28,7 @@ internal sealed class BrowserUpstreamComparisonService : IUpstreamComparisonServ
     public string? RepositoryRoot => null;
 
     public string StatusHint =>
-        "「実行」を押すと、このブラウザーの中で両側のテストを動かします。1〜2 分かかり、途中で画面が十秒ほど止まることがあります。別のタブに移ると進みが遅くなるので、開いたままにしてください。時間は参考値です(PC 版とは速さの傾向が違います)。";
+        "「実行」を押すと、このブラウザーの中で両側のテストを動かします。2〜3 分(時間を測らなければ 1 分ほど)かかり、途中で画面が十数秒止まることがあります。別のタブに移ると遅くなるので、開いたままにしてください。時間は参考値です(PC 版とは傾向が違います)。";
 
     public Task<LoadedComparisonReport?> TryLoadDefaultReportAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<LoadedComparisonReport?>(null);
