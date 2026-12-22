@@ -34,6 +34,7 @@
       "guide.html",
       "guide.css",
       "guide.js",
+      "guide-kit.js",
       "guide-codec.js",
       "page-design/tokens.css",
       "demo/index.html",

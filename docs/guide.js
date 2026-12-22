@@ -2,20 +2,8 @@
 (() => {
   "use strict";
   const codec = window.ApexGuideCodec;
-  const part = (fig, role) => fig.querySelector(`[data-role="${role}"]`);
+  const { part, num, el, choices, stepper, statusMap } = window.GuideKit;
   const hex = (b) => b.toString(16).toUpperCase().padStart(2, "0");
-  const num = (n) => n.toLocaleString("ja-JP");
-
-  function el(tag, props = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
-      if (k === "class") node.className = v;
-      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-      else node.setAttribute(k, v);
-    }
-    node.append(...children);
-    return node;
-  }
 
   /** 1 マス 1 バイトの帯。かたまりを選ぶと、その意味を detail に出す。 */
   function strip(title, segments, detail, total = codec.flat(segments).length) {
@@ -33,17 +21,6 @@
     }
     return el("div", { class: "strip" },
       el("div", { class: "strip-head" }, el("b", {}, title), el("span", {}, `${num(total)} バイト`)), bytes);
-  }
-
-  /** どれか 1 つを選ぶボタンの並び。 */
-  function choices(host, items, onPick, initial = 0) {
-    const buttons = items.map((item, i) => el("button", { type: "button", onclick: () => pick(i) }, item));
-    const pick = (i) => {
-      buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
-      onPick(i);
-    };
-    host.replaceChildren(...buttons);
-    pick(initial);
   }
 
   const sensors = [
@@ -123,18 +100,11 @@
       { n: 4, text: "名前の長さを書きます。日本語なので「1 文字を 2 バイトで書く」という印も入れます。" },
       { n: 5, text: "名前の文字を書いて完成です。読むときは、同じ順に取り出します。" }
     ];
-    let at = 0;
-    const render = () => {
+    stepper(fig, steps.length, (at) => {
       const step = steps[at];
-      part(fig, "count").textContent = `${at + 1} / ${steps.length}`;
-      part(fig, "prev").disabled = at === 0;
-      part(fig, "next").disabled = at === steps.length - 1;
       part(fig, "strips").replaceChildren(strip("ここまでに書いたバイト", segs.slice(0, step.n), null));
       part(fig, "explain").replaceChildren(el("p", { class: "detail" }, step.text), ...(step.extra ? [step.extra()] : []));
-    };
-    part(fig, "prev").addEventListener("click", () => { at--; render(); });
-    part(fig, "next").addEventListener("click", () => { at++; render(); });
-    render();
+    });
   }
 
   // 3-2. 件数の書き方
@@ -307,24 +277,15 @@
   })();
 
   // 7. いまの立ち位置
-  {
-    const fig = document.getElementById("fig-map");
-    const states = { done: "確認済み", untested: "未検証", idea: "検討中", no: "対応していない" };
-    const items = [
-      ["done", ".NET 9・10・11", "Windows と Linux で、自動テストに通しています。"],
-      ["done", "ブラウザー（WebAssembly）", "体験版で動きます。速さの比較には使えません。"],
-      ["done", "NativeAOT の一部", ".NET 10・11 の Windows で、登録した配列と辞書を往復させました。"],
-      ["untested", "macOS と ARM の機械", "確かめた記録がありません。"],
-      ["untested", "数の並び順が逆の機械", "逆順の動きは、模擬した試験だけで確かめています。"],
-      ["idea", "分かれて届くデータの読み込み", "途中の余分な写しを減らす案があります。効果はまだ測っていません。"],
-      ["idea", "圧縮と、ファイルの目次", "設計の案があります。作ると決めた物ではありません。"],
-      ["no", "項目を増やしても読める形式", "型を変えるときは、データの書き直しが必要です。"],
-      ["no", "MemoryPack のデータの読み込み", "使い方は似ていますが、保存の形式が違います。"]
-    ];
-    const keys = [null, ...Object.keys(states)];
-    choices(part(fig, "filters"), keys.map((k) => (k ? states[k] : "すべて")), (i) => {
-      part(fig, "items").replaceChildren(...items.filter((x) => !keys[i] || x[0] === keys[i]).map(([state, title, text]) =>
-        el("li", {}, el("span", { class: `tag s-${state}` }, states[state]), el("b", {}, title), text)));
-    });
-  }
+  statusMap(document.getElementById("fig-map"), [
+    ["done", ".NET 9・10・11", "Windows と Linux で、自動テストに通しています。"],
+    ["done", "ブラウザー（WebAssembly）", "体験版で動きます。速さの比較には使えません。"],
+    ["done", "NativeAOT の一部", ".NET 10・11 の Windows で、登録した配列と辞書を往復させました。"],
+    ["untested", "macOS と ARM の機械", "確かめた記録がありません。"],
+    ["untested", "数の並び順が逆の機械", "逆順の動きは、模擬した試験だけで確かめています。"],
+    ["idea", "分かれて届くデータの読み込み", "途中の余分な写しを減らす案があります。効果はまだ測っていません。"],
+    ["idea", "圧縮と、ファイルの目次", "設計の案があります。作ると決めた物ではありません。"],
+    ["no", "項目を増やしても読める形式", "型を変えるときは、データの書き直しが必要です。"],
+    ["no", "MemoryPack のデータの読み込み", "使い方は似ていますが、保存の形式が違います。"]
+  ]);
 })();
