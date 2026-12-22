@@ -15,3 +15,8 @@ if (!readings.SequenceEqual(restored))
 
 Console.WriteLine($"Payload: {payload.Length} bytes");
 Console.WriteLine($"Restored: {string.Join(", ", restored.Select(value => value?.ToString() ?? "null"))}");
+
+/* 出力
+Payload: 14 bytes
+Restored: 10, null, 30, 40
+*/

@@ -196,47 +196,47 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Collect-WindowsBenchma
     <!-- ==================== TAB 2: QUICKSTART ==================== -->
     <section id="panel-quickstart" class="tab-panel" hidden>
       <section class="panel">
-        <h2>C# ファイル 1 本で始める（.NET 10 SDK 以降）</h2>
+        <h2>やりたいことから選ぶ</h2>
         <p class="prose-note">
-          .NET 10 SDK 以降のファイルベースアプリとして <a href="examples/QuickStart.cs">QuickStart.cs</a> をそのまま実行できます。
+          どのサンプルも、<strong>C# のファイル 1 本</strong>で動きます。プロジェクトを作る必要はありません。.NET 10 SDK 以降を使います。
         </p>
-        <pre class="code-block"><code>dotnet run --file docs/examples/QuickStart.cs</code></pre>
-        <pre class="code-block"><code>#:property TargetFramework=net10.0
-#:project ../../src/ApexPack.Core/ApexPack.Core.csproj
-
-using System;
-using System.Linq;
-using ApexPack;
-
-int?[] readings = [10, null, 30, 40];
-
-byte[] payload = Serializer.Serialize(readings);
-int?[] restored = Serializer.Deserialize&lt;int?[]&gt;(payload);
-
-if (!readings.SequenceEqual(restored))
-    throw new InvalidOperationException("The restored values differ from the input.");
-
-Console.WriteLine($"Payload: {payload.Length} bytes");
-Console.WriteLine($"Restored: {string.Join(", ", restored.Select(value =&gt; value?.ToString() ?? "null"))}");</code></pre>
-        <pre class="code-block"><code>Payload: 14 bytes
-Restored: 10, null, 30, 40</code></pre>
+        <div class="chip-list" id="example-list">
+          <a class="chip" href="examples/QuickStart.cs">まず動かす</a>
+          <a class="chip" href="examples/OwnType.cs">自分の型を保存する</a>
+          <a class="chip" href="examples/SaveToFile.cs">ファイルに保存する</a>
+          <a class="chip" href="examples/MixedTypes.cs">種類の違う物をまとめる</a>
+          <a class="chip" href="examples/AddField.cs">項目を後から増やす</a>
+          <a class="chip" href="examples/SharedReferences.cs">互いを指すデータを保存する</a>
+          <a class="chip" href="examples/UntrustedData.cs">他人のデータを安全に読む</a>
+        </div>
+        <div id="example-view" hidden>
+          <h3>動かす場所</h3>
+          <div class="chip-list" id="example-places">
+            <button type="button" class="chip" data-place="repository">ApexPack のリポジトリの中</button>
+            <button type="button" class="chip" data-place="package">自分のフォルダー</button>
+          </div>
+          <p class="prose-note" id="example-note"></p>
+          <pre class="code-block"><code id="example-command"></code></pre>
+          <h3 id="example-title"></h3>
+          <pre class="code-block"><code id="example-code"></code></pre>
+          <button type="button" class="chip" id="example-copy">コードをコピー</button>
+          <h3>出力</h3>
+          <pre class="code-block"><code id="example-output"></code></pre>
+        </div>
       </section>
 
       <section class="panel">
-        <h2 id="own-types">独自の型を扱う（ソース生成）</h2>
+        <h2 id="own-types">ふだんのプロジェクトで使う</h2>
+        <ol class="prose-note">
+          <li><a href="https://github.com/AloneCraft/ApexPack/releases/latest">配布ページ</a>から <code>ApexPack.Core</code> と <code>ApexPack.Generator</code> の <code>.nupkg</code> を、1 つのフォルダーに取り込みます。</li>
+          <li>次の 3 行を実行します。1 行目で、取り込んだフォルダーを部品の置き場として登録します。</li>
+        </ol>
+        <pre class="code-block"><code>dotnet nuget add source &lt;取り込んだフォルダー&gt; --name apexpack-local
+dotnet add package ApexPack.Core
+dotnet add package ApexPack.Generator</code></pre>
         <p class="prose-note">
-          利用側のプロジェクトで <code>ApexPack.Core</code> を参照し、<code>ApexPack.Generator</code> をソース生成器（<code>OutputItemType="Analyzer" ReferenceOutputAssembly="false"</code>）として追加します。2 つのパッケージは <a href="https://github.com/AloneCraft/ApexPack/releases/latest">GitHub Releases</a> からダウンロードできます。対象の型を <code>partial</code> にし、<code>[Packable]</code> 属性を付けてください。詳細は <a href="api/index.html">API リファレンス</a> と <a href="WireFormat.html">保存形式の仕様</a> を参照してください。
+          <code>ApexPack.Generator</code> は、<code>[Packable]</code> を付けた型の読み書きのコードを、組み立てるときに作る部品です。命令の一覧は <a href="api/index.html">API リファレンス</a>、保存の形は <a href="WireFormat.html">保存形式の仕様</a>にあります。
         </p>
-        <pre class="code-block"><code>using ApexPack;
-
-[Packable]
-public partial class Reading
-{
-    public int? Value { get; set; }
-}
-
-byte[] bytes = Serializer.Serialize(new Reading { Value = 42 });
-Reading? restored = Serializer.Deserialize&lt;Reading&gt;(bytes);</code></pre>
       </section>
 
       <section class="panel">

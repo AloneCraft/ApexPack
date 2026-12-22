@@ -772,8 +772,68 @@
     });
   }
 
+  /** サンプルは examples/*.cs が正本。ここでは読み込んで見せるだけにして、コードを二重に持たない。 */
+  function wireExamples() {
+    const links = [...document.querySelectorAll("#example-list a")];
+    const places = [...document.querySelectorAll("#example-places button")];
+    const example = { link: null, source: "", place: "repository" };
+
+    function render() {
+      const file = example.link.getAttribute("href").split("/").pop();
+      const inRepository = example.place === "repository";
+      const [body, output] = example.source.replace(/\r\n/g, "\n").split("/* 出力\n");
+      const code = inRepository ? body : body
+        .replace(/#:project .*ApexPack\.Core\.csproj/, "#:property RestoreAdditionalProjectSources=.\n#:package ApexPack.Core@*")
+        .replace(/#:project .*ApexPack\.Generator\.csproj/, "#:package ApexPack.Generator@*");
+      links.forEach((a) => {
+        a.classList.toggle("active", a === example.link);
+        if (a === example.link) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+      });
+      places.forEach((b) => {
+        b.classList.toggle("active", b.dataset.place === example.place);
+        b.setAttribute("aria-pressed", String(b.dataset.place === example.place));
+      });
+      $("example-note").textContent = inRepository
+        ? "リポジトリを手元に取り込み、そのフォルダーで次の 1 行を実行します。"
+        : `配布ページの .nupkg を 2 つとも、下のコードを保存した ${file} と同じフォルダーに置きます。そのフォルダーで次の 1 行を実行します。`;
+      $("example-command").textContent = inRepository ? `dotnet run --file docs/examples/${file}` : `dotnet run --file ${file}`;
+      $("example-title").textContent = file;
+      $("example-code").textContent = code.trim();
+      $("example-output").textContent = output.replace(/\n\*\/\s*$/, "");
+      $("example-view").hidden = false;
+    }
+
+    async function show(link) {
+      const response = await fetch(link.href, { cache: "no-cache" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      example.source = await response.text();
+      example.link = link;
+      render();
+    }
+
+    links.forEach((a) => a.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      // 読み込めないときは、ふつうのリンクとしてファイルを開く。
+      show(a).catch(() => { location.href = a.href; });
+    }));
+    places.forEach((b) => b.addEventListener("click", () => { example.place = b.dataset.place; render(); }));
+    $("example-copy").addEventListener("click", async (e) => {
+      const button = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText($("example-code").textContent);
+        button.textContent = "コピーしました";
+      } catch {
+        button.textContent = "コピーできませんでした";
+      }
+      setTimeout(() => { button.textContent = "コードをコピー"; }, 2000);
+    });
+    show(links[0]).catch((error) => console.warn("サンプルを読み込めませんでした。", error));
+  }
+
   async function init() {
     wireControls();
+    wireExamples();
     renderCategoryChips();
 
     const hash = location.hash.replace("#", "");

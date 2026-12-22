@@ -1,0 +1,7 @@
+<Project>
+  <!-- サンプルの「#:project …ApexPack.Generator.csproj」を、ライブラリではなくソース生成器として読み込む。 -->
+  <ItemGroup>
+    <ProjectReference Update="$(MSBuildThisFileDirectory)../../src/ApexPack.Generator/ApexPack.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
