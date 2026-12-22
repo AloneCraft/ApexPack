@@ -1,37 +1,81 @@
 [CmdletBinding()]
 param(
     [string[]] $Frameworks = @('net9.0', 'net10.0', 'net11.0'),
-    [int] $BatchSize = 1,
-    [string] $RepoRoot = ''
+    [string] $RepoRoot = '',
+    # Regular expression for a trial run on some scenarios. Requires -OutputDirectory to protect the published data.
+    [string] $ScenarioFilter = '',
+    [string] $OutputDirectory = '',
+    # Runs for every scenario, and total runs for scenarios with a small difference. One run is one process.
+    [ValidateRange(6, 1000)] [int] $InitialRuns = 6,
+    [ValidateRange(6, 1000)] [int] $CloseRuns = 20,
+    # Continue an interrupted collection from its saved samples. Refused when the built binaries have changed.
+    [switch] $Resume,
+    # Collect the T?[] table (element size x null ratio) instead of the main charts. Uses the newest framework only.
+    [switch] $NullableArrays
 )
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrEmpty($RepoRoot)) {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
 }
+# .NET file APIs ignore Set-Location, so resolve relative paths once.
+$RepoRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RepoRoot)
+if ($OutputDirectory) {
+    $OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+}
 $culture = [Globalization.CultureInfo]::InvariantCulture
+$catalogArgs = @()
+$dataName = 'windows-benchmarks'
+if ($NullableArrays) {
+    if (!$PSBoundParameters.ContainsKey('Frameworks')) { $Frameworks = @('net11.0') }
+    $catalogArgs = @('--nullable-arrays')
+    $dataName = 'nullable-array-benchmarks'
+}
+. (Join-Path $PSScriptRoot 'BenchmarkStatistics.ps1')
+if ($ScenarioFilter -and !$OutputDirectory) {
+    throw 'Use -OutputDirectory together with -ScenarioFilter so that partial results do not replace the published data.'
+}
 
 $projPath = Join-Path $RepoRoot 'benchmarks/ApexPack.Benchmarks/ApexPack.Benchmarks.csproj'
-$dataDir = Join-Path $RepoRoot 'docs/data'
+$dataDir = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $RepoRoot 'docs/data' }
 $csvPath = Join-Path $dataDir 'runtime-benchmarks.csv'
-$jsonPath = Join-Path $dataDir 'windows-benchmarks.json'
+$jsonPath = Join-Path $dataDir "$dataName.json"
 
 if (!(Test-Path $dataDir)) {
     New-Item -ItemType Directory -Path $dataDir | Out-Null
 }
 
 # Build all target frameworks once in Release
-Write-Host "Building ApexPack.Benchmarks (Release)..."
-& dotnet build $projPath -c Release
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet build failed with exit code $LASTEXITCODE"
+if (!$Resume) {
+    Write-Host "Building ApexPack.Benchmarks (Release)..."
+    & dotnet build $projPath -c Release
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build failed with exit code $LASTEXITCODE"
+    }
 }
 
-$tempDir = if (Test-Path 'D:\CodexTemp') { Join-Path 'D:\CodexTemp' 'apex-bench' } else { Join-Path ([IO.Path]::GetTempPath()) 'apex-bench' }
-if (Test-Path $tempDir) {
+$tempDir = if (Test-Path 'D:\CodexTemp') { Join-Path 'D:\CodexTemp' "apex-bench$(if ($NullableArrays) { '-nullable' })" } else { Join-Path ([IO.Path]::GetTempPath()) "apex-bench$(if ($NullableArrays) { '-nullable' })" }
+if (!$Resume -and (Test-Path $tempDir)) {
     Remove-Item -LiteralPath $tempDir -Recurse -Force
 }
-New-Item -ItemType Directory -Path $tempDir | Out-Null
+New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+
+# Samples from different builds must never share one median.
+$buildStampPath = Join-Path $tempDir 'build.txt'
+$buildStamp = ($Frameworks | ForEach-Object {
+    Get-ChildItem -LiteralPath (Join-Path $RepoRoot "benchmarks/ApexPack.Benchmarks/bin/Release/$_") -Filter '*.dll' | Sort-Object FullName |
+        ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+}) -join "`n"
+if ($Resume) {
+    if (!(Test-Path $buildStampPath) -or [IO.File]::ReadAllText($buildStampPath) -cne $buildStamp) {
+        throw 'The built binaries differ from the ones behind the saved samples. Start again without -Resume.'
+    }
+} else {
+    [IO.File]::WriteAllText($buildStampPath, $buildStamp)
+}
+
+# Pin to the 8 P-cores (16 logical processors) on 20C/28T hybrid Intel CPUs to avoid E-core throttling.
+$pinToPerformanceCores = [Environment]::ProcessorCount -eq 28
 
 function Get-FriendlyScenarioName([string] $id, [string] $fallback) {
     if (!$id.StartsWith('Compare_')) {
@@ -89,7 +133,7 @@ function Get-FriendlyScenarioName([string] $id, [string] $fallback) {
 function Invoke-BenchSlice([string] $dllPath, [int] $offset, [int] $count, [string] $outJson, [bool] $largeHeap) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'dotnet'
-    $psi.Arguments = "`"$dllPath`" --json `"$outJson`" --range $offset $count"
+    $psi.Arguments = "`"$dllPath`" $($catalogArgs -join ' ') --json `"$outJson`" --range $offset $count"
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
@@ -103,17 +147,20 @@ function Invoke-BenchSlice([string] $dllPath, [int] $offset, [int] $count, [stri
         $psi.EnvironmentVariables.Remove('DOTNET_GCHeapHardLimit')
         $psi.EnvironmentVariables.Remove('DOTNET_GCConserveMemory')
     }
-    $proc = [System.Diagnostics.Process]::Start($psi)
+    # The child inherits this affinity, so its GC heap count and thread pool see the pinned cores from the start.
+    $self = [System.Diagnostics.Process]::GetCurrentProcess()
+    $previousAffinity = $self.ProcessorAffinity
     try {
-        $proc.PriorityClass = 'AboveNormal'
-        if ([Environment]::ProcessorCount -eq 28) {
-            # Pin to the 8 P-cores (16 logical processors) on 20C/28T hybrid Intel CPUs to avoid E-core throttling.
-            $proc.ProcessorAffinity = [IntPtr]0xFFFF
-        }
-    } catch {}
+        if ($pinToPerformanceCores) { $self.ProcessorAffinity = [IntPtr]0xFFFF }
+        $proc = [System.Diagnostics.Process]::Start($psi)
+    } finally {
+        $self.ProcessorAffinity = $previousAffinity
+    }
+    # Read both streams at once. A child that fills an unread pipe would never exit.
+    $stderrTask = $proc.StandardError.ReadToEndAsync()
     $stdout = $proc.StandardOutput.ReadToEnd()
-    $stderr = $proc.StandardError.ReadToEnd()
     $proc.WaitForExit()
+    $stderr = $stderrTask.Result
     if ($proc.ExitCode -ne 0) {
         Write-Host $stdout
         Write-Error "Benchmark slice ($offset, $count) failed with exit code $($proc.ExitCode): $stderr"
@@ -133,7 +180,7 @@ foreach ($tfm in $Frameworks) {
 
     # Discover scenario list quickly via --verify
     $verifyPath = Join-Path $tempDir "verify-$tfm.json"
-    & dotnet $dllPath --verify $verifyPath
+    & dotnet $dllPath @catalogArgs --verify $verifyPath
     if ($LASTEXITCODE -ne 0) {
         throw "Verification failed for $tfm"
     }
@@ -143,66 +190,43 @@ foreach ($tfm in $Frameworks) {
     $total = $scenarios.Count
     Write-Host "=== Collecting $tfm ($runtimeVersion): $total scenarios ==="
 
-    $allResults = New-Object System.Collections.Generic.List[object]
     $runtimeDescription = ""
-    $i = 0
-    while ($i -lt $total) {
-        $sc = $scenarios[$i]
-        $id = [string]$sc.ScenarioId
-        $isLargeGraph = $id -match '^Compare_Graph_.*_1000$'
-        $isLargePayload = ([int]$sc.ApexSizeBytes -ge 65536) -or ([int]$sc.MpSizeBytes -ge 65536)
-        if ($isLargeGraph -or $isLargePayload) {
-            $count = 1
-            $largeHeap = $isLargeGraph
-        } else {
-            # Collect up to BatchSize, stopping before any 1000-node graph or >=64 KiB LOH payload
-            $count = 0
-            while (($i + $count) -lt $total -and $count -lt $BatchSize) {
-                $nextSc = $scenarios[$i + $count]
-                $nextId = [string]$nextSc.ScenarioId
-                if ($nextId -match '^Compare_Graph_.*_1000$' -or ([int]$nextSc.ApexSizeBytes -ge 65536) -or ([int]$nextSc.MpSizeBytes -ge 65536)) { break }
-                $count++
-            }
-            $largeHeap = $false
-        }
+    $selected = @(0..($total - 1) | Where-Object { !$ScenarioFilter -or $scenarios[$_].ScenarioId -match $ScenarioFilter })
+    if ($selected.Count -eq 0) { throw "No scenario matches '$ScenarioFilter' on $tfm." }
+    $samples = @{}
+    foreach ($i in $selected) { $samples[$i] = New-Object System.Collections.Generic.List[object] }
 
-        $sliceJson = Join-Path $tempDir "slice-$tfm-$i.json"
-        Write-Host ("  [{0}] Running range {1}..{2} (largeHeap={3})..." -f $tfm, $i, ($i + $count - 1), $largeHeap)
-        Invoke-BenchSlice -dllPath $dllPath -offset $i -count $count -outJson $sliceJson -largeHeap $largeHeap
-        $sliceData = Get-Content -LiteralPath $sliceJson -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ([string]::IsNullOrEmpty($runtimeDescription)) {
-            $runtimeDescription = [string]$sliceData.RuntimeDescription
+    # Shuffle every run so that a busy period on the machine does not always hit the same scenarios.
+    $pending = $selected
+    for ($run = 1; $run -le [Math]::Max($InitialRuns, $CloseRuns); $run++) {
+        if ($run -eq $InitialRuns + 1) {
+            # Ratios within 1.08x and undecided verdicts get the same extra runs whether ApexPack is ahead or behind.
+            $pending = @($selected | Where-Object {
+                $set = $samples[$_]
+                $write = Get-MedianInterval @($set | ForEach-Object { [double]$_.Metrics.SerializeSpeedup })
+                $read = Get-MedianInterval @($set | ForEach-Object { [double]$_.Metrics.DeserializeSpeedup })
+                [Math]::Min([Math]::Abs([Math]::Log($write.Median)), [Math]::Abs([Math]::Log($read.Median))) -lt [Math]::Log(1.08) -or
+                    (Get-SpeedVerdict $write) -eq 'Inconclusive' -or (Get-SpeedVerdict $read) -eq 'Inconclusive'
+            })
+            Write-Host ("  [{0}] {1} close scenarios continue to {2} runs" -f $tfm, $pending.Count, $CloseRuns)
         }
-        if ($count -eq 1 -and $sliceData.Results.Count -eq 1) {
-            $r0 = $sliceData.Results[0]
-            $m0 = $r0.Metrics
-            if ([double]$m0.SerializeSpeedup -lt 0.95 -or [double]$m0.DeserializeSpeedup -lt 0.95) {
-                $samples = @($r0)
-                for ($retry = 1; $retry -le 2; $retry++) {
-                    $retryJson = Join-Path $tempDir "slice-$tfm-$i-retry$retry.json"
-                    Invoke-BenchSlice -dllPath $dllPath -offset $i -count 1 -outJson $retryJson -largeHeap $largeHeap
-                    $retryData = Get-Content -LiteralPath $retryJson -Raw -Encoding UTF8 | ConvertFrom-Json
-                    if ($retryData.Results.Count -eq 1) {
-                        $samples += $retryData.Results[0]
-                    }
-                }
-                if ($samples.Count -eq 3) {
-                    $sorted = $samples | Sort-Object { [Math]::Min([double]$_.Metrics.SerializeSpeedup, [double]$_.Metrics.DeserializeSpeedup) }
-                    $chosen = $sorted[1]
-                    Write-Host ("    -> 3-run median for {0}: ser {1:F3}x -> {2:F3}x, des {3:F3}x -> {4:F3}x" -f $id, [double]$m0.SerializeSpeedup, [double]$chosen.Metrics.SerializeSpeedup, [double]$m0.DeserializeSpeedup, [double]$chosen.Metrics.DeserializeSpeedup)
-                    $allResults.Add($chosen)
-                } else {
-                    $allResults.Add($r0)
-                }
-            } else {
-                $allResults.Add($r0)
+        if ($pending.Count -eq 0) { break }
+        Write-Host ("  [{0}] run {1}: {2} scenarios" -f $tfm, $run, $pending.Count)
+        foreach ($i in @($pending | Get-Random -Count $pending.Count -SetSeed $run)) {
+            $sampleJson = Join-Path $tempDir "sample-$tfm-$i-$run.json"
+            if (!($Resume -and (Test-Path $sampleJson))) {
+                $partial = "$sampleJson.partial"
+                $largeHeap = [string]$scenarios[$i].ScenarioId -match '^Compare_Graph_.*_1000$'
+                Invoke-BenchSlice -dllPath $dllPath -offset $i -count 1 -outJson $partial -largeHeap $largeHeap
+                Move-Item -LiteralPath $partial -Destination $sampleJson -Force
             }
-        } else {
-            foreach ($r in $sliceData.Results) {
-                $allResults.Add($r)
+            $sample = Get-Content -LiteralPath $sampleJson -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($sample.Results.Count -ne 1 -or $sample.Results[0].Descriptor.Id -ne $scenarios[$i].ScenarioId) {
+                throw "Unexpected result in $sampleJson"
             }
+            $runtimeDescription = [string]$sample.RuntimeDescription
+            $samples[$i].Add($sample.Results[0])
         }
-        $i += $count
     }
 
     # Compute summary KPIs across all results for this runtime
@@ -211,32 +235,34 @@ foreach ($tfm in $Frameworks) {
     $totalApexBytes = [int64]0
     $totalMpBytes = [int64]0
     $verifiedCount = 0
-    $outcomeCounts = @{ Dominant = 0; Win = 0; Parity = 0; Weakness = 0; VerificationFailed = 0 }
+    $verdictCounts = [ordered]@{ Faster = 0; Same = 0; Inconclusive = 0; Slower = 0 }
     $jsonScenarios = New-Object System.Collections.Generic.List[object]
 
-    foreach ($r in $allResults) {
-        $desc = $r.Descriptor
-        $m = $r.Metrics
-        $serRatio = if ($m.MpSerializeNs -gt 0 -and $m.ApexSerializeNs -gt 0) { [double]$m.ApexSerializeNs / [double]$m.MpSerializeNs } else { 1.0 }
-        $desRatio = if ($m.MpDeserializeNs -gt 0 -and $m.ApexDeserializeNs -gt 0) { [double]$m.ApexDeserializeNs / [double]$m.MpDeserializeNs } else { 1.0 }
-        $serSpeedup = if ($m.ApexSerializeNs -gt 0) { [double]$m.MpSerializeNs / [double]$m.ApexSerializeNs } else { 1.0 }
-        $desSpeedup = if ($m.ApexDeserializeNs -gt 0) { [double]$m.MpDeserializeNs / [double]$m.ApexDeserializeNs } else { 1.0 }
+    foreach ($i in $selected) {
+        $set = $samples[$i]
+        $desc = $set[0].Descriptor
+        $m = $set[0].Metrics
+        # Times are per-library medians. Speedups are medians of same-process ratios, separately for writes and reads.
+        $time = @{}
+        foreach ($name in 'ApexSerializeNs', 'MpSerializeNs', 'ApexDeserializeNs', 'MpDeserializeNs') {
+            $time[$name] = Get-Median @($set | ForEach-Object { [double]$_.Metrics.$name })
+        }
+        $write = Get-MedianInterval @($set | ForEach-Object { [double]$_.Metrics.SerializeSpeedup })
+        $read = Get-MedianInterval @($set | ForEach-Object { [double]$_.Metrics.DeserializeSpeedup })
+        $serSpeedup = $write.Median
+        $desSpeedup = $read.Median
+        $writeVerdict = Get-SpeedVerdict $write
+        $readVerdict = Get-SpeedVerdict $read
+        $verdictCounts[$writeVerdict]++
+        $verdictCounts[$readVerdict]++
+        $verified = @($set | Where-Object { !$_.Metrics.RoundtripVerified }).Count -eq 0
         $sizeRatio = if ($m.MpSizeBytes -gt 0) { [double]$m.ApexSizeBytes / [double]$m.MpSizeBytes } else { 1.0 }
 
         $logSer += [Math]::Log($serSpeedup)
         $logDes += [Math]::Log($desSpeedup)
         $totalApexBytes += [int64]$m.ApexSizeBytes
         $totalMpBytes += [int64]$m.MpSizeBytes
-        if ($m.RoundtripVerified) { $verifiedCount++ }
-
-        $worst = [Math]::Min($serSpeedup, $desSpeedup)
-        $sizeOk = $sizeRatio -le 1.0
-        $outcome = if (!$m.RoundtripVerified) { 'VerificationFailed' }
-                   elseif ($worst -ge 1.25 -and $sizeOk) { 'Dominant' }
-                   elseif ($worst -ge 1.03 -and $sizeOk) { 'Win' }
-                   elseif ($worst -ge 0.97 -and $sizeOk) { 'Parity' }
-                   else { 'Weakness' }
-        $outcomeCounts[$outcome]++
+        if ($verified) { $verifiedCount++ }
 
         $friendlyName = Get-FriendlyScenarioName -id $desc.Id -fallback $desc.Description
 
@@ -245,18 +271,25 @@ foreach ($tfm in $Frameworks) {
             ScenarioId = $desc.Id
             Category = $desc.Tier
             Scenario = $friendlyName
-            ApexSerializeNs = ([double]$m.ApexSerializeNs).ToString('R', $culture)
-            MemoryPackSerializeNs = ([double]$m.MpSerializeNs).ToString('R', $culture)
-            SerializeTimeRatioApexOverMemoryPack = ([double]$m.ApexSerializeNs / [double]$m.MpSerializeNs).ToString('R', $culture)
-            ApexDeserializeNs = ([double]$m.ApexDeserializeNs).ToString('R', $culture)
-            MemoryPackDeserializeNs = ([double]$m.MpDeserializeNs).ToString('R', $culture)
-            DeserializeTimeRatioApexOverMemoryPack = ([double]$m.ApexDeserializeNs / [double]$m.MpDeserializeNs).ToString('R', $culture)
+            ApexSerializeNs = $time['ApexSerializeNs'].ToString('R', $culture)
+            MemoryPackSerializeNs = $time['MpSerializeNs'].ToString('R', $culture)
+            SerializeTimeRatioApexOverMemoryPack = (1 / $serSpeedup).ToString('R', $culture)
+            ApexDeserializeNs = $time['ApexDeserializeNs'].ToString('R', $culture)
+            MemoryPackDeserializeNs = $time['MpDeserializeNs'].ToString('R', $culture)
+            DeserializeTimeRatioApexOverMemoryPack = (1 / $desSpeedup).ToString('R', $culture)
             ApexOutputBytes = [int]$m.ApexSizeBytes
             MemoryPackOutputBytes = [int]$m.MpSizeBytes
             ApexSerializeAllocatedBytesPerOp = [int64]$m.ApexSerializeAllocBytes
             MemoryPackSerializeAllocatedBytesPerOp = [int64]$m.MpSerializeAllocBytes
             ApexDeserializeAllocatedBytesPerOp = [int64]$m.ApexDeserializeAllocBytes
             MemoryPackDeserializeAllocatedBytesPerOp = [int64]$m.MpDeserializeAllocBytes
+            Processes = $set.Count
+            SerializeSpeedupLow = $write.Low.ToString('R', $culture)
+            SerializeSpeedupHigh = $write.High.ToString('R', $culture)
+            SerializeVerdict = $writeVerdict
+            DeserializeSpeedupLow = $read.Low.ToString('R', $culture)
+            DeserializeSpeedupHigh = $read.High.ToString('R', $culture)
+            DeserializeVerdict = $readVerdict
         })
 
         $jsonScenarios.Add([ordered]@{
@@ -264,14 +297,20 @@ foreach ($tfm in $Frameworks) {
             category = $desc.Tier
             name = $friendlyName
             rawDescription = $desc.Description
-            verified = [bool]$m.RoundtripVerified
-            outcome = $outcome
-            apexSerializeNs = [Math]::Round([double]$m.ApexSerializeNs, 3)
-            mpSerializeNs = [Math]::Round([double]$m.MpSerializeNs, 3)
+            verified = $verified
+            processes = $set.Count
+            apexSerializeNs = [Math]::Round($time['ApexSerializeNs'], 3)
+            mpSerializeNs = [Math]::Round($time['MpSerializeNs'], 3)
             serializeSpeedup = [Math]::Round($serSpeedup, 4)
-            apexDeserializeNs = [Math]::Round([double]$m.ApexDeserializeNs, 3)
-            mpDeserializeNs = [Math]::Round([double]$m.MpDeserializeNs, 3)
+            serializeSpeedupLow = [Math]::Round($write.Low, 4)
+            serializeSpeedupHigh = [Math]::Round($write.High, 4)
+            serializeVerdict = $writeVerdict
+            apexDeserializeNs = [Math]::Round($time['ApexDeserializeNs'], 3)
+            mpDeserializeNs = [Math]::Round($time['MpDeserializeNs'], 3)
             deserializeSpeedup = [Math]::Round($desSpeedup, 4)
+            deserializeSpeedupLow = [Math]::Round($read.Low, 4)
+            deserializeSpeedupHigh = [Math]::Round($read.High, 4)
+            deserializeVerdict = $readVerdict
             apexBytes = [int]$m.ApexSizeBytes
             mpBytes = [int]$m.MpSizeBytes
             sizeRatio = [Math]::Round($sizeRatio, 4)
@@ -286,31 +325,35 @@ foreach ($tfm in $Frameworks) {
         tfm = $tfm
         runtimeVersion = $runtimeVersion
         runtimeDescription = $runtimeDescription
-        scenarioCount = $allResults.Count
+        scenarioCount = $selected.Count
         verifiedCount = $verifiedCount
-        geoMeanSerializeSpeedup = [Math]::Round([Math]::Exp($logSer / $allResults.Count), 4)
-        geoMeanDeserializeSpeedup = [Math]::Round([Math]::Exp($logDes / $allResults.Count), 4)
+        geoMeanSerializeSpeedup = [Math]::Round([Math]::Exp($logSer / $selected.Count), 4)
+        geoMeanDeserializeSpeedup = [Math]::Round([Math]::Exp($logDes / $selected.Count), 4)
         totalSizeRatio = [Math]::Round(($totalApexBytes / [double]$totalMpBytes), 4)
-        outcomes = $outcomeCounts
+        verdicts = $verdictCounts
         scenarios = $jsonScenarios
     })
 }
 
-# Write CSV (UTF-8 without BOM, quoted fields matching existing runtime-benchmarks.csv)
-$csvLines = New-Object System.Collections.Generic.List[string]
-$csvLines.Add('"Runtime","ScenarioId","Category","Scenario","ApexSerializeNs","MemoryPackSerializeNs","SerializeTimeRatioApexOverMemoryPack","ApexDeserializeNs","MemoryPackDeserializeNs","DeserializeTimeRatioApexOverMemoryPack","ApexOutputBytes","MemoryPackOutputBytes","ApexSerializeAllocatedBytesPerOp","MemoryPackSerializeAllocatedBytesPerOp","ApexDeserializeAllocatedBytesPerOp","MemoryPackDeserializeAllocatedBytesPerOp"')
-foreach ($r in $csvRows) {
-    $escapedScenario = $r.Scenario.Replace('"', '""')
-    $csvLines.Add(('"{0}","{1}","{2}","{3}","{4}","{5}","{6}","{7}","{8}","{9}","{10}","{11}","{12}","{13}","{14}","{15}"' -f
-        $r.Runtime, $r.ScenarioId, $r.Category, $escapedScenario,
-        $r.ApexSerializeNs, $r.MemoryPackSerializeNs, $r.SerializeTimeRatioApexOverMemoryPack,
-        $r.ApexDeserializeNs, $r.MemoryPackDeserializeNs, $r.DeserializeTimeRatioApexOverMemoryPack,
-        $r.ApexOutputBytes, $r.MemoryPackOutputBytes,
-        $r.ApexSerializeAllocatedBytesPerOp, $r.MemoryPackSerializeAllocatedBytesPerOp,
-        $r.ApexDeserializeAllocatedBytesPerOp, $r.MemoryPackDeserializeAllocatedBytesPerOp))
+if (!$NullableArrays) {
+    # Write CSV (UTF-8 without BOM, quoted fields matching existing runtime-benchmarks.csv)
+    $csvLines = New-Object System.Collections.Generic.List[string]
+    $csvLines.Add('"Runtime","ScenarioId","Category","Scenario","ApexSerializeNs","MemoryPackSerializeNs","SerializeTimeRatioApexOverMemoryPack","ApexDeserializeNs","MemoryPackDeserializeNs","DeserializeTimeRatioApexOverMemoryPack","ApexOutputBytes","MemoryPackOutputBytes","ApexSerializeAllocatedBytesPerOp","MemoryPackSerializeAllocatedBytesPerOp","ApexDeserializeAllocatedBytesPerOp","MemoryPackDeserializeAllocatedBytesPerOp","Processes","SerializeSpeedupLow","SerializeSpeedupHigh","SerializeVerdict","DeserializeSpeedupLow","DeserializeSpeedupHigh","DeserializeVerdict"')
+    foreach ($r in $csvRows) {
+        $escapedScenario = $r.Scenario.Replace('"', '""')
+        $csvLines.Add(('"{0}","{1}","{2}","{3}","{4}","{5}","{6}","{7}","{8}","{9}","{10}","{11}","{12}","{13}","{14}","{15}","{16}","{17}","{18}","{19}","{20}","{21}","{22}"' -f
+            $r.Runtime, $r.ScenarioId, $r.Category, $escapedScenario,
+            $r.ApexSerializeNs, $r.MemoryPackSerializeNs, $r.SerializeTimeRatioApexOverMemoryPack,
+            $r.ApexDeserializeNs, $r.MemoryPackDeserializeNs, $r.DeserializeTimeRatioApexOverMemoryPack,
+            $r.ApexOutputBytes, $r.MemoryPackOutputBytes,
+            $r.ApexSerializeAllocatedBytesPerOp, $r.MemoryPackSerializeAllocatedBytesPerOp,
+            $r.ApexDeserializeAllocatedBytesPerOp, $r.MemoryPackDeserializeAllocatedBytesPerOp,
+            $r.Processes, $r.SerializeSpeedupLow, $r.SerializeSpeedupHigh, $r.SerializeVerdict,
+            $r.DeserializeSpeedupLow, $r.DeserializeSpeedupHigh, $r.DeserializeVerdict))
+    }
+    [IO.File]::WriteAllLines($csvPath, $csvLines, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Wrote CSV: $csvPath ($($csvRows.Count) rows)"
 }
-[IO.File]::WriteAllLines($csvPath, $csvLines, (New-Object System.Text.UTF8Encoding($false)))
-Write-Host "Wrote CSV: $csvPath ($($csvRows.Count) rows)"
 
 $docPayload = [ordered]@{
     generatedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', $culture)
@@ -320,6 +363,8 @@ $docPayload = [ordered]@{
         arch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
         memoryPackVersion = '1.22.0'
         profile = 'Accurate (Release)'
+        initialRuns = $InitialRuns
+        closeRuns = $CloseRuns
     }
     runtimes = $runtimePayloads
 }

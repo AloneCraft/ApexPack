@@ -1,11 +1,13 @@
-- name: 統合トップ & チャート
+- name: トップと測定結果
   href: index.html
-- name: QuickStart・使い方
+- name: 図で分かる ApexPack
+  href: guide.html
+- name: 使い方
   href: index.html#quickstart
-- name: WebAssembly 体験版
+- name: ブラウザー体験版
   href: demo/index.html
 - name: API リファレンス
   href: api/toc.yml
   homepage: api/index.md
-- name: 保存形式 (WireFormat)
+- name: 保存形式
   href: WireFormat.md

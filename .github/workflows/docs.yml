@@ -32,6 +32,7 @@ jobs:
           ./tools/Build-GitHubPages.ps1 -DocfxPath "$env:RUNNER_TEMP/docfx/docfx" -WasmFramework net10.0-browserwasm
           foreach ($required in @(
             'docs/_site/index.html',
+            'docs/_site/guide.html',
             'docs/_site/api/index.html',
             'docs/_site/api/ApexPack.Serializer.html',
             'docs/_site/WireFormat.html',

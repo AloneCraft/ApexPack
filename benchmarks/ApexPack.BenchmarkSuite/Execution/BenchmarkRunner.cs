@@ -25,9 +25,11 @@ public static class BenchmarkRunner
     public static string CurrentRuntimeDescription
         => $"{RuntimeInformation.FrameworkDescription} ({RuntimeInformation.RuntimeIdentifier})";
 
-    public static IReadOnlyList<ScenarioResult> VerifyPayloads(Range? range = null)
+    public static IReadOnlyList<ScenarioResult> VerifyPayloads(
+        Range? range = null,
+        BenchmarkCatalog catalog = BenchmarkCatalog.Standard)
     {
-        var slice = SliceScenarios(range);
+        var slice = SliceScenarios(range, catalog);
         var results = new ScenarioResult[slice.Length];
         var profile = BenchmarkProfile.PayloadVerification;
         for (int i = 0; i < slice.Length; i++)
@@ -44,9 +46,10 @@ public static class BenchmarkRunner
         Action<ScenarioDescriptor, int, int>? onStarting = null,
         Action<ScenarioResult>? onCompleted = null,
         Range? range = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        BenchmarkCatalog catalog = BenchmarkCatalog.Standard)
     {
-        var slice = SliceScenarios(range);
+        var slice = SliceScenarios(range, catalog);
         var results = new List<ScenarioResult>(slice.Length);
         var accumulator = new BenchmarkSummaryAccumulator();
 
@@ -107,9 +110,9 @@ public static class BenchmarkRunner
         }
     }
 
-    private static IBenchmarkScenario[] SliceScenarios(Range? range)
+    private static IBenchmarkScenario[] SliceScenarios(Range? range, BenchmarkCatalog catalog = BenchmarkCatalog.Standard)
     {
-        var all = ScenarioCatalog.All;
+        var all = catalog == BenchmarkCatalog.NullableArrays ? NullableArrayScenarios.Build() : ScenarioCatalog.All;
         if (range is null)
         {
             return all;

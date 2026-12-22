@@ -1,6 +1,8 @@
 # ApexPack
 
-ApexPack is a binary serializer for .NET.
+C# のデータを小さなバイトの並びに変え、あとで元に戻すライブラリです。.NET 9・10・11 で使えます。
 
-- **[ドキュメント（ベンチマーク比較チャート・QuickStart・WebAssembly 体験版・API・ワイヤ形式）](https://alonecraft.com/ApexPack/)**
+- **[図で分かる ApexPack（はじめての方へ）](https://alonecraft.com/ApexPack/guide.html)**
+- **[ドキュメント（測定結果・使い方・ブラウザー体験版・API・保存形式）](https://alonecraft.com/ApexPack/)**
+- **[ダウンロード](https://github.com/AloneCraft/ApexPack/releases/latest)**
 - **[AloneCraft](https://alonecraft.com/)**

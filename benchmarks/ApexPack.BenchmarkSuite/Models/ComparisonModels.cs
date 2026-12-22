@@ -9,6 +9,18 @@ public partial struct BenchFixedValue16
 }
 
 [Packable, MemoryPackable]
+public partial struct BenchFixedValue32
+{
+    public BenchFixedValue16 A, B;
+}
+
+[Packable, MemoryPackable]
+public partial struct BenchFixedValue64
+{
+    public BenchFixedValue32 A, B;
+}
+
+[Packable, MemoryPackable]
 public partial struct BenchFixedValue128
 {
     public BenchFixedValue16 A, B, C, D, E, F, G, H;

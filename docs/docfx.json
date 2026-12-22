@@ -30,7 +30,12 @@
       "app.js",
       "styles.css",
       "data/windows-benchmarks.json",
-      "data/nullable-array-benchmarks.csv",
+      "data/nullable-array-benchmarks.json",
+      "guide.html",
+      "guide.css",
+      "guide.js",
+      "guide-codec.js",
+      "page-design/tokens.css",
       "demo/index.html",
       "examples/QuickStart.cs"
     ],

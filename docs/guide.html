@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>図で分かる ApexPack — 仕組み・工夫・妥協・限界</title>
+  <meta name="description" content="ApexPack が何を解決するか、なぜ小さく速いのか、何をあきらめたのかを、動かせる図で説明します。" />
+  <link rel="stylesheet" href="page-design/tokens.css" />
+  <link rel="stylesheet" href="guide.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="index.html">ApexPack</a> › 図で分かる ApexPack</p>
+      <h1>図で分かる ApexPack</h1>
+      <p class="lead">ApexPack は、C# のデータを小さなバイトの並びに変え、あとで元に戻すライブラリです。</p>
+      <p>このページでは、はじめての人に向けて、仕組みから限界までを順に説明します。どの章にも、動かせる図があります。</p>
+      <nav class="toc" aria-label="このページの章">
+        <a href="#what">1. 何をする物か</a>
+        <a href="#first">2. はじめての一歩</a>
+        <a href="#how">3. 仕組み</a>
+        <a href="#trick">4. 速さの工夫</a>
+        <a href="#tradeoff">5. 妥協したこと</a>
+        <a href="#limit">6. 限界</a>
+        <a href="#future">7. これから</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="what" class="chapter">
+      <h2>1. 何をする物か</h2>
+      <p>プログラムの中のデータは、そのままではファイルに保存したり、通信で送ったりできません。いったん<strong>バイト</strong>（0～255 の数）の並びに変える必要があります。この変換を<strong>シリアライズ</strong>、元に戻すことを<strong>デシリアライズ</strong>と呼びます。</p>
+      <p><strong>困りごと:</strong> よく使われる JSON は、人が読めて便利です。その代わり、項目の名前を毎回書くので大きくなります。件数が増えるほど、保存先も通信も、変換にかかる時間も増えます。</p>
+      <p><strong>ApexPack の答え:</strong> 読む側と書く側が同じ型を知っていれば、項目の名前は要りません。値だけを、決めた順番で詰めます。</p>
+
+      <figure class="fig" id="fig-size">
+        <figcaption><strong>同じデータを 3 つの方法で保存すると</strong><span>1 マスが 1 バイトです。色のかたまりを選ぶと、中身の意味が出ます。</span></figcaption>
+        <div class="seg-buttons" role="group" aria-label="保存するデータ" data-role="samples"></div>
+        <p class="record" data-role="record"></p>
+        <div data-role="strips"></div>
+        <p class="detail" data-role="detail" aria-live="polite">かたまりを選んでください。</p>
+        <ul class="legend">
+          <li><i class="k-value"></i>値</li>
+          <li><i class="k-mark"></i>目印（長さ、件数、有無）</li>
+          <li><i class="k-name"></i>項目の名前と記号</li>
+          <li><i class="k-pad"></i>空きの場所</li>
+        </ul>
+        <p class="note">MemoryPack は、同じ目的の別のライブラリです。バイト数は、3 つを実際に動かして確かめた値です。</p>
+      </figure>
+    </section>
+
+    <section id="first" class="chapter">
+      <h2>2. はじめての一歩</h2>
+      <p>必要な言葉は 3 つだけです。</p>
+      <dl class="terms">
+        <div><dt>型</dt><dd>データの形です。「番号は整数、名前は文字」のような決まりを、C# の <code>class</code> で書きます。</dd></div>
+        <div><dt>null</dt><dd>「値がない」ことを表す印です。C# では <code>int?</code> のように <code>?</code> を付けると、null を入れられます。</dd></div>
+        <div><dt>Serializer</dt><dd>変換の入口です。<code>Serialize</code> で変え、<code>Deserialize</code> で戻します。</dd></div>
+      </dl>
+
+      <figure class="fig" id="fig-first">
+        <figcaption><strong>値を入れると、バイトの並びがその場で変わります</strong><span>数を書き換えたり、「なし」を選んだりしてください。</span></figcaption>
+        <div class="cells" data-role="inputs"></div>
+        <div class="seg-buttons">
+          <button type="button" data-role="add">1 つ増やす</button>
+          <button type="button" data-role="remove">1 つ減らす</button>
+        </div>
+        <pre class="code"><code data-role="code"></code></pre>
+        <div data-role="strips"></div>
+        <p class="detail" data-role="detail" aria-live="polite">かたまりを選ぶと、意味が出ます。</p>
+        <p class="note">ApexPack は「なし」を 1 ビットの印だけで表し、値の場所を取りません。MemoryPack は「なし」にも同じ場所を取ります。</p>
+      </figure>
+
+      <h3>自分のパソコンで動かす</h3>
+      <ol class="steps">
+        <li><a href="https://dotnet.microsoft.com/download">.NET 10 SDK</a> 以降を入れます。</li>
+        <li><a href="https://github.com/AloneCraft/ApexPack">ApexPack のリポジトリ</a>を手元に取り込みます。</li>
+        <li>取り込んだフォルダーで、次の 1 行を実行します。</li>
+      </ol>
+      <pre class="code"><code>dotnet run --file docs/examples/QuickStart.cs</code></pre>
+      <p>次の表示が出れば成功です。</p>
+      <pre class="code"><code>Payload: 14 bytes
+Restored: 10, null, 30, 40</code></pre>
+      <p>自分で作った型を使う方法は、<a href="index.html#quickstart">使い方</a>にあります。</p>
+    </section>
+
+    <section id="how" class="chapter">
+      <h2>3. 仕組み</h2>
+      <p>ApexPack は、型ごとの読み書きのコードを、<strong>プログラムを組み立てるとき</strong>に作っておきます（ソース生成）。動いている最中に「この型には何の項目があるか」を調べる手間がかかりません。</p>
+      <ol class="flow" aria-label="組み立てから保存までの流れ">
+        <li><b>型を書く</b><span>あなたが書く C# の型</span></li>
+        <li><b>コードを作る</b><span>組み立てるときに 1 回だけ</span></li>
+        <li><b>書く</b><span>値を決めた順に詰める</span></li>
+        <li><b>読む</b><span>同じ順に取り出す</span></li>
+      </ol>
+
+      <figure class="fig" id="fig-steps">
+        <figcaption><strong>1 件のデータが、バイトになるまで</strong><span>「次へ」で 1 段ずつ進みます。</span></figcaption>
+        <div class="seg-buttons">
+          <button type="button" data-role="prev">戻る</button>
+          <button type="button" data-role="next">次へ</button>
+          <span class="step-count" data-role="count"></span>
+        </div>
+        <div data-role="strips"></div>
+        <div data-role="explain" aria-live="polite"></div>
+      </figure>
+
+      <figure class="fig" id="fig-header">
+        <figcaption><strong>件数の書き方も、小さい数ほど短い</strong><span>つまみで件数を変えてください。</span></figcaption>
+        <label class="slider">件数 <output data-role="value"></output>
+          <input type="range" min="0" max="100" value="20" data-role="range" /></label>
+        <div data-role="strips"></div>
+        <p class="detail" data-role="detail" aria-live="polite"></p>
+      </figure>
+      <p>すべての決まりは、<a href="WireFormat.html">保存形式の仕様</a>にあります。</p>
+    </section>
+
+    <section id="trick" class="chapter">
+      <h2>4. 速さの工夫</h2>
+      <p>速さの元は、「1 件ずつ」をやめて「まとめて」にすることです。いちばん効いた例が、<code>Dictionary&lt;int, int&gt;</code>（番号から値を引く表）の読み込みです。</p>
+      <p>ふつうは、空の表に 1 件ずつ追加の命令を呼びます。ApexPack は、.NET の表が内部で使う 2 つの配列へ、完成形を直接並べます。</p>
+
+      <figure class="fig" id="fig-dict">
+        <figcaption><strong>工夫のあり・なしを切り替える</strong><span>件数を 16 件より少なくすると、どうなるでしょうか。</span></figcaption>
+        <div class="seg-buttons" role="group" aria-label="工夫のあり・なし">
+          <button type="button" data-mode="off">工夫なし</button>
+          <button type="button" data-mode="on">工夫あり</button>
+        </div>
+        <label class="slider">件数 <output data-role="value"></output>
+          <input type="range" min="1" max="48" value="32" data-role="range" /></label>
+        <div class="slots" data-role="slots" aria-hidden="true"></div>
+        <button type="button" class="play" data-role="play">動きを見る</button>
+        <p class="detail" data-role="detail" aria-live="polite"></p>
+        <p class="note">動きは説明用です。実際の速さの比ではありません。</p>
+      </figure>
+
+      <figure class="fig" id="fig-dict-time">
+        <figcaption><strong>実際に測った時間</strong><span>短いほど速いことを表します。</span></figcaption>
+        <div class="seg-buttons" role="group" aria-label="件数" data-role="counts"></div>
+        <div data-role="bars"></div>
+        <p class="note">読み込み 1 回の時間です。2026-12-22 に、Core i7-14700F の Windows で測りました。工夫の前後を交互に、別々のプロセスで 10 回ずつ測った中央値です。</p>
+      </figure>
+
+      <h3>安全のための仕掛け</h3>
+      <p>この工夫は、.NET の<strong>公開されていない内部の作り</strong>に頼ります。将来の .NET で作りが変わるかもしれません。そこで、最初に 1 回だけ自分で試験します。</p>
+      <ol class="flow" aria-label="自己試験の流れ">
+        <li><b>項目を照合</b><span>名前と型が想定どおりか</span></li>
+        <li><b>作って比べる</b><span>ふつうの方法の結果と同じか</span></li>
+        <li><b>同じなら使う</b><span>違えば、ふつうの方法に戻る</span></li>
+      </ol>
+      <p>ほかの工夫と、試して見送った案は、<a href="https://github.com/AloneCraft/ApexPack/blob/main/docs/Apex%E3%81%AE%E6%9C%80%E9%81%A9%E5%8C%96%E6%89%8B%E6%B3%95.md">最適化手法の一覧</a>にあります。</p>
+    </section>
+
+    <section id="tradeoff" class="chapter">
+      <h2>5. 妥協したこと</h2>
+      <p>小ささと速さは、ただでは手に入りません。いちばん大きな妥協は、<strong>項目の名前も、形式の版も、データに書かない</strong>ことです。そのため、保存したあとで型を変えると困ることがあります。</p>
+
+      <figure class="fig" id="fig-change">
+        <figcaption><strong>保存したあとで、型を変えてみる</strong><span>古い型で保存した「A = 1、B = 2」を、新しい型で読みます。</span></figcaption>
+        <div class="seg-buttons" role="group" aria-label="型の変え方" data-role="changes"></div>
+        <div class="two">
+          <div><h4>保存したときの型</h4><pre class="code"><code>int A
+int B</code></pre></div>
+          <div><h4>読むときの型</h4><pre class="code"><code data-role="newtype"></code></pre></div>
+        </div>
+        <div data-role="strips"></div>
+        <p class="verdict" data-role="verdict" aria-live="polite"></p>
+        <p class="note">どの結果も、実際に動かして確かめた物です（.NET 10）。</p>
+      </figure>
+      <p><strong>気を付けること:</strong> 長く残すデータでは、型を変える前に、古い型で読んで新しい型で書き直してください。自分で版の番号を付けておくと、見分けられます。</p>
+
+      <table class="pairs">
+        <caption>得たものと、あきらめたもの</caption>
+        <thead><tr><th scope="col">得たもの</th><th scope="col">そのために、あきらめたもの</th></tr></thead>
+        <tbody>
+          <tr><td>名前を書かないので小さい</td><td>型を知らないと読めない。人の目でも読めない</td></tr>
+          <tr><td>版の情報を書かないので小さい</td><td>型を変えたことを、自動では見分けられない</td></tr>
+          <tr><td>値のない項目に場所を取らない</td><td>印を調べて詰め直す手間がかかる。条件によっては遅い（<a href="#limit">6 章</a>）</td></tr>
+          <tr><td>内部の配列へ直接並べて速い</td><td>.NET の版ごとに確かめる必要がある。使えないときは、ふつうの速さに戻る</td></tr>
+          <tr><td>MemoryPack と似た書き方で使える</td><td>MemoryPack で保存したデータは読めない。形式が違うのに、エラーにならないこともある</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="limit" class="chapter">
+      <h2>6. 限界</h2>
+      <p>いつでも速いわけではありません。「値がないかもしれない」数値などの配列（<code>int?[]</code> など）では、MemoryPack のほうが速い条件が多くあります。MemoryPack は丸ごと写すだけですが、ApexPack は値を詰め直すためです。その代わり、どの条件でも ApexPack のほうが小さくなります。</p>
+
+      <figure class="fig" id="fig-nullable">
+        <figcaption><strong>どこで負けるかを探す</strong><span>1 件の大きさと、null の割合を変えてください。</span></figcaption>
+        <div class="sliders">
+          <label class="slider">1 件の大きさ <output data-role="size-value"></output>
+            <input type="range" min="0" max="7" value="2" data-role="size" /></label>
+          <label class="slider">null の割合 <output data-role="null-value"></output>
+            <input type="range" min="0" max="4" value="2" data-role="null" /></label>
+        </div>
+        <div data-role="result" aria-live="polite"></div>
+        <div data-role="map"></div>
+        <p class="note" data-role="note"></p>
+      </figure>
+
+      <h3>使う前に知っておくこと</h3>
+      <div class="limits">
+        <details>
+          <summary>知らない相手から届いたデータ</summary>
+          <p>壊れたデータや、悪意のあるデータに備えて、<code>Deserialize</code> の代わりに <code>DeserializeSafe</code> を使ってください。入れ子の深さや件数に上限を設けて読みます。値の内容が正しいかどうかは、別に確かめる必要があります。</p>
+        </details>
+        <details>
+          <summary>NativeAOT（先に機械語へ変えて配る方法）</summary>
+          <p>配列や辞書を直接保存するときは、先に登録が必要です。登録しないと例外になります。</p>
+          <pre class="code"><code>FormatterCache&lt;int[]?&gt;.Register(
+    new FormatterAdapter&lt;int[]?, ArrayFormatter&lt;int, ScalarFormatter&lt;int&gt;&gt;&gt;());</code></pre>
+          <p>4 章の工夫は、NativeAOT では使いません。ふつうの方法で読みます。</p>
+        </details>
+        <details>
+          <summary>ぐるぐる回るつながり（循環参照）</summary>
+          <p>A が B を指し、B が A を指すデータは、そのままでは保存できず、例外になります。<code>SerializeWithReferences</code> を使うか、型に <code>PreserveReferences</code> の指定を付けてください。</p>
+        </details>
+        <details>
+          <summary>測定の数字の範囲</summary>
+          <p>公開している速さは、1 台の Windows パソコンで測った値です。別の機械や、別のデータでは変わります。大事な用途では、自分のデータで測ってください。</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="future" class="chapter">
+      <h2>7. これから</h2>
+      <p>確かめたことと、まだ決まっていないことを分けて示します。「検討中」は約束ではありません。</p>
+
+      <figure class="fig" id="fig-map">
+        <figcaption><strong>いまの立ち位置</strong><span>知りたい状態だけを選べます。</span></figcaption>
+        <div class="seg-buttons" role="group" aria-label="状態で絞り込む" data-role="filters"></div>
+        <ul class="map" data-role="items"></ul>
+      </figure>
+
+      <h3>次に読むページ</h3>
+      <ul class="next">
+        <li><a href="index.html#charts">速さと大きさの測定結果</a></li>
+        <li><a href="index.html#quickstart">自分の型で使う方法</a></li>
+        <li><a href="WireFormat.html">保存形式の仕様</a></li>
+        <li><a href="api/index.html">API の一覧</a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">ApexPack のトップへ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="guide-codec.js"></script>
+  <script src="guide.js"></script>
+</body>
+</html>

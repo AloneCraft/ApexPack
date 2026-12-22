@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ApexPack — .NET バイナリシリアライザー &amp; Windows 実測比較チャート</title>
+  <title>ApexPack — C# のデータを小さく速く保存する</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,25 +12,45 @@
       <div class="hero-top">
         <div class="brand-block">
           <span class="brand-title">ApexPack</span>
-          <span class="brand-tag">.NET Binary Serializer</span>
+          <span class="brand-tag">.NET のデータ保存ライブラリ</span>
         </div>
         <nav class="nav-links" aria-label="ドキュメントリンク">
-          <a class="nav-pill nav-pill-accent" href="#demo" id="nav-demo-link">▶ WebAssembly 体験版</a>
+          <a class="nav-pill nav-pill-accent" href="guide.html">図で分かる ApexPack</a>
+          <a class="nav-pill" href="#demo" id="nav-demo-link">ブラウザー体験版</a>
           <a class="nav-pill" href="api/index.html">API リファレンス</a>
-          <a class="nav-pill" href="WireFormat.html">ワイヤ形式</a>
-          <a class="nav-pill" href="https://github.com/AloneCraft/ApexPack/releases/latest">Release</a>
+          <a class="nav-pill" href="WireFormat.html">保存形式</a>
+          <a class="nav-pill" href="https://github.com/AloneCraft/ApexPack/releases/latest">ダウンロード</a>
         </nav>
       </div>
       <p class="hero-sub">
-        .NET の値をコンパクトなバイト列に保存し、元の型へ高速に読み戻すソース生成バイナリシリアライザー。
+        C# のデータを小さなバイトの並びに変え、あとで元に戻すライブラリです。
       </p>
-      <div id="env-badges" class="env-badges">
-        <span class="badge">Windows 実測データ読み込み中...</span>
+      <div class="intro">
+        <div>
+          <h2>どんなときに使うか</h2>
+          <p>たくさんのデータを、ファイルや通信で何度もやり取りするときに使います。項目の名前を書かず、値だけを詰めるので小さくなります。</p>
+          <table class="intro-size" aria-label="同じ 1 件のデータの大きさ">
+            <tr><th scope="row">JSON</th><td><i style="width:100%"></i></td><td>57 バイト</td></tr>
+            <tr><th scope="row">MemoryPack</th><td><i style="width:47.4%"></i></td><td>27 バイト</td></tr>
+            <tr><th scope="row">ApexPack</th><td><i class="is-apex" style="width:19.3%"></i></td><td>11 バイト</td></tr>
+          </table>
+          <p class="intro-note">番号・動作中・温度（なし）・名前の 1 件を保存した大きさです。<a href="guide.html#what">中身を見る</a></p>
+        </div>
+        <div>
+          <h2>知っておくこと</h2>
+          <ul>
+            <li>対応: .NET 9・10・11。Windows と Linux で自動テスト済み。</li>
+            <li>保存したあとで項目を増やしたり並べ替えたりすると、正しく読めません。<a href="guide.html#tradeoff">試して確かめる</a></li>
+            <li><code>int?[]</code> のように、値がない要素を含められる数値などの配列は、小さくなる代わりに、MemoryPack より遅い条件が多くあります。<a href="guide.html#limit">条件を探す</a></li>
+          </ul>
+          <h2>まず試す</h2>
+          <p><a href="guide.html#first">値を入れて、バイトの並びを見る</a>（インストール不要）</p>
+        </div>
       </div>
       <div class="primary-tabs" role="tablist" aria-label="メインセクション">
-        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="charts">ベンチマーク比較チャート (Windows 実測)</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="quickstart">QuickStart・使い方</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="demo">WebAssembly 体験版 (動作確認)</button>
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="charts">速さと大きさの測定結果</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="quickstart">使い方</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="demo">ブラウザー体験版</button>
       </div>
     </div>
   </header>
@@ -38,14 +58,18 @@
   <main class="container">
     <!-- ==================== TAB 1: CHARTS ==================== -->
     <section id="panel-charts" class="tab-panel">
+      <p class="tab-lead">同じ目的のライブラリ MemoryPack と比べた結果です。負けた項目も隠さずに載せています。</p>
+      <div id="env-badges" class="env-badges">
+        <span class="badge">測定データを読み込んでいます...</span>
+      </div>
       <section class="kpi-grid">
         <article class="kpi-card">
-          <div class="kpi-label">書き込み速度（幾何平均）</div>
+          <div class="kpi-label">書き込みの速さ（全項目の平均）</div>
           <div class="kpi-value" id="kpi-write">--</div>
           <div class="kpi-note" id="kpi-write-note">MemoryPack 比</div>
         </article>
         <article class="kpi-card">
-          <div class="kpi-label">読み込み速度（幾何平均）</div>
+          <div class="kpi-label">読み込みの速さ（全項目の平均）</div>
           <div class="kpi-value" id="kpi-read">--</div>
           <div class="kpi-note" id="kpi-read-note">MemoryPack 比</div>
         </article>
@@ -55,7 +79,7 @@
           <div class="kpi-note" id="kpi-size-note">MemoryPack 比</div>
         </article>
         <article class="kpi-card">
-          <div class="kpi-label">往復検証・勝敗内訳</div>
+          <div class="kpi-label">往復検証・速度の判定</div>
           <div class="kpi-value" id="kpi-verified">--</div>
           <div class="outcome-bar" id="outcome-bar"></div>
           <div class="kpi-note" id="kpi-outcome-note">--</div>
@@ -74,8 +98,8 @@
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2>計測部類別サマリー（ApexPack vs MemoryPack）</h2>
-            <p class="panel-sub">対数スケール横棒。バーまたはラベルにマウスを重ねると、部類別の合計バイト数・平均秒数を確認できます。</p>
+            <h2>データの種類ごとの結果</h2>
+            <p class="panel-sub">破線は MemoryPack と同じ速さです。右へ長いほど ApexPack が有利です。棒に重ねると、くわしい値が出ます。</p>
           </div>
           <div class="legend">
             <span class="legend-item"><i class="swatch swatch-apex"></i>書き込み倍率</span>
@@ -114,9 +138,9 @@
         <div class="control-row control-row-secondary">
           <div class="chip-list" id="category-chips"></div>
           <div class="filter-right">
-            <input type="search" id="search-input" class="search-input" placeholder="シナリオ名で絞り込み..." />
+            <input type="search" id="search-input" class="search-input" placeholder="項目名で絞り込み..." aria-label="項目名で絞り込み" />
             <select id="sort-select" class="sort-select" aria-label="並び替え">
-              <option value="default">シナリオ順</option>
+              <option value="default">標準の順</option>
               <option value="apex-best">ApexPack 優位順</option>
               <option value="mp-best">MemoryPack 優位順</option>
               <option value="size-best">出力サイズ削減順</option>
@@ -128,8 +152,8 @@
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2>シナリオ別比較チャート（全計測部類）</h2>
-            <p class="panel-sub" id="scenario-chart-sub">バーにマウスを重ねると、ApexPack / MemoryPack の正確な秒数・出力バイト数・メモリ割当がオーバーレイ表示されます。</p>
+            <h2>項目ごとの結果</h2>
+            <p class="panel-sub" id="scenario-chart-sub">棒に重ねると、時間・判定・95% 区間・測定回数・大きさ・メモリの使用量が出ます。</p>
           </div>
           <div class="legend" id="scenario-legend"></div>
         </div>
@@ -140,13 +164,13 @@
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2>Nullable 配列の要素サイズ × Null 率 トレードオフ（80 条件）</h2>
-            <p class="panel-sub">固定長 <code>T?[]</code> をビットマップ＋非 null 値のみで保存する ApexPack と、全要素をコピーする MemoryPack の比較（Windows x64 / .NET 11.0.0 / 1,000 要素）。セルに重ねると正確なバイト数・秒数を表示します。</p>
+            <h2>値がない要素を含む配列（<code>int?[]</code> など）</h2>
+            <p class="panel-sub">ApexPack は、あり・なしの印と、ある値だけを書きます。MemoryPack は、ない値の場所も書きます。横は 1 件の大きさ、縦は null の割合です。<span id="nullable-condition"></span></p>
           </div>
           <div class="segmented" id="nullable-metric-tabs">
-            <button type="button" class="seg-btn active" data-nm="bytesSaved">サイズ削減率 (%)</button>
-            <button type="button" class="seg-btn" data-nm="serRatio">書込速度比 (×)</button>
-            <button type="button" class="seg-btn" data-nm="desRatio">読込速度比 (×)</button>
+            <button type="button" class="seg-btn active" data-nm="bytesSaved">小さくなった割合 (%)</button>
+            <button type="button" class="seg-btn" data-nm="serialize">書き込みの速さ (×)</button>
+            <button type="button" class="seg-btn" data-nm="deserialize">読み込みの速さ (×)</button>
           </div>
         </div>
         <div id="nullable-legend" class="legend" style="margin-bottom: 10px;"></div>
@@ -154,12 +178,18 @@
       </section>
 
       <section class="panel" id="how-the-benchmarks-were-run">
-        <h2>測定条件と再計測</h2>
+        <h2>測り方と、測り直し方</h2>
         <p class="prose-note">
-          同じ Windows x64 マシン（Intel Core i7-14700F）および Release ビルドを用い、MemoryPack 1.22.0 と比較計測しています。処理時間は両ライブラリを交互に実行した 11 ラウンドの中央値、割り当て量はウォームアップ後 64 回の平均値です。通常バッチは 1 プロセスあたり最大 8 件（GC ヒープ上限 384 MiB）、1,000 ノードのグラフ系は単独プロセス（ヒープ上限 1 GiB / <code>DOTNET_GCConserveMemory=9</code>）で分離計測しています。
+          同じ Windows x64 マシン（Intel Core i7-14700F）および Release ビルドを用い、MemoryPack 1.22.0 と比較計測しています。1 プロセスで 1 件だけを計測し、両ライブラリを交互に 11 ラウンド実行した中央値を 1 回分とします。割り当て量はウォームアップ後 64 回の平均値です。GC はサーバー用で、ヒープの上限は設けていません。ただし 1,000 ノードのグラフ系は、上限 1 GiB と <code>DOTNET_GCConserveMemory=9</code> を指定しています。出力が 64 KiB 以上の項目は、計測の直前に毎回 GC を実行します。i7-14700F では P コアだけを使います。
+        </p>
+        <p class="prose-note">
+          全項目を 6 プロセスで計測し、書き込みか読み込みの倍率が 1/1.08～1.08 倍に入るか、判定がつかない項目は、速い側も遅い側も同じく 20 プロセスまで増やします。表示する時間は、プロセスごとの時間の中央値です。倍率はプロセスごとの比の中央値なので、表示した時間どうしの割り算とは少し違うことがあります。判定は倍率の 95% 信頼区間で決めます。区間が等倍をまたがず、倍率が 1.03 倍以上なら「速い」、1/1.03 倍以下なら「遅い」です。区間全体が 1/1.03～1.03 倍に収まれば「差なし」、どれにも当たらなければ「判定できず」です。グラフの改善率（%）は時間の短縮率なので、倍率の差とは少し違います。
         </p>
         <pre class="code-block"><code># Windows 実測データの再計測（.NET 9 / 10 / 11）と CSV / JSON 更新
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Collect-WindowsBenchmarks.ps1</code></pre>
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Collect-WindowsBenchmarks.ps1
+
+# 値がない要素を含む配列の表だけを測り直す（.NET 11）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Collect-WindowsBenchmarks.ps1 -NullableArrays</code></pre>
       </section>
     </section>
 
@@ -195,7 +225,7 @@ Restored: 10, null, 30, 40</code></pre>
       <section class="panel">
         <h2 id="own-types">独自の型を扱う（ソース生成）</h2>
         <p class="prose-note">
-          利用側のプロジェクトで <code>ApexPack.Core</code> を参照し、<code>ApexPack.Generator</code> をソース生成器（<code>OutputItemType="Analyzer" ReferenceOutputAssembly="false"</code>）として追加します。対象の型を <code>partial</code> にし、<code>[Packable]</code> 属性を付けてください。詳細は <a href="api/index.html">API リファレンス</a> と <a href="WireFormat.html">ワイヤ形式仕様</a> を参照してください。
+          利用側のプロジェクトで <code>ApexPack.Core</code> を参照し、<code>ApexPack.Generator</code> をソース生成器（<code>OutputItemType="Analyzer" ReferenceOutputAssembly="false"</code>）として追加します。2 つのパッケージは <a href="https://github.com/AloneCraft/ApexPack/releases/latest">GitHub Releases</a> からダウンロードできます。対象の型を <code>partial</code> にし、<code>[Packable]</code> 属性を付けてください。詳細は <a href="api/index.html">API リファレンス</a> と <a href="WireFormat.html">保存形式の仕様</a> を参照してください。
         </p>
         <pre class="code-block"><code>using ApexPack;
 
@@ -210,16 +240,10 @@ Reading? restored = Serializer.Deserialize&lt;Reading&gt;(bytes);</code></pre>
       </section>
 
       <section class="panel">
-        <h2>MemoryPack 互換層・CI リリース・ローカル確認</h2>
+        <h2>MemoryPack から移る</h2>
         <p class="prose-note">
-          既存の <code>[MemoryPackable]</code> モデルをそのまま ApexPack 上で動かすための互換層 <code>ApexPack.MemoryPackCompat</code> を同梱しています（非対応機能は <code>FeatureNotSupportedException</code> を送出します）。ビルド済みパッケージおよび ZIP は CI/CD（<code>vMAJOR.MINOR.PATCH</code> タグプッシュ）により <a href="https://github.com/AloneCraft/ApexPack/releases/latest">GitHub Releases</a> へ自動公開されます。
+          <code>[MemoryPackable]</code> を付けた型を ApexPack で動かすための <code>ApexPack.MemoryPackCompat</code> があります。対応していない機能を使うと、<code>FeatureNotSupportedException</code> で止まります。<strong>保存の形式は違うので、MemoryPack で保存したデータは読めません。</strong>配布パッケージには含まれないので、リポジトリの <code>src/ApexPack.MemoryPackCompat</code> を参照してください。
         </p>
-        <pre class="code-block"><code># ローカルで GitHub Pages（統合チャート + 静的 WASM 体験版）を起動
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-GitHubPages.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Serve-GitHubPages.ps1 -OpenBrowser
-
-# NuGet パッケージ検証（.NET 11 SDK / .NET 9・10 ランタイム / PowerShell 7.4+）
-pwsh -File tools/Test-NuGetPackages.ps1 -Version 0.0.0-local -OutputDirectory artifacts/ci/packages</code></pre>
       </section>
     </section>
 
@@ -227,7 +251,7 @@ pwsh -File tools/Test-NuGetPackages.ps1 -Version 0.0.0-local -OutputDirectory ar
     <section id="panel-demo" class="tab-panel" hidden>
       <div class="notice-banner notice-banner-light">
         <div>
-          <strong>注意:</strong> 以下は静的 HTML / WebAssembly 版の <code>ApexPack.BenchmarkGui</code>（動作確認用）です。ブラウザー（WebAssembly）上で動作するため、<strong>実行速度はネイティブ Windows/.NET 実行の参考になりません</strong>。速度・サイズの比較は「ベンチマーク比較チャート」タブの実測データをご参照ください。
+          <strong>注意:</strong> 以下は動作を確かめるための体験版です。ブラウザーの中で動くので、<strong>速さの参考にはなりません</strong>。速さは「速さと大きさの測定結果」を見てください。
         </div>
         <a class="open-external-btn" href="demo/" target="_blank" rel="noopener">新しいタブで開く (./demo/)</a>
       </div>

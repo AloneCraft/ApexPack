@@ -38,9 +38,17 @@ public static class Program
 {
     public static void Main(string[] args)
     {
+        // null 許容配列の条件表を対象にする。--verify / --json の前に付ける。
+        var catalog = BenchmarkCatalog.Standard;
+        if (args.Length > 0 && args[0] == "--nullable-arrays")
+        {
+            catalog = BenchmarkCatalog.NullableArrays;
+            args = args[1..];
+        }
+
         if (args.Length > 0 && args[0] == "--verify")
         {
-            var results = BenchmarkRunner.VerifyPayloads();
+            var results = BenchmarkRunner.VerifyPayloads(catalog: catalog);
             var failed = results.Where(static r => !r.Metrics.RoundtripVerified).ToArray();
             Console.WriteLine($".NET {Environment.Version}: {results.Count - failed.Length}/{results.Count} round-trip verifications passed.");
             foreach (var result in failed) Console.Error.WriteLine(result.Descriptor.Id);
@@ -100,7 +108,8 @@ public static class Program
                 BenchmarkProfile.Accurate,
                 onStarting: null,
                 onCompleted: ReportCompleted,
-                range: range);
+                range: range,
+                catalog: catalog);
 
             Console.WriteLine();
             Console.WriteLine("==========================================================================");

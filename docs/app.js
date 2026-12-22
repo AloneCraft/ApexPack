@@ -2,7 +2,7 @@
   "use strict";
 
   const DATA_URL = "data/windows-benchmarks.json";
-  const NULLABLE_CSV_URL = "data/nullable-array-benchmarks.csv";
+  const NULLABLE_URL = "data/nullable-array-benchmarks.json";
   const CATEGORIES = ["All", "Tier 1", "Tier 2", "Tier 3", "Shape", "Collection", "Graph", "Nullability"];
   const CATEGORY_LABELS = {
     "All": "すべて",
@@ -15,9 +15,17 @@
     "Nullability": "Null 許容参照"
   };
 
+  // 判定は収集時に tools/BenchmarkStatistics.ps1 が決める。ここでは表示だけを受け持つ。
+  const VERDICTS = {
+    Faster: { label: "速い", color: "var(--apex)" },
+    Same: { label: "差なし", color: "var(--parity)" },
+    Inconclusive: { label: "判定できず", color: "var(--undecided)" },
+    Slower: { label: "遅い", color: "var(--mp)" }
+  };
+
   const state = {
     data: null,
-    nullableRows: [],
+    nullable: null,
     nullableMetric: "bytesSaved",
     runtimeKey: "net11.0",
     metric: "write",
@@ -66,6 +74,39 @@
     return ((mp - apex) / mp) * 100;
   }
 
+  // 選択中の指標の改善率と判定。処理時間は判定と同じ比(同じプロセス内の比の中央値)から求める。
+  function getComparison(s, metric) {
+    const pair = getMetricPair(s, metric);
+    const timed = {
+      write: [s.serializeSpeedup, s.serializeSpeedupLow, s.serializeSpeedupHigh, s.serializeVerdict],
+      read: [s.deserializeSpeedup, s.deserializeSpeedupLow, s.deserializeSpeedupHigh, s.deserializeVerdict]
+    }[metric];
+    if (!timed) {
+      const adv = advantagePct(pair.apex, pair.mp);
+      return { pair, adv, interval: "", color: adv === 0 ? "var(--parity)" : adv > 0 ? "var(--apex)" : "var(--mp)" };
+    }
+    const [mid, low, high, verdict] = timed;
+    const pct = (speedup) => (1 - 1 / speedup) * 100;
+    return {
+      pair,
+      adv: pct(mid),
+      interval: `${fmtPct(pct(low))}～${fmtPct(pct(high))}`,
+      verdict: VERDICTS[verdict],
+      color: VERDICTS[verdict].color
+    };
+  }
+
+  function fmtPct(value) {
+    const text = value.toFixed(1);
+    return `${Number(text) > 0 ? "+" : ""}${Number(text) === 0 ? "0.0" : text}%`;
+  }
+
+  function verdictLegendHtml() {
+    return Object.values(VERDICTS).map((v) =>
+      `<span class="legend-item"><i class="swatch" style="background:${v.color}"></i>${v.label}</span>`
+    ).join("");
+  }
+
   function speedupRatio(apex, mp) {
     if (apex <= 0 && mp <= 0) return 1;
     if (apex <= 0) return 1;
@@ -100,21 +141,27 @@
   function scenarioOverlayHtml(s, titlePrefix) {
     const title = titlePrefix ? `${titlePrefix}: ${s.name}` : s.name;
     const sizeSave = ((s.mpBytes - s.apexBytes) / Math.max(1, s.mpBytes)) * 100;
+    const write = getComparison(s, "write");
+    const read = getComparison(s, "read");
     return `
       <div class="tooltip-title">${escHtml(title)}</div>
       <div class="tooltip-grid">
         <span class="tooltip-k">書き込み (Apex / MP):</span>
         <span class="tooltip-v">${escHtml(fmtNs(s.apexSerializeNs))} / ${escHtml(fmtNs(s.mpSerializeNs))} (${s.serializeSpeedup.toFixed(2)}×)</span>
+        <span class="tooltip-k">書き込みの判定 / 95%区間:</span>
+        <span class="tooltip-v">${write.verdict.label} / ${write.interval}</span>
         <span class="tooltip-k">読み込み (Apex / MP):</span>
         <span class="tooltip-v">${escHtml(fmtNs(s.apexDeserializeNs))} / ${escHtml(fmtNs(s.mpDeserializeNs))} (${s.deserializeSpeedup.toFixed(2)}×)</span>
+        <span class="tooltip-k">読み込みの判定 / 95%区間:</span>
+        <span class="tooltip-v">${read.verdict.label} / ${read.interval}</span>
         <span class="tooltip-k">出力サイズ (Apex / MP):</span>
         <span class="tooltip-v">${s.apexBytes.toLocaleString("en-US")} B / ${s.mpBytes.toLocaleString("en-US")} B (${sizeSave >= 0 ? "-" : "+"}${Math.abs(sizeSave).toFixed(1)}%)</span>
         <span class="tooltip-k">書込割当 (Apex / MP):</span>
         <span class="tooltip-v">${escHtml(fmtBytes(s.apexSerializeAllocBytes))} / ${escHtml(fmtBytes(s.mpSerializeAllocBytes))}</span>
         <span class="tooltip-k">読込割当 (Apex / MP):</span>
         <span class="tooltip-v">${escHtml(fmtBytes(s.apexDeserializeAllocBytes))} / ${escHtml(fmtBytes(s.mpDeserializeAllocBytes))}</span>
-        <span class="tooltip-k">判定 / 検証:</span>
-        <span class="tooltip-v">${escHtml(s.outcome)} (${s.verified ? "往復一致" : "不一致"})</span>
+        <span class="tooltip-k">測定回数 / 検証:</span>
+        <span class="tooltip-v">${s.processes} プロセス / ${s.verified ? "往復一致" : "不一致"}</span>
       </div>
     `;
   }
@@ -199,19 +246,12 @@
     $("kpi-size-note").textContent = `${fmtBytes(totalApexB)} / ${fmtBytes(totalMpB)}`;
 
     $("kpi-verified").textContent = `${rt.verifiedCount} / ${rt.scenarioCount} 合格`;
-    const o = rt.outcomes || {};
-    const total = Math.max(1, rt.scenarioCount);
-    const segs = [
-      { key: "Dominant", color: "var(--dominant)", label: "圧勝" },
-      { key: "Win", color: "var(--win)", label: "優位" },
-      { key: "Parity", color: "var(--parity)", label: "拮抗" },
-      { key: "Weakness", color: "var(--weakness)", label: "劣位" }
-    ];
-    $("outcome-bar").innerHTML = segs.map((s) => {
-      const n = o[s.key] || 0;
-      return `<div style="width:${(n / total) * 100}%;background:${s.color}" title="${s.label}: ${n}"></div>`;
-    }).join("");
-    $("kpi-outcome-note").textContent = segs.map((s) => `${s.label} ${o[s.key] || 0}`).join(" / ");
+    const total = Object.values(rt.verdicts).reduce((a, n) => a + n, 0);
+    $("outcome-bar").innerHTML = Object.entries(VERDICTS).map(([key, v]) =>
+      `<div style="width:${(rt.verdicts[key] / total) * 100}%;background:${v.color}" title="${v.label}: ${rt.verdicts[key]}"></div>`
+    ).join("");
+    $("kpi-outcome-note").textContent =
+      `書込・読込の計 ${total} 件: ` + Object.entries(VERDICTS).map(([key, v]) => `${v.label} ${rt.verdicts[key]}`).join(" / ");
   }
 
   function renderCategorySummaryChart(rt) {
@@ -294,7 +334,7 @@
       el.addEventListener("mousemove", (ev) => {
         const sizePct = ((g.mpB - g.apexB) / Math.max(1, g.mpB)) * 100;
         showTooltip(ev, `
-          <div class="tooltip-title">${escHtml(g.label)} (${g.count} シナリオ)</div>
+          <div class="tooltip-title">${escHtml(g.label)} (${g.count} 項目)</div>
           <div class="tooltip-grid">
             <span class="tooltip-k">書込倍率 / 平均時間:</span>
             <span class="tooltip-v">${g.writeX.toFixed(2)}× (${escHtml(fmtNs(g.avgApexW))} / ${escHtml(fmtNs(g.avgMpW))})</span>
@@ -318,17 +358,9 @@
     });
 
     if (state.sort === "apex-best") {
-      list = [...list].sort((a, b) => {
-        const pa = getMetricPair(a, state.metric);
-        const pb = getMetricPair(b, state.metric);
-        return advantagePct(pb.apex, pb.mp) - advantagePct(pa.apex, pa.mp);
-      });
+      list = [...list].sort((a, b) => getComparison(b, state.metric).adv - getComparison(a, state.metric).adv);
     } else if (state.sort === "mp-best") {
-      list = [...list].sort((a, b) => {
-        const pa = getMetricPair(a, state.metric);
-        const pb = getMetricPair(b, state.metric);
-        return advantagePct(pa.apex, pa.mp) - advantagePct(pb.apex, pb.mp);
-      });
+      list = [...list].sort((a, b) => getComparison(a, state.metric).adv - getComparison(b, state.metric).adv);
     } else if (state.sort === "size-best") {
       list = [...list].sort((a, b) => a.sizeRatio - b.sizeRatio);
     }
@@ -364,7 +396,7 @@
   function renderScenarioChartSingle(rt, items) {
     const host = $("scenario-chart");
     if (!items.length) {
-      host.innerHTML = `<div class="empty-state">条件に一致するシナリオがありません。</div>`;
+      host.innerHTML = `<div class="empty-state">条件に合う項目がありません。</div>`;
       return;
     }
 
@@ -374,7 +406,9 @@
     const plotW = width - leftW - rightPad;
 
     if (state.mode === "advantage") {
-      $("scenario-legend").innerHTML = `
+      $("scenario-legend").innerHTML = getComparison(items[0], state.metric).verdict
+        ? verdictLegendHtml()
+        : `
         <span class="legend-item"><i class="swatch swatch-apex"></i>正 (+%): ApexPack 優位</span>
         <span class="legend-item"><i class="swatch swatch-mp"></i>負 (-%): MemoryPack 優位</span>
       `;
@@ -394,16 +428,14 @@
 
       items.forEach((s, idx) => {
         const y = topPad + idx * rowH;
-        const p = getMetricPair(s, state.metric);
-        const adv = advantagePct(p.apex, p.mp);
+        const { pair: p, adv, verdict, color: fill } = getComparison(s, state.metric);
         if (idx % 2 === 1) svg += `<rect x="0" y="${y}" width="${width}" height="${rowH}" fill="#f8fafc" />`;
         svg += `<text x="${leftW - 10}" y="${y + 17}" text-anchor="end" font-size="12" fill="#0f172a">${escHtml(s.name)}</text>`;
 
         const xVal = xOf(adv);
         const bx = Math.min(midX, xVal);
         const bw = Math.max(1.5, Math.abs(xVal - midX));
-        const fill = adv >= 0 ? (adv >= 20 ? "var(--apex)" : "var(--read)") : "var(--mp)";
-        const pctStr = (adv >= 0 ? "+" : "") + adv.toFixed(1) + "%";
+        const pctStr = fmtPct(adv) + (verdict ? ` ${verdict.label}` : "");
         const valStr = `${fmtMetric(state.metric, p.apex)} / ${fmtMetric(state.metric, p.mp)}`;
         const labelText = `${pctStr} (${valStr})`;
         const estLabelW = labelText.length * 6.5;
@@ -474,10 +506,13 @@
 
     $("scenario-legend").innerHTML = runtimes.map((r, i) =>
       `<span class="legend-item"><i class="swatch" style="background:${colors[i % colors.length]}"></i>.NET ${escHtml(r.runtimeVersion.split(".")[0])}</span>`
-    ).join("") + `<span class="legend-item"><i class="swatch swatch-mp"></i>負: MemoryPack 優位</span>`;
+    ).join("") + `
+      <span class="legend-item"><i class="swatch" style="background:var(--parity)"></i>差なし</span>
+      <span class="legend-item"><i class="swatch" style="background:var(--undecided)"></i>判定できず</span>
+      <span class="legend-item"><i class="swatch swatch-mp"></i>MemoryPack 優位</span>`;
 
     if (!items.length) {
-      host.innerHTML = `<div class="empty-state">条件に一致するシナリオがありません。</div>`;
+      host.innerHTML = `<div class="empty-state">条件に合う項目がありません。</div>`;
       return;
     }
 
@@ -507,13 +542,13 @@
       runtimes.forEach((r, ri) => {
         const s = maps[ri].get(base.id);
         if (!s) return;
-        const p = getMetricPair(s, state.metric);
-        const adv = advantagePct(p.apex, p.mp);
+        const { adv, verdict, color } = getComparison(s, state.metric);
         const xVal = xOf(adv);
         const bx = Math.min(midX, xVal);
         const bw = Math.max(1.5, Math.abs(xVal - midX));
         const dy = 5 + ri * 10;
-        const col = adv >= 0 ? colors[ri % colors.length] : "var(--mp)";
+        const ahead = verdict ? verdict === VERDICTS.Faster : adv > 0;
+        const col = ahead ? colors[ri % colors.length] : color;
         svg += `<rect class="tip-cmp" data-ri="${ri}" data-id="${escHtml(s.id)}" x="${bx}" y="${y + dy}" width="${bw}" height="8" rx="2" fill="${col}" />`;
       });
     });
@@ -543,28 +578,33 @@
   }
 
   function renderNullableHeatmap() {
-    const rows = state.nullableRows.filter((r) => Number(r.Count) === 1000);
     const host = $("nullable-chart");
-    if (!rows.length) {
-      host.innerHTML = `<div class="empty-state">Nullable 配列データを読み込めませんでした。</div>`;
+    if (!state.nullable) {
+      host.innerHTML = `<div class="empty-state">測定データを読み込めませんでした。</div>`;
       return;
     }
 
-    const sizes = [...new Set(rows.map((r) => Number(r.ValueBytes)))].sort((a, b) => a - b);
-    const nullPcts = [...new Set(rows.map((r) => Number(r.NullPercent)))].sort((a, b) => a - b);
-    const byKey = new Map(rows.map((r) => [`${Number(r.ValueBytes)}_${Number(r.NullPercent)}`, r]));
+    // 識別子は NullableArray_{1 件のバイト数}_{1,000 件中の null の件数}。
+    const rt = state.nullable.runtimes[0];
+    const env = state.nullable.environment;
+    const byKey = new Map(rt.scenarios.map((s) => [s.id.replace("NullableArray_", ""), s]));
+    const parts = rt.scenarios.map((s) => s.id.split("_").map(Number));
+    const sizes = [...new Set(parts.map((x) => x[1]))].sort((a, b) => a - b);
+    const nullCounts = [...new Set(parts.map((x) => x[2]))].sort((a, b) => a - b);
+    $("nullable-condition").textContent =
+      `1,000 件の配列を、.NET ${rt.runtimeVersion} の Windows で ${env.initialRuns}～${env.closeRuns} 回測った中央値です（${state.nullable.generatedUtc.slice(0, 10)}）。`;
 
     const mode = state.nullableMetric;
     if (mode === "bytesSaved") {
       $("nullable-legend").innerHTML = `
-        <span class="legend-item"><i class="swatch" style="background:#bae6fd"></i>小削減 (0〜30%)</span>
-        <span class="legend-item"><i class="swatch" style="background:#0284c7"></i>中〜大削減 (30〜90%+)</span>
-        <span>正の値ほど ApexPack の出力バイト数が小さい</span>
+        <span class="legend-item"><i class="swatch" style="background:#bae6fd"></i>少し小さい（30% まで）</span>
+        <span class="legend-item"><i class="swatch" style="background:#0284c7"></i>大幅に小さい（30% より上）</span>
+        <span>数が大きいほど ApexPack の出力が小さい</span>
       `;
     } else {
       $("nullable-legend").innerHTML = `
-        <span class="legend-item"><i class="swatch swatch-apex"></i>1.0× 超: ApexPack が高速</span>
-        <span class="legend-item"><i class="swatch swatch-mp"></i>1.0× 未満: MemoryPack が高速</span>
+        <span class="legend-item"><i class="swatch swatch-apex"></i>1.0× より上: ApexPack が速い</span>
+        <span class="legend-item"><i class="swatch swatch-mp"></i>1.0× より下: MemoryPack が速い</span>
         <span>速度比 = MemoryPack 時間 ÷ ApexPack 時間</span>
       `;
     }
@@ -574,16 +614,16 @@
     const leftW = 110;
     const topPad = 30;
     const width = leftW + sizes.length * cellW + 20;
-    const height = topPad + nullPcts.length * cellH + 14;
+    const height = topPad + nullCounts.length * cellH + 14;
 
     let svg = `<svg viewBox="0 0 ${width} ${height}">`;
     sizes.forEach((sz, ci) => {
       svg += `<text x="${leftW + ci * cellW + cellW / 2}" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${sz} B</text>`;
     });
 
-    nullPcts.forEach((np, ri) => {
+    nullCounts.forEach((np, ri) => {
       const y = topPad + ri * cellH;
-      svg += `<text x="${leftW - 10}" y="${y + 24}" text-anchor="end" font-size="12" font-weight="600" fill="#0f172a">Null ${np}%</text>`;
+      svg += `<text x="${leftW - 10}" y="${y + 24}" text-anchor="end" font-size="12" font-weight="600" fill="#0f172a">null ${np / 10}%</text>`;
 
       sizes.forEach((sz, ci) => {
         const x = leftW + ci * cellW;
@@ -592,7 +632,7 @@
 
         let val, text, bg, fg;
         if (mode === "bytesSaved") {
-          val = Number(r.BytesSavedPercent);
+          val = (1 - r.apexBytes / r.mpBytes) * 100;
           text = `${val.toFixed(0)}%`;
           const t = Math.max(0, Math.min(1, val / 90));
           const rCol = Math.round(224 - t * 222);
@@ -601,7 +641,7 @@
           bg = `rgb(${rCol},${gCol},${bCol})`;
           fg = t > 0.45 ? "#ffffff" : "#0f172a";
         } else {
-          val = Number(mode === "serRatio" ? r.SerializeRatio : r.DeserializeRatio);
+          val = r[`${mode}Speedup`];
           text = `${val.toFixed(2)}×`;
           if (val >= 1.0) {
             const t = Math.min(1, Math.log2(val) / 2.8);
@@ -628,14 +668,14 @@
       if (!r) return;
       el.addEventListener("mousemove", (ev) => {
         showTooltip(ev, `
-          <div class="tooltip-title">要素 ${r.ValueBytes} B × Null ${r.NullLabel} (1,000 要素)</div>
+          <div class="tooltip-title">1 件 ${el.dataset.sz} バイト、null ${el.dataset.np / 10}%</div>
           <div class="tooltip-grid">
-            <span class="tooltip-k">出力サイズ (Apex / MP):</span>
-            <span class="tooltip-v">${Number(r.ApexWireBytes).toLocaleString("en-US")} B / ${Number(r.MemoryWireBytes).toLocaleString("en-US")} B (-${Number(r.BytesSavedPercent).toFixed(1)}%)</span>
+            <span class="tooltip-k">大きさ (Apex / MP):</span>
+            <span class="tooltip-v">${r.apexBytes.toLocaleString("en-US")} B / ${r.mpBytes.toLocaleString("en-US")} B</span>
             <span class="tooltip-k">書き込み (Apex / MP):</span>
-            <span class="tooltip-v">${escHtml(fmtNs(Number(r.ApexSerializeNs)))} / ${escHtml(fmtNs(Number(r.MemorySerializeNs)))} (${Number(r.SerializeRatio).toFixed(2)}×)</span>
+            <span class="tooltip-v">${escHtml(fmtNs(r.apexSerializeNs))} / ${escHtml(fmtNs(r.mpSerializeNs))}（${VERDICTS[r.serializeVerdict].label}）</span>
             <span class="tooltip-k">読み込み (Apex / MP):</span>
-            <span class="tooltip-v">${escHtml(fmtNs(Number(r.ApexDeserializeNs)))} / ${escHtml(fmtNs(Number(r.MemoryDeserializeNs)))} (${Number(r.DeserializeRatio).toFixed(2)}×)</span>
+            <span class="tooltip-v">${escHtml(fmtNs(r.apexDeserializeNs))} / ${escHtml(fmtNs(r.mpDeserializeNs))}（${VERDICTS[r.deserializeVerdict].label}）</span>
           </div>
         `);
       });
@@ -732,18 +772,6 @@
     });
   }
 
-  function parseCsv(text) {
-    const lines = text.trim().split(/\r?\n/);
-    if (lines.length < 2) return [];
-    const headers = lines[0].split(",");
-    return lines.slice(1).map((line) => {
-      const cols = line.split(",");
-      const obj = {};
-      headers.forEach((h, i) => { obj[h] = cols[i]; });
-      return obj;
-    });
-  }
-
   async function init() {
     wireControls();
     renderCategoryChips();
@@ -756,12 +784,12 @@
     try {
       const [benchRes, nullRes] = await Promise.all([
         fetch(DATA_URL, { cache: "no-cache" }),
-        fetch(NULLABLE_CSV_URL, { cache: "no-cache" })
+        fetch(NULLABLE_URL, { cache: "no-cache" })
       ]);
       if (!benchRes.ok) throw new Error(`HTTP ${benchRes.status}`);
       state.data = await benchRes.json();
       if (nullRes.ok) {
-        state.nullableRows = parseCsv(await nullRes.text());
+        state.nullable = await nullRes.json();
       }
       const runtimes = state.data.runtimes || [];
       if (runtimes.length) {
@@ -771,7 +799,7 @@
       renderAll();
       renderNullableHeatmap();
     } catch (err) {
-      $("scenario-chart").innerHTML = `<div class="empty-state">ベンチマークデータ (${escHtml(DATA_URL)}) の読み込みに失敗しました: ${escHtml(err.message)}</div>`;
+      $("scenario-chart").innerHTML = `<div class="empty-state">測定データ (${escHtml(DATA_URL)}) を読み込めませんでした: ${escHtml(err.message)}</div>`;
     }
   }
 
