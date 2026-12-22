@@ -9,6 +9,15 @@ Visual Studio と Visual Studio Code の両方で、次の実行対象を選ん�
 | `.NET: Launch BenchmarkGui (Browser)` | `benchmarks/ApexPack.BenchmarkGui` | `net10.0-browserwasm` | Uno Platform (WebAssembly) 版ブラウザー動作確認 GUI（開発サーバー） |
 | `.NET: Launch Benchmarks (Console)` | `benchmarks/ApexPack.Benchmarks` | `net11.0` | コンソールベンチマーク / `--verify` / `--cli` / `--json` |
 | `.NET: Launch GitHub Pages (Static HTML)` | `tools/Build-GitHubPages.ps1` + `tools/Serve-GitHubPages.ps1` | `net10.0-browserwasm` + DocFX | GitHub Pages 公開用静的 HTML（比較チャート＋WASM 体験版）のローカル起動 |
+| `.NET: Sample QuickStart` | `samples/QuickStart` | `net10.0` | サンプル: まず動かす |
+| `.NET: Sample OwnType` | `samples/OwnType` | `net10.0` | サンプル: 自分の型を保存する |
+| `.NET: Sample SaveToFile` | `samples/SaveToFile` | `net10.0` | サンプル: ファイルに保存する |
+| `.NET: Sample MixedTypes` | `samples/MixedTypes` | `net10.0` | サンプル: 種類の違う物をまとめる |
+| `.NET: Sample AddField` | `samples/AddField` | `net10.0` | サンプル: 項目を後から増やす |
+| `.NET: Sample SharedReferences` | `samples/SharedReferences` | `net10.0` | サンプル: 互いを指すデータを保存する |
+| `.NET: Sample UntrustedData` | `samples/UntrustedData` | `net10.0` | サンプル: 他人のデータを安全に読む |
+
+サンプルのコードは `docs/examples` の `.cs` が正本です。`samples` には、それを読み込んで IDE から動かすためのプロジェクトだけを置きます。設定は `samples/Directory.Build.props` にまとめてあります。サンプルを足すときは、同じ名前の `.cs` とプロジェクトを作り、下の「同時に更新するファイル」も直します。Release でも 1 行ずつ止められるように、サンプルだけ最適化を切っています。
 
 ## 必要な SDK・環境
 
@@ -24,6 +33,8 @@ Visual Studio と Visual Studio Code の両方で、次の実行対象を選ん�
 `ApexPack.slnx` を開き、ベンチマークプロジェクトがアンロードされていないことを確認してから、ツールバーの起動メニューで上の名前を選びます。ソリューション エクスプローラーにプロジェクトがアンロード済みと表示されている場合は、起動前に対象プロジェクトを再読み込みします。
 
 Visual Studio 2022 17.11 以降の共有プロファイルはリポジトリ直下の `ApexPack.slnLaunch` にあり、`ApexPack.BenchmarkGui` の Desktop / Browser / GitHub Pages (Static HTML) 切替は `benchmarks/ApexPack.BenchmarkGui/Properties/launchSettings.json` のプロファイル名（`DebugTarget`）で指定しています。
+
+サンプルは、ソリューション エクスプローラーの `samples` で見たいプロジェクトを右クリックし、「スタートアップ プロジェクトに設定」を選んで F5 を押しても動きます。
 
 ### 起動プロファイルが表示されない場合
 
@@ -53,5 +64,7 @@ dotnet run --project benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.cspr
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-GitHubPages.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Serve-GitHubPages.ps1 -OpenBrowser
 ```
+
+## 同時に更新するファイル
 
 プロジェクトの追加・削除・改名、ターゲットフレームワーク、起動名の変更時は、`ApexPack.slnLaunch`、`.vscode/launch.json`、`.vscode/tasks.json`、`AGENTS.md`、`docs/Debugging.md` を同時に更新します。

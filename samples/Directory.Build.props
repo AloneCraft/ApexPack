@@ -1,0 +1,23 @@
+<Project>
+  <Import Project="../Directory.Build.props" />
+
+  <!--
+    サンプルのコードは docs/examples/*.cs の 1 本だけ。ここには IDE から F5 で動かすためのプロジェクトだけを置く。
+    プロジェクト名と同じ名前の .cs を読み込む。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- .cs の先頭にある「#:」の行は、ファイル 1 本で動かすときの指定。プロジェクトとして組み立てるときは読み飛ばす。 -->
+    <Features>$(Features);FileBasedProgram</Features>
+    <!-- Release でも、1 行ずつ止めて値を見られるようにする。 -->
+    <Optimize>false</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../docs/examples/$(MSBuildProjectName).cs" Link="$(MSBuildProjectName).cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/ApexPack.Core/ApexPack.Core.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/ApexPack.Generator/ApexPack.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

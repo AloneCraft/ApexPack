@@ -46,5 +46,68 @@
         "DebugTarget": "ApexPack.GitHubPages (Static HTML)"
       }
     ]
+  },
+  {
+    "Name": ".NET: Sample QuickStart",
+    "Projects": [
+      {
+        "Path": "samples\\QuickStart\\QuickStart.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample OwnType",
+    "Projects": [
+      {
+        "Path": "samples\\OwnType\\OwnType.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample SaveToFile",
+    "Projects": [
+      {
+        "Path": "samples\\SaveToFile\\SaveToFile.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample MixedTypes",
+    "Projects": [
+      {
+        "Path": "samples\\MixedTypes\\MixedTypes.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample AddField",
+    "Projects": [
+      {
+        "Path": "samples\\AddField\\AddField.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample SharedReferences",
+    "Projects": [
+      {
+        "Path": "samples\\SharedReferences\\SharedReferences.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": ".NET: Sample UntrustedData",
+    "Projects": [
+      {
+        "Path": "samples\\UntrustedData\\UntrustedData.csproj",
+        "Action": "Start"
+      }
+    ]
   }
 ]

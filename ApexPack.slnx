@@ -26,4 +26,13 @@
     <Project Path="benchmarks/ApexPack.Benchmarks/ApexPack.Benchmarks.csproj" />
     <Project Path="benchmarks/ApexPack.RefactoringBenchmarks/ApexPack.RefactoringBenchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/QuickStart/QuickStart.csproj" />
+    <Project Path="samples/OwnType/OwnType.csproj" />
+    <Project Path="samples/SaveToFile/SaveToFile.csproj" />
+    <Project Path="samples/MixedTypes/MixedTypes.csproj" />
+    <Project Path="samples/AddField/AddField.csproj" />
+    <Project Path="samples/SharedReferences/SharedReferences.csproj" />
+    <Project Path="samples/UntrustedData/UntrustedData.csproj" />
+  </Folder>
 </Solution>

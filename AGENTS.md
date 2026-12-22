@@ -5,7 +5,7 @@
 ## IDE のデバッグ起動を揃える不変条件
 
 - Visual Studio と Visual Studio Code の起動メニューに、対応する実行対象を同じ表示名で用意する。
-- 現在の対象は `.NET: Refactoring Benchmarks`、`.NET: Launch BenchmarkGui (Desktop)`、`.NET: Launch BenchmarkGui (Browser)`、`.NET: Launch Benchmarks (Console)`、`.NET: Launch GitHub Pages (Static HTML)` の5つ。選択後に Release 構成で起動できるようにする。
+- 現在の対象は `.NET: Refactoring Benchmarks`、`.NET: Launch BenchmarkGui (Desktop)`、`.NET: Launch BenchmarkGui (Browser)`、`.NET: Launch Benchmarks (Console)`、`.NET: Launch GitHub Pages (Static HTML)` の5つと、サンプルの `.NET: Sample <名前>`（`docs/examples` の `.cs` ごとに1つ。いまは7つ）。選択後に Release 構成で起動できるようにする。
 - 表示名、プロジェクトパス、構成、ターゲットフレームワークを両 IDE で一致させ、IDE 個人設定やマシン固有の絶対パスに依存させない。
 - 実行対象・プロジェクトパス・ターゲットフレームワーク・起動名を変更したときは `ApexPack.slnLaunch`、`.vscode/launch.json`、`.vscode/tasks.json`、[docs/Debugging.md](docs/Debugging.md) を同時に更新し、両 IDE の一覧を照合する。
 

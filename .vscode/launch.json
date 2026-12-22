@@ -48,6 +48,69 @@
             "preLaunchTask": "serve:github-pages",
             "url": "http://localhost:5055/",
             "webRoot": "${workspaceFolder}/docs/_site"
+        },
+        {
+            "name": ".NET: Sample QuickStart",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-QuickStart",
+            "program": "${workspaceFolder}/samples/QuickStart/bin/Release/net10.0/QuickStart.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample OwnType",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-OwnType",
+            "program": "${workspaceFolder}/samples/OwnType/bin/Release/net10.0/OwnType.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample SaveToFile",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-SaveToFile",
+            "program": "${workspaceFolder}/samples/SaveToFile/bin/Release/net10.0/SaveToFile.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample MixedTypes",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-MixedTypes",
+            "program": "${workspaceFolder}/samples/MixedTypes/bin/Release/net10.0/MixedTypes.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample AddField",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-AddField",
+            "program": "${workspaceFolder}/samples/AddField/bin/Release/net10.0/AddField.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample SharedReferences",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-SharedReferences",
+            "program": "${workspaceFolder}/samples/SharedReferences/bin/Release/net10.0/SharedReferences.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": ".NET: Sample UntrustedData",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build:sample-UntrustedData",
+            "program": "${workspaceFolder}/samples/UntrustedData/bin/Release/net10.0/UntrustedData.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
         }
     ]
 }
