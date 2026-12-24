@@ -459,12 +459,14 @@ public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IFormatter<ILooku
         if (count < 0) return null;
         // キーごとの要素列をそのまま束にする(要素ごとのハッシュと中間のリストを作らない)
         var lookup = new Lookup<TKey, TValue>(count);
+        var repeats = default(Lookup<TKey, TValue>.RepeatedElements);
         for (int i = 0; i < count; i++)
         {
             TKey key = FK.Read(ref reader, ref tracker, ref guard);
             var elements = Sequence.ReadArray<TReader, TTracker, TGuard, TValue, FV>(ref reader, ref tracker, ref guard) ?? Array.Empty<TValue>();
-            lookup.Add(key, elements);
+            lookup.Add(key, elements, ref repeats);
         }
+        lookup.AppendRepeated(ref repeats);
         return lookup;
     }
 }
@@ -476,39 +478,64 @@ public readonly struct LookupFormatter<TKey, TValue, FK, FV> : IFormatter<ILooku
 internal sealed class Lookup<TKey, TValue> : ILookup<TKey, TValue>
 {
     private readonly List<Grouping> _groups;
-    // ILookup のキー型は null を許容する。辞書には値型で包んだ非 null のキーを渡す。
-    private readonly Dictionary<ValueTuple<TKey>, Grouping> _map;
-    private Grouping? _nullGroup;
+    // ILookup のキー型は null を許容する。辞書には値型で包んだ非 null のキーを渡す。値は _groups の位置。
+    private readonly Dictionary<ValueTuple<TKey>, int> _map;
+    private int _nullGroup = -1;
 
     public Lookup(int capacity)
     {
         _groups = new List<Grouping>(capacity);
-        _map = new Dictionary<ValueTuple<TKey>, Grouping>(capacity);
+        _map = new Dictionary<ValueTuple<TKey>, int>(capacity);
     }
 
-    public void Add(TKey key, TValue[] elements)
+    /// <summary>グループを足す。既にあるキーの要素は <paramref name="repeats"/> に控え、<see cref="AppendRepeated"/> で結合する。</summary>
+    public void Add(TKey key, TValue[] elements, ref RepeatedElements repeats)
     {
-        Grouping? existing = FindGroup(key);
-        if (existing is not null)
+        int existing = FindGroup(key);
+        if (existing >= 0)
         {
-            existing.Append(elements);
+            if (elements.Length != 0) repeats.Add(existing, elements);
             return;
         }
-        var group = new Grouping(key, elements);
-        if (key is null) _nullGroup = group;
-        else _map.Add(ValueTuple.Create(key), group);
-        _groups.Add(group);
+        if (key is null) _nullGroup = _groups.Count;
+        else _map.Add(ValueTuple.Create(key), _groups.Count);
+        _groups.Add(new Grouping(key, elements));
+    }
+
+    /// <summary>控えた要素を、現れた順に各グループの後ろへ足す。グループごとの配列の確保は 1 回で済む。</summary>
+    public void AppendRepeated(ref RepeatedElements repeats)
+    {
+        var items = repeats.Items;
+        if (items.IsEmpty) return;
+
+        // 最初は足す要素の数、配列を広げた後は次に書く位置
+        int[] rented = ArrayPool<int>.Shared.Rent(_groups.Count);
+        var positions = rented.AsSpan(0, _groups.Count);
+        positions.Clear();
+        foreach (var (group, elements) in items) positions[group] = checked(positions[group] + elements.Length);
+        for (int i = 0; i < positions.Length; i++)
+        {
+            if (positions[i] != 0) positions[i] = _groups[i].Grow(positions[i]);
+        }
+        foreach (var (group, elements) in items)
+        {
+            _groups[group].Set(positions[group], elements);
+            positions[group] += elements.Length;
+        }
+        ArrayPool<int>.Shared.Return(rented);
+        repeats.Release();
     }
 
     public int Count => _groups.Count;
 
     public IEnumerable<TValue> this[TKey key]
-        => FindGroup(key) ?? (IEnumerable<TValue>)Array.Empty<TValue>();
+        => FindGroup(key) is >= 0 and var group ? _groups[group] : Array.Empty<TValue>();
 
-    public bool Contains(TKey key) => FindGroup(key) is not null;
+    public bool Contains(TKey key) => FindGroup(key) >= 0;
 
-    private Grouping? FindGroup(TKey key)
-        => key is null ? _nullGroup : _map.GetValueOrDefault(ValueTuple.Create(key));
+    /// <summary>グループの位置。なければ -1。</summary>
+    private int FindGroup(TKey key)
+        => key is null ? _nullGroup : _map.TryGetValue(ValueTuple.Create(key), out int group) ? group : -1;
 
     public IEnumerator<IGrouping<TKey, TValue>> GetEnumerator()
     {
@@ -516,6 +543,41 @@ internal sealed class Lookup<TKey, TValue> : ILookup<TKey, TValue>
     }
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>
+    /// 2 回目以降に現れたキーの要素列。読み終えるまでグループの位置と組にして控える。
+    /// 控えの配列はプールから借りる。読込の途中で例外が出たときは返さず、GC に任せる。
+    /// </summary>
+    internal struct RepeatedElements
+    {
+        private (int Group, TValue[] Elements)[]? _items;
+        private int _count;
+
+        public readonly ReadOnlySpan<(int Group, TValue[] Elements)> Items => _items.AsSpan(0, _count);
+
+        public void Add(int group, TValue[] elements)
+        {
+            var pool = ArrayPool<(int, TValue[])>.Shared;
+            if (_items is null)
+            {
+                _items = pool.Rent(16);
+            }
+            else if (_count == _items.Length)
+            {
+                var larger = pool.Rent(_count * 2);
+                Items.CopyTo(larger);
+                pool.Return(_items, clearArray: true);
+                _items = larger;
+            }
+            _items[_count++] = (group, elements);
+        }
+
+        public void Release()
+        {
+            if (_items is not null) ArrayPool<(int, TValue[])>.Shared.Return(_items, clearArray: true);
+            this = default;
+        }
+    }
 
     private sealed class Grouping : IGrouping<TKey, TValue>, IList<TValue>, IReadOnlyList<TValue>
     {
@@ -529,13 +591,15 @@ internal sealed class Lookup<TKey, TValue> : ILookup<TKey, TValue>
 
         public TKey Key { get; }
 
-        public void Append(TValue[] more)
+        /// <summary>配列を <paramref name="additional"/> 件広げ、広げた部分の先頭の位置を返す。</summary>
+        public int Grow(int additional)
         {
-            var merged = new TValue[_elements.Length + more.Length];
-            _elements.CopyTo(merged, 0);
-            more.CopyTo(merged, _elements.Length);
-            _elements = merged;
+            int length = _elements.Length;
+            Array.Resize(ref _elements, checked(length + additional));
+            return length;
         }
+
+        public void Set(int index, TValue[] elements) => elements.CopyTo(_elements, index);
 
         public int Count => _elements.Length;
 
