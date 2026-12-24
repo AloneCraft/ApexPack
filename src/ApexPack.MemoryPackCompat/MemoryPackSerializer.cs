@@ -85,7 +85,10 @@ public static class MemoryPackSerializer
         }
     }
 
-    /// <summary>直列化を終えてから書き込み先へ渡す。途中で例外が出たときは、書き込み先に何も書かない。</summary>
+    /// <summary>
+    /// 直列化を終えてから書き込み先へ渡す。途中で例外が出たときは、書き込み先に何も書かない。
+    /// 構造体の書き込み先でも呼び出し元の変数に結果が残る(型引数つきの入口と同じ)。
+    /// </summary>
     public static void Serialize<TBufferWriter>(Type type, in TBufferWriter bufferWriter, object? value, MemoryPackSerializerOptions? options = default)
         where TBufferWriter : IBufferWriter<byte>
     {
@@ -103,7 +106,7 @@ public static class MemoryPackSerializer
                 throw Wrap(e);
             }
             // 書き込み先が投げた例外は包まない
-            chunks.CopyTo(bufferWriter);
+            chunks.CopyTo(ref Unsafe.AsRef(in bufferWriter));
         }
         finally
         {

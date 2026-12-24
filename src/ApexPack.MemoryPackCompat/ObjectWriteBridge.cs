@@ -42,6 +42,9 @@ internal struct PooledChunks : IBufferWriter<byte>, IDisposable
 {
     private const int FirstChunkSize = 16 * 1024;
 
+    // 構造体の書込先へ 1 回に求める大きさの上限(型引数つきの入口が求める最小の大きさと同じ)
+    private const int StructSpanSize = 4096;
+
     private byte[]? _current;
     private int _written;
     private List<(byte[] Array, int Length)>? _full;
@@ -87,16 +90,40 @@ internal struct PooledChunks : IBufferWriter<byte>, IDisposable
     private static void ThrowTooLarge(long required)
         => throw new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes).");
 
-    public readonly void CopyTo(IBufferWriter<byte> destination)
+    /// <summary>溜めた内容を書込先へ渡す。書込先は参照で受け取るので、構造体でも呼び出し元の変数に状態が反映される。</summary>
+    public readonly void CopyTo<TBufferWriter>(ref TBufferWriter destination)
+        where TBufferWriter : IBufferWriter<byte>
     {
         if (_full is not null)
         {
             foreach (var (array, length) in _full)
             {
-                destination.Write(array.AsSpan(0, length));
+                Write(ref destination, array.AsSpan(0, length));
             }
         }
-        destination.Write(_current.AsSpan(0, _written));
+        Write(ref destination, _current.AsSpan(0, _written));
+    }
+
+    private static void Write<TBufferWriter>(ref TBufferWriter destination, ReadOnlySpan<byte> source)
+        where TBufferWriter : IBufferWriter<byte>
+    {
+        if (!typeof(TBufferWriter).IsValueType)
+        {
+            destination.Write(source);
+            return;
+        }
+
+        // 拡張メソッドの Write は構造体を箱詰めして複製に書くので、呼び出し元の変数が変わらない。ここでは参照のまま書く
+        do
+        {
+            var span = destination.GetSpan(Math.Min(source.Length, StructSpanSize));
+            if (span.IsEmpty && !source.IsEmpty) throw new ArgumentOutOfRangeException(nameof(destination));
+            int length = Math.Min(span.Length, source.Length);
+            source[..length].CopyTo(span);
+            destination.Advance(length);
+            source = source[length..];
+        }
+        while (!source.IsEmpty);
     }
 
     public void Dispose()

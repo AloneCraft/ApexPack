@@ -174,6 +174,31 @@ public class MemoryPackCompatBufferTests
         var wrapper = new StructWriter(inner);
         MemoryPackSerializer.Serialize(type, wrapper, value);
         Assert.Equal(expected, inner.WrittenSpan.ToArray());
+
+        // 自分のフィールドで状態を持つ構造体は、続けて書いても前の内容の後ろへ足す
+        var stateful = new StatefulWriter();
+        MemoryPackSerializer.Serialize(type, stateful, value);
+        MemoryPackSerializer.Serialize(type, stateful, value);
+        Assert.Equal([.. expected, .. expected], stateful.Written.ToArray());
+    }
+
+    [Fact]
+    public void Writer_StructStateMatchesGenericEntry()
+    {
+        var generic = new StatefulWriter();
+        var byType = new StatefulWriter();
+        MemoryPackSerializer.Serialize(generic, Large);
+        MemoryPackSerializer.Serialize(typeof(int[]), byType, Large);
+        Assert.Equal(generic.Written.ToArray(), byType.Written.ToArray());
+
+        // 失敗したときは構造体の状態も変えない
+        Assert.Throws<InvalidCastException>(() => MemoryPackSerializer.Serialize(typeof(int), byType, "text"));
+        FailingValue[] failing = [new(1), new(FailingFormatter.InvalidOperation)];
+        Assert.Throws<MemoryPackSerializationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), byType, failing));
+        Assert.Equal(generic.Written.Length, byType.Written.Length);
+
+        // 1 バイトも渡さない書き込み先では、繰り返し続けずに失敗する
+        Assert.Throws<ArgumentOutOfRangeException>(() => MemoryPackSerializer.Serialize(typeof(int), new EmptyWriter(), 1));
     }
 
     [Fact]
@@ -296,6 +321,32 @@ public class MemoryPackCompatBufferTests
         public void Advance(int count) => inner.Advance(count);
         public Memory<byte> GetMemory(int sizeHint = 0) => inner.GetMemory(sizeHint);
         public Span<byte> GetSpan(int sizeHint = 0) => inner.GetSpan(sizeHint);
+    }
+
+    /// <summary>位置と配列を自分のフィールドに持ち、求められた大きさちょうどの領域を渡す構造体。</summary>
+    private struct StatefulWriter : IBufferWriter<byte>
+    {
+        private byte[]? _buffer;
+        private int _written;
+
+        public readonly ReadOnlySpan<byte> Written => _buffer.AsSpan(0, _written);
+
+        public void Advance(int count) => _written += count;
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            Array.Resize(ref _buffer, _written + sizeHint);
+            return _buffer.AsMemory(_written, sizeHint);
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
+    }
+
+    private struct EmptyWriter : IBufferWriter<byte>
+    {
+        public readonly void Advance(int count) { }
+        public readonly Memory<byte> GetMemory(int sizeHint = 0) => default;
+        public readonly Span<byte> GetSpan(int sizeHint = 0) => default;
     }
 
     private sealed class CountingWriter : IBufferWriter<byte>
