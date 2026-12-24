@@ -11,5 +11,10 @@
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 分割された入力の直接読込などを、公開 API を増やさずに互換層と共有する。 -->
+    <InternalsVisibleTo Include="ApexPack.MemoryPackCompat" />
+  </ItemGroup>
+
   <Import Project="../CollectionMaps.targets" />
 </Project>

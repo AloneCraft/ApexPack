@@ -249,7 +249,7 @@ public static partial class FormatterResolver
     private static Type Element(Type type) => GetFormatterType(type, root: false)!;
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "非 AOT 経路")]
-    private static bool TryGetExactNonNullSize(Type element, out int nonNullSize)
+    internal static bool TryGetExactNonNullSize(Type element, out int nonNullSize)
     {
         if (element.IsClass && IsPackable(element)
             && element.GetMethod("ApexExactSize", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,

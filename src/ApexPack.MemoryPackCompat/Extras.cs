@@ -12,20 +12,22 @@ namespace MemoryPack.Streaming
     /// </summary>
     /// <remarks>
     /// ApexPack の配列は要素型によって形が変わる(null 許容値の配列はビット列など)ため、要素を集めてから配列として書く。
-    /// 逐次に書く(メモリを抑える)性質は持たない。
+    /// 逐次に書く(メモリを抑える)性質は持たない。直列化を終えてから宛先へ 1 回で渡すので、途中で失敗したときは宛先に何も書かれない。
     /// </remarks>
     public static class MemoryPackStreamingSerializer
     {
         public static async ValueTask SerializeAsync<T>(PipeWriter pipeWriter, int count, IEnumerable<T> source, int flushRate = 4096, MemoryPackSerializerOptions? options = default, CancellationToken cancellationToken = default)
         {
-            var bytes = MemoryPackSerializer.Serialize(Collect(count, source), options);
+            var bytes = MemoryPackSerializer.SerializeArrayPooled(Collect(count, source), options, out bool pooled);
             await pipeWriter.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            Return(bytes, pooled);
         }
 
         public static async ValueTask SerializeAsync<T>(Stream stream, int count, IEnumerable<T> source, int flushRate = 4096, MemoryPackSerializerOptions? options = default, CancellationToken cancellationToken = default)
         {
-            var bytes = MemoryPackSerializer.Serialize(Collect(count, source), options);
+            var bytes = MemoryPackSerializer.SerializeArrayPooled(Collect(count, source), options, out bool pooled);
             await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            Return(bytes, pooled);
         }
 
         public static async IAsyncEnumerable<T?> DeserializeAsync<T>(PipeReader pipeReader, int bufferAtLeast = 4096, int readMinimumSize = 8192, MemoryPackSerializerOptions? options = default, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -42,6 +44,12 @@ namespace MemoryPack.Streaming
             await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
             var items = MemoryPackSerializer.Deserialize<T?[]>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options) ?? Array.Empty<T?>();
             foreach (var item in items) yield return item;
+        }
+
+        // 書込が失敗か取消で終わったときは返さない(宛先がまだ配列を読んでいても、別の用途で上書きされないように)
+        private static void Return(ArraySegment<byte> bytes, bool pooled)
+        {
+            if (pooled) ArrayPool<byte>.Shared.Return(bytes.Array!);
         }
 
         private static T[] Collect<T>(int count, IEnumerable<T> source)

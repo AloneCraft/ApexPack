@@ -69,6 +69,23 @@ public static class MemoryPackSerializer
         await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 配列を <see cref="Serialize{T}(in T, MemoryPackSerializerOptions)"/> と同じバイト列で書く。
+    /// <paramref name="pooled"/> が true なら、結果の配列はプールから借りたもの。
+    /// </summary>
+    internal static ArraySegment<byte> SerializeArrayPooled<T>(T[] items, MemoryPackSerializerOptions? options, out bool pooled)
+    {
+        CheckOptions(options);
+        try
+        {
+            return Serializer.SerializeArrayPooled(items, out pooled);
+        }
+        catch (Exception e) when (ShouldWrap(e))
+        {
+            throw Wrap(e);
+        }
+    }
+
     // ---- Type 指定 ----
 
     public static byte[] Serialize(Type type, object? value, MemoryPackSerializerOptions? options = default)
@@ -160,6 +177,11 @@ public static class MemoryPackSerializer
         if (buffer.IsSingleSegment) return Deserialize(buffer.FirstSpan, ref value, options);
         CheckOverwrite(value);
         int length = checked((int)buffer.Length);
+        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), buffer, length, out var array, out int consumed))
+        {
+            value = (T?)(object?)array;
+            return consumed;
+        }
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
         try
         {
@@ -214,10 +236,34 @@ public static class MemoryPackSerializer
     }
 
     public static object? Deserialize(Type type, in ReadOnlySequence<byte> buffer, MemoryPackSerializerOptions? options = default)
-        => buffer.IsSingleSegment ? Deserialize(type, buffer.FirstSpan, options) : Deserialize(type, buffer.ToArray(), options);
+    {
+        object? value = null;
+        Deserialize(type, buffer, ref value, options);
+        return value;
+    }
 
     public static int Deserialize(Type type, in ReadOnlySequence<byte> buffer, ref object? value, MemoryPackSerializerOptions? options = default)
-        => buffer.IsSingleSegment ? Deserialize(type, buffer.FirstSpan, ref value, options) : Deserialize(type, buffer.ToArray(), ref value, options);
+    {
+        if (buffer.IsSingleSegment) return Deserialize(type, buffer.FirstSpan, ref value, options);
+        ArgumentNullException.ThrowIfNull(type);
+        if (!type.IsValueType && value is not null) ApexCompatThrow.Overwrite();
+        int length = checked((int)buffer.Length);
+        if (TryReadSegmentedArray(type, buffer, length, out var array, out int consumed))
+        {
+            value = array;
+            return consumed;
+        }
+        byte[] rented = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            buffer.CopyTo(rented);
+            return Deserialize(type, rented.AsSpan(0, length), ref value, options);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
 
     public static async ValueTask<object?> DeserializeAsync(Type type, Stream stream, MemoryPackSerializerOptions? options = default, CancellationToken cancellationToken = default)
     {
@@ -241,6 +287,20 @@ public static class MemoryPackSerializer
         if (options is { StringEncoding: StringEncoding.Utf16 })
         {
             ApexCompatThrow.Feature(ApexCompatThrow.StringEncodingFeature);
+        }
+    }
+
+    /// <summary>複数セグメントの入力から、標準のスカラー配列を直接読む。対象外なら何も読まずに false。</summary>
+    private static bool TryReadSegmentedArray(Type type, in ReadOnlySequence<byte> buffer, int length, out Array? value, out int consumed)
+    {
+        try
+        {
+            return Serializer.TryReadSegmentedArray(type, buffer, length, out value, out consumed);
+        }
+        // 解放済みのセグメントなど、入力そのものを読めないときの例外は包まない(全体を写してから読むときと同じ)
+        catch (Exception e) when (e is not ObjectDisposedException && ShouldWrap(e))
+        {
+            throw Wrap(e);
         }
     }
 
