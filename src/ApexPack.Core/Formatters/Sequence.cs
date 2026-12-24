@@ -27,7 +27,7 @@ public static class Sequence
         }
 
         writer.WriteCollectionHeader(span.Length);
-        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span))
+        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span, span.Length))
         {
             return;
         }
@@ -52,7 +52,7 @@ public static class Sequence
             CopyFixedOut<T, TFormatter>(ref dst, span, TWriter.IsHostLittleEndian);
             return;
         }
-        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span))
+        if (TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span, span.Length))
         {
             return;
         }
@@ -62,14 +62,84 @@ public static class Sequence
         }
     }
 
+    /// <summary>
+    /// 複数セグメントの列を、1 本の配列へ写さずに書く。バイト列は、つなげた配列を <see cref="WriteSpan"/> で書いた場合と同じ。
+    /// 要素は 1 つずつ独立した形式なので(存在ビットマップを先に書くのは T?[] と List&lt;T?&gt; だけ)、セグメントの境界で分けてよい。
+    /// </summary>
+    internal static void WriteSequence<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped in ReadOnlySequence<T> value, ref TTracker tracker)
+        where TWriter : struct, IPackBufferWriter, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TFormatter : IFormatter<T>
+    {
+        if (!TryGetSegmentedCount(in value, out int count))
+        {
+            // 配列にできない件数や、RunningIndex と中身が食い違う列は、ToArray の例外と結果をそのまま使う
+            WriteSpan<TWriter, TTracker, T, TFormatter>(ref writer, value.ToArray(), ref tracker);
+            return;
+        }
+
+        int remaining = count;
+        int size = TFormatter.FixedSize;
+        if (size >= 0)
+        {
+            // WriteFixedSpan と同じく、領域の確保は全体で 1 回
+            bool le = TWriter.IsHostLittleEndian;
+            int body = checked(count * size);
+            int headerSize = Wire.CompactSize((uint)count + 1);
+            ref byte p = ref writer.GetSpanRef(checked(headerSize + body));
+            Wire.WriteCompact(ref p, (uint)count + 1, le);
+            p = ref Unsafe.Add(ref p, headerSize);
+            foreach (ReadOnlyMemory<T> segment in value)
+            {
+                ReadOnlySpan<T> span = segment.Span;
+                // 数えた後に列が変わっても、確保した領域の外へは書かない
+                if (span.Length > remaining) ThrowCollectionModified();
+                CopyFixedOut<T, TFormatter>(ref p, span, le);
+                p = ref Unsafe.Add(ref p, span.Length * size);
+                remaining -= span.Length;
+            }
+        }
+        else
+        {
+            writer.WriteCollectionHeader(count);
+            foreach (ReadOnlyMemory<T> segment in value)
+            {
+                ReadOnlySpan<T> span = segment.Span;
+                if (span.Length > remaining) ThrowCollectionModified();
+                remaining -= span.Length;
+                if (span.IsEmpty || TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref writer, span, count)) continue;
+                for (int i = 0; i < span.Length; i++)
+                {
+                    TFormatter.Write(ref writer, in span[i], ref tracker);
+                }
+            }
+        }
+        if (remaining != 0) ThrowCollectionModified();
+    }
+
+    /// <summary>件数が配列に収まり、各セグメントの長さの合計とも一致するなら true。</summary>
+    private static bool TryGetSegmentedCount<T>(scoped in ReadOnlySequence<T> value, out int count)
+    {
+        count = 0;
+        long length = value.Length;
+        if ((ulong)length > (ulong)Array.MaxLength) return false;
+        long total = 0;
+        foreach (ReadOnlyMemory<T> segment in value) total += segment.Length;
+        count = (int)length;
+        return total == length;
+    }
+
+    /// <param name="writer">書き込み先。</param>
+    /// <param name="span">書く要素。</param>
+    /// <param name="count">列全体の件数。セグメントに分かれていても、全体が 1 本の場合と同じ経路を選ぶために使う。</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span)
+    private static bool TryWriteBulkElements<TWriter, TTracker, T, TFormatter>(ref TWriter writer, scoped ReadOnlySpan<T> span, int count)
         where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
         where TFormatter : IFormatter<T>
     {
         if (!typeof(T).IsValueType && typeof(TTracker) == typeof(NullReferenceTracker)
-            && TFormatter.ReadsLikeRoot && span.Length > 1)
+            && TFormatter.ReadsLikeRoot && count > 1)
         {
             if (typeof(TWriter) == typeof(BufferWriter))
             {

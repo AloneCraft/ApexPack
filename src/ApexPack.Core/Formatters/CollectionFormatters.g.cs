@@ -139,7 +139,7 @@ public readonly struct ReadOnlySequenceFormatter<T, TF> : IFormatter<ReadOnlySeq
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (value.IsSingleSegment) { Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.FirstSpan, ref tracker); return; }
-        Sequence.WriteSpan<TWriter, TTracker, T, TF>(ref writer, value.ToArray(), ref tracker);
+        Sequence.WriteSequence<TWriter, TTracker, T, TF>(ref writer, in value, ref tracker);
     }
 
     public static ReadOnlySequence<T> Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
