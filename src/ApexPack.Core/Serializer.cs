@@ -562,12 +562,8 @@ public static class Serializer
         }
 
         int length = checked((int)bytes.Length);
-        if (typeof(T) == typeof(int[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<int> or FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>>
-            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(int))
-            return (T)(object)ReadSegmentedArray<int>(bytes, length)!;
-        if (typeof(T) == typeof(byte[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<byte> or FormatterAdapter<byte[]?, ArrayFormatter<byte, ScalarFormatter<byte>>>
-            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(byte))
-            return (T)(object)ReadSegmentedArray<byte>(bytes, length)!;
+        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), bytes, length, out var array))
+            return (T)(object)array!;
 
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
         try
@@ -579,6 +575,39 @@ public static class Serializer
         {
             ArrayPool<byte>.Shared.Return(rented);
         }
+    }
+
+    /// <summary>
+    /// 複数セグメントの入力から、標準のスカラー配列を結果の配列へ直接読む。対象外の型、独自登録、参照追跡、
+    /// ビッグエンディアン機では何も読まずに false(呼び出し側が全体を写して読む)。
+    /// </summary>
+    private static bool TryReadSegmentedArray(Type type, in ReadOnlySequence<byte> bytes, int length, out Array? value)
+    {
+        if (type == typeof(byte[])) return TryReadSegmentedArray<byte>(bytes, length, out value);
+        if (type == typeof(int[])) return TryReadSegmentedArray<int>(bytes, length, out value);
+        if (type == typeof(short[])) return TryReadSegmentedArray<short>(bytes, length, out value);
+        if (type == typeof(ushort[])) return TryReadSegmentedArray<ushort>(bytes, length, out value);
+        if (type == typeof(uint[])) return TryReadSegmentedArray<uint>(bytes, length, out value);
+        if (type == typeof(long[])) return TryReadSegmentedArray<long>(bytes, length, out value);
+        if (type == typeof(ulong[])) return TryReadSegmentedArray<ulong>(bytes, length, out value);
+        if (type == typeof(float[])) return TryReadSegmentedArray<float>(bytes, length, out value);
+        if (type == typeof(double[])) return TryReadSegmentedArray<double>(bytes, length, out value);
+        value = null;
+        return false;
+    }
+
+    private static bool TryReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out Array? value)
+        where TElement : unmanaged
+    {
+        var formatter = FormatterCache<TElement[]?>.Instance;
+        if (formatter is RawScalarArrayRootFormatter<TElement> or FormatterAdapter<TElement[]?, ArrayFormatter<TElement, ScalarFormatter<TElement>>>
+            && formatter.RootRawArrayElementSize == Unsafe.SizeOf<TElement>())
+        {
+            value = ReadSegmentedArray<TElement>(bytes, length);
+            return true;
+        }
+        value = null;
+        return false;
     }
 
     private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length)
