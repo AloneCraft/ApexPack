@@ -32,7 +32,7 @@ namespace MemoryPack.Streaming
         {
             using var buffer = new MemoryStream();
             await pipeReader.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-            var items = MemoryPackSerializer.Deserialize<T?[]>(buffer.ToArray(), options) ?? Array.Empty<T?>();
+            var items = MemoryPackSerializer.Deserialize<T?[]>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options) ?? Array.Empty<T?>();
             foreach (var item in items) yield return item;
         }
 
@@ -40,7 +40,7 @@ namespace MemoryPack.Streaming
         {
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-            var items = MemoryPackSerializer.Deserialize<T?[]>(buffer.ToArray(), options) ?? Array.Empty<T?>();
+            var items = MemoryPackSerializer.Deserialize<T?[]>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options) ?? Array.Empty<T?>();
             foreach (var item in items) yield return item;
         }
 
