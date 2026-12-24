@@ -110,7 +110,7 @@
 | 9 | 09 | 明示的SerializeArray&lt;T&gt;は作業writerに書いてToArrayする。[Core L592](../src/ApexPack.Core/Serializer.cs#L592) | 専用APIと同じformatter・追跡契約を保てる固定幅入力だけ結果へ直書き。null、空、最大長、独自登録時の差を確認。 |
 | 10 | 13・16 | **実装済み（`f21063f`）。** 昇順SortedDictionary&lt;sbyte,int&gt;の読込は、ペア配列をプールから借り、木を構築した後に返す。[昇順辞書 L27](../src/ApexPack.Core/Formatters/SortedDictionaryAscending.cs#L27) | 途中降順と重複では通常経路に戻り、readerの位置を進めない。例外時もペア配列を返す。 |
 | 11 | 08・10 | StringBuilderの一般Writeは全長のchar[]を借りCopyTo。ルートの一部には単一チャンク直接処理がある。[組込み型 L674](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L674) | まず単一チャンクをSpanで書く。複数チャンクでは全体の文字幅を決める走査費を含める。ASCII、Latin-1、末尾だけ幅広文字。 |
-| 12 | 10・14 | **実装済み。** ILookupの読込は、2回目以降に現れたキーの要素列を控えておき、全グループを読み終えてからグループごとに一度だけ結合する。控えの配列はプールから借りて返す。容量を余分に持つ方式は、件数の欄が増えて重複のない入力でもlong・stringのキーで1グループ8 B増えるため採らなかった。[Lookup L506](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L506) | 割当は.NET 9・10・11で同じ。キーlong・値int 1件ずつの同じキー1/2/100回は384 → 384、456 → 456、30,024 → 7,680 B/回。10件ずつ100回は214,792 → 14,480 B/回。重複なし1,000キーは103,112 B/回のまま（intのキーは94,288 B/回に減る）。所要時間は測っていない。回数、nullキー、順序、空の要素列、各メンバー、切断時の例外、安全上限を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
+| 12 | 10・14 | **実装済み。** ILookupの読込は、2回目以降に現れたキーの要素列を控えておき、全グループを読み終えてからグループごとに一度だけ結合する。控えの配列はプールから借りて返す。容量を余分に持つ方式は、件数の欄が増えて重複のない入力でもlong・stringのキーで1グループ8 B増えるため採らなかった。[Lookup L529](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L529) | 割当は.NET 9・10・11で同じ。キーlong・値int 1件ずつの同じキー1/2/100回は384 → 384、456 → 456、30,024 → 7,680 B/回。10件ずつ100回は214,792 → 14,480 B/回。重複なし1,000キーは103,112 B/回のまま（intのキーは94,288 B/回に減る）。所要時間は測っていない。回数、nullキー、順序、空の要素列、各メンバー、切断時の例外、安全上限を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
 | 13 | 10・14 | BitArrayの旧TFM向け読込では中間int[]を確保する。[BitArray L884](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L884) | 結果の長さを維持できる方法で借用または小サイズ経路を比較。0/1/31/32/33ビット、大容量、端数ビットとBCL内のコピー量。 |
 | 14 | 09・18 | APXP並列書込は各チャンクをToArrayし、最終配列へ改めてコピー。[並列 L19](../src/ApexPack.Core/Parallel/ParallelSerializer.cs#L19) | 副作用なく長さが確定する要素だけオフセットを事前計算し、結果配列へ並列書込。チャンク境界、順序、例外、実CPU数とピークB。 |
 | 15 | 17・21 | 動的Unionの複数caseコンストラクターは各caseでAddし、表を都度コピーする。[Union L36](../src/ApexPack.Core/Formatters/DynamicUnionFormatter.cs#L36) | 初期登録を一括構築。1/16/1,024 case、同型の置換、重複タグの検査順、初期割当、作成後の参照解放を比較。 |
@@ -139,7 +139,7 @@
 | 33 | 20 | 生成Unionの型別caseはタグを解決した後もPackableNonNullFormatter経由で読み書きする。[Union生成 L201](../src/ApexPack.Generator/CodeEmitter.cs#L201) | 同一コンパイルの具象生成クラスに、親子メンバーで使った直接呼出しの条件を移す。手書きstatic実装、型引数、外部case、タグと追跡を両方向で確認。 |
 | 34 | 19・02 | SpanのDeserializeは固定長ルートを直接処理するが、out consumed付きはフォーマッタに委譲する。[Core L434](../src/ApexPack.Core/Serializer.cs#L434) | 登録済みの固定長メタデータと矛盾しない場合だけ同じ読込を共有。固定長0、末尾付き、切断、旧登録時の例外・消費長を照合。 |
 | 35 | 08・20 | 標準の文字列ペアで専用のまとめ読みがある一方、可変長要素の書込はWriteElementsの要素ループを通る。[列 L38](../src/ApexPack.Core/Formatters/Sequence.cs#L38) | FullJoinの列挙と切り離し、構築済みタプル配列で短文ペアのまとめ書きを対照測定。片側null、ASCIIからUTF-16への切替、バッファ成長。 |
-| 36 | 17・14 | Lookup.Addは新しい非nullキーについてFindGroupの辞書検索の後に辞書へAddする。[Lookup L486](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L486) | 参照追跡で使った「検索と登録を1回にする」考え方を適用。キーのハッシュ・等値比較の呼出回数や例外が観測できるため、標準の副作用のないキーを先行。重複あり・なし双方を測る。 |
+| 36 | 17・14 | **実装済み（標準のキー型だけ）。** string、整数・浮動小数・bool・char、enum、decimal、Guid、日付・時刻、Int128・UInt128のキーは、GetValueRefOrAddDefaultで検索と登録を1回にまとめる。登録した項目には、例外の出る処理をはさまずに位置を入れる。[Lookup L500](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L500) | 利用者のキー型やnull許容のキーなど、ほかの型は従来どおり検索と登録を分け、ハッシュ計算と等値比較の回数を変えない。割当は候補12の後と同じ。所要時間は測っていない。標準のキー型ごとの検索、nullキー、-0.0とNaN、利用者のキーの呼出回数と例外を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
 
 #### 既存の隔離試作を再利用できる条件
 

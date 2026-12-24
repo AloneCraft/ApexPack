@@ -491,16 +491,39 @@ internal sealed class Lookup<TKey, TValue> : ILookup<TKey, TValue>
     /// <summary>グループを足す。既にあるキーの要素は <paramref name="repeats"/> に控え、<see cref="AppendRepeated"/> で結合する。</summary>
     public void Add(TKey key, TValue[] elements, ref RepeatedElements repeats)
     {
-        int existing = FindGroup(key);
-        if (existing >= 0)
-        {
-            if (elements.Length != 0) repeats.Add(existing, elements);
-            return;
-        }
-        if (key is null) _nullGroup = _groups.Count;
-        else _map.Add(ValueTuple.Create(key), _groups.Count);
-        _groups.Add(new Grouping(key, elements));
+        int existing = FindOrRegister(key, _groups.Count);
+        if (existing < 0) _groups.Add(new Grouping(key, elements));
+        else if (elements.Length != 0) repeats.Add(existing, elements);
     }
+
+    /// <summary>キーがあればグループの位置を返す。なければ <paramref name="next"/> の位置で登録して -1 を返す。</summary>
+    private int FindOrRegister(TKey key, int next)
+    {
+        if (IsStandardKey && key is not null)
+        {
+            // 検索と登録を 1 回で行う。登録した項目には、例外の出る処理をはさまずに位置を入れる
+            ref int slot = ref CollectionsMarshal.GetValueRefOrAddDefault(_map, ValueTuple.Create(key), out bool exists);
+            if (exists) return slot;
+            slot = next;
+            return -1;
+        }
+        int existing = FindGroup(key);
+        if (existing >= 0) return existing;
+        if (key is null) _nullGroup = next;
+        else _map.Add(ValueTuple.Create(key), next);
+        return -1;
+    }
+
+    /// <summary>
+    /// ハッシュ計算と等値比較に副作用がなく、例外も出ない標準のキー型か。
+    /// ほかの型では呼び出しの回数が外から見えるので、検索と登録を分けたままにする。
+    /// </summary>
+    private static bool IsStandardKey
+        => typeof(TKey) == typeof(string) || typeof(TKey).IsPrimitive || typeof(TKey).IsEnum
+        || typeof(TKey) == typeof(decimal) || typeof(TKey) == typeof(Guid)
+        || typeof(TKey) == typeof(DateTime) || typeof(TKey) == typeof(DateTimeOffset) || typeof(TKey) == typeof(TimeSpan)
+        || typeof(TKey) == typeof(DateOnly) || typeof(TKey) == typeof(TimeOnly)
+        || typeof(TKey) == typeof(Int128) || typeof(TKey) == typeof(UInt128);
 
     /// <summary>控えた要素を、現れた順に各グループの後ろへ足す。グループごとの配列の確保は 1 回で済む。</summary>
     public void AppendRepeated(ref RepeatedElements repeats)
