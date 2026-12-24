@@ -93,7 +93,7 @@
 
 前半の手法をCoreの型付き・Type指定・バッファ・Stream・並列API、組込み/生成コレクション、Generatorの解析・出力・登録、MemoryPack互換層に照合した。1行は同じ変更と試験で扱える一群。対象を限定できるよう、現行コードの位置と成立条件を示す。
 
-**1、2、4、5、7、10** は実装済みで、**3** は標準の数値配列まで済んだ。1～5と7は確保バイト数や借用バイト数で効果を確かめ、所要時間は測っていない。互換層で次に取り組む予定としていた2と7は終えた。時間面で優先して調査したいのは **22**。全件測定での後退は再現しているが、単独追試で差が縮む。表に挙げた新しい適用先での高速化率は未測定である。
+**1、2、4、5、7、8、10、12、15、30、31** は実装済みで、**3** は標準の数値配列まで、**36** は標準のキー型まで済んだ。1～5、7、8、12、15、30、31は確保バイト数や借用バイト数で効果を確かめた。これらと36の所要時間は測っていない。互換層で次に取り組む予定としていた2と7は終えた。時間面で優先して調査したいのは **22**。全件測定での後退は再現しているが、単独追試で差が縮む。表に挙げた新しい適用先での高速化率は未測定である。
 
 ### コピー・割り当ての発生箇所を特定できる候補
 
@@ -124,13 +124,13 @@
 | 18 | 15 | ReadOnlyDictionary、IDictionary、IReadOnlyDictionary、ImmutableDictionary、ImmutableSortedDictionary、IImmutableDictionary、FrozenDictionary、PriorityQueueのペア処理。[生成コード L1196](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1196) | 標準intペアの8 B処理を方向別に試す。結果の型、Add時の重複例外、優先度の順序、32/1,024件を検証。 |
 | 19 | 16 | 昇順SortedDictionary/SortedListの型・件数制限外は通常Add。sbyte/intには既に256件の経路がある。[木構築](../src/ApexPack.Core/Formatters/SortedDictionaryAscending.cs) · [SortedList](../src/ApexPack.Core/Formatters/SortedListAscendingInt.cs) | 32件と閾値前後、別の固定幅値から評価。降順・先頭/末尾重複・切断、内部ヘルパー非対応、コールバックを含める。 |
 | 20 | 05 | 短いraw配列、16/128 B要素の直接転送の分岐はTFMごとに異なる。.NET 11の16 B×32書込は対MP +78.20%。[raw配列](../src/ApexPack.Core/Formatters/RawPackableArrayRootFormatter.cs) · [ルート選択](../src/ApexPack.Core/Formatters/FormatterResolver.cs#L81) | .NET 10の勝った実装と通常経路を別TFMで比較。長さ1/32/251/252、AVX無効、配列確保とコピーを分離。 |
-| 21 | 05・12 | 固定幅のList読込。.NET 11では、信頼済みの連続入力でワイヤ形式とメモリ表現が一致する場合、1バイトまたは3バイトの件数ヘッダーと本文全体を確認し、Listの内部Spanに一括コピーする。[ReadList](../src/ApexPack.Core/Formatters/Sequence.cs#L285) | 同じ条件の.NET 9を独立に評価する。32件と1,024件、長さ境界、途中切れ、消費位置、安全上限を比較する。 |
-| 22 | 09・20 | 固定長クラスListの書込。配列には非nullの本文長を使う専用経路がある。ListはSpanで列処理に進む。[配列 L43](../src/ApexPack.Core/Formatters/ExactSizeArrayFormatter.cs#L43) · [列 L38](../src/ApexPack.Core/Formatters/Sequence.cs#L38) | .NET 10の1,024件は全件測定で対MP +171.70%。単独と全件の双方で公開API→要素ループを追う。32件、途中null、独自登録・追跡ありを対照にする。 |
-| 23 | 08 | 信頼済み・追跡なしの標準文字列ペアまとめ読みは.NET 11条件付き。[分岐 L130](../src/ApexPack.Core/Formatters/Sequence.cs#L130) · [コーデック L164](../src/ApexPack.Core/Buffers/StringCodec.cs#L164) | .NET 9/10で同じタプル配列を作って比較。短文・長文・wide・null、ヘッダー境界、途中切れ。 |
+| 21 | 05・12 | 固定幅のList読込。.NET 11では、信頼済みの連続入力でワイヤ形式とメモリ表現が一致する場合、1バイトまたは3バイトの件数ヘッダーと本文全体を確認し、Listの内部Spanに一括コピーする。[ReadList](../src/ApexPack.Core/Formatters/Sequence.cs#L393) | 同じ条件の.NET 9を独立に評価する。32件と1,024件、長さ境界、途中切れ、消費位置、安全上限を比較する。 |
+| 22 | 09・20 | 固定長クラスListの書込。配列には非nullの本文長を使う専用経路がある。ListはSpanで列処理に進む。[配列 L43](../src/ApexPack.Core/Formatters/ExactSizeArrayFormatter.cs#L43) · [列 L18](../src/ApexPack.Core/Formatters/Sequence.cs#L18) | .NET 10の1,024件は全件測定で対MP +171.70%。単独と全件の双方で公開API→要素ループを追う。32件、途中null、独自登録・追跡ありを対照にする。 |
+| 23 | 08 | 信頼済み・追跡なしの標準文字列ペアまとめ読みは.NET 11条件付き。[分岐 L231](../src/ApexPack.Core/Formatters/Sequence.cs#L231) · [コーデック L164](../src/ApexPack.Core/Buffers/StringCodec.cs#L164) | .NET 9/10で同じタプル配列を作って比較。短文・長文・wide・null、ヘッダー境界、途中切れ。 |
 | 24 | 06・07 | nullableのSIMDは配置検査済みの4/8 B値。1/2/16 B等は別の並べ替えが必要。8 BループのJIT適用条件も4 Bと異なる。[NullableVector L41](../src/ApexPack.Core/Formatters/NullableVector.cs#L41) | 要素幅×null率、配列/List、AVX2無効と通常/段階的JIT無効を比較。末尾やSpanの外に触れないこと。 |
 | 25 | 08 | .NET 9と.NET 11以降の4～7文字のLatin-1書込は専用経路を採用済み。読込の短文ベクトル化は別条件。[文字列](../src/ApexPack.Core/Buffers/StringCodec.cs) | .NET 10で短文は改善したが長文の悪化を除外できなかった。再評価では長文が通る呼び出しのJITと測定順の影響を切り分ける。 |
 | 26 | 09・20 | 実行時サイズが分かるジェネリック親モデル。TryGetRuntimeSizedMemberは直接格納の単一型引数メンバーに限定。[生成 L955](../src/ApexPack.Generator/CodeEmitter.cs#L955) | 副作用なく確定できる複数メンバーを試す。getter回数、formatter登録順、null、可変長・循環、生成サイズ。 |
-| 27 | 10・12 | 小件数のStack/FrozenSet読込にはインライン領域。Queue読込やQueue/Stack書込にはRent経路がある。[小件数 L376](../src/ApexPack.Core/Formatters/Sequence.cs#L376) · [Queue L187](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L187) | 0～9件と100件、参照型と大きい構造体。Stack順、折り返したQueue、スタック使用量を比較。 |
+| 27 | 10・12 | 小件数のStack/FrozenSet読込にはインライン領域。Queue読込やQueue/Stack書込にはRent経路がある。[小件数 L424](../src/ApexPack.Core/Formatters/Sequence.cs#L424) · [Queue L187](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L187) | 0～9件と100件、参照型と大きい構造体。Stack順、折り返したQueue、スタック使用量を比較。 |
 | 28 | 13・14 | ConcurrentQueue、ConcurrentStack、ConcurrentBag、BlockingCollection、ConcurrentDictionaryはToArrayでスナップショットを取る。[並行コレクション L415](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L415) | 同じ時点の件数と要素を取れる場合のみ借用領域を試す。並行追加/削除中に照合。Count→CopyToの二操作では同等性を保証できない。 |
 | 29 | 10・11 | 互換readerはセグメント境界で新しいbyte[]を作りrefを返す。[reader L76](../src/ApexPack.MemoryPackCompat/MemoryPackReader.cs#L76) | 寿命が呼出し内で完結する値読込だけ小さいscratchを試す。公開refを保持したまま次を読むケース、1/2/4/8 Bの境界。 |
 | 30 | 23・24 | **実装済み。** 型名と型定義名の文字列は1回の解析の中で一度だけ作る。属性は型名と名前空間で照合し、完全名の文字列を作らない。`[Order]` のない型ではメンバー一覧を作らない。[型名の共有 L41](../src/ApexPack.Generator/TypeAnalyzer.cs#L41) · [属性の照合 L89](../src/ApexPack.Generator/TypeAnalyzer.cs#L89) · [メンバー順 L789](../src/ApexPack.Generator/TypeAnalyzer.cs#L789) | .NET 10・Roslyn 4.8.0の割当（B/回）。無関係なファイルの編集は、intメンバー1個の型で38,152 → 34,744、小型100個で2,674,883 → 約992,000、200メンバーの大型1個で883,444 → 285,452。初回は順に119,896 → 116,488、8,004,589 → 6,316,635、1,758,260 → 1,160,268。生成コードと診断は変更前と全文一致。診断位置と差分更新での使い回しを[試験](../tests/ApexPack.Tests/GeneratorSharedAnalysisTests.cs)で確認。所要時間は未測定。 |
@@ -138,7 +138,7 @@
 | 32 | 25 | 標準コレクションは共通宣言、単純formatter・スカラーの型規則はGeneratorとCoreにも個別定義が残る。[解析 L133](../src/ApexPack.Generator/TypeAnalyzer.cs#L133) · [Core L25](../src/ApexPack.Core/Formatters/FormatterResolver.cs#L25) | 同義の型・TFM条件だけをビルド時に展開。型指定/生成のバイト列、生成コスト、手編集箇所数で評価。 |
 | 33 | 20 | 生成Unionの型別caseはタグを解決した後もPackableNonNullFormatter経由で読み書きする。[Union生成 L201](../src/ApexPack.Generator/CodeEmitter.cs#L201) | 同一コンパイルの具象生成クラスに、親子メンバーで使った直接呼出しの条件を移す。手書きstatic実装、型引数、外部case、タグと追跡を両方向で確認。 |
 | 34 | 19・02 | SpanのDeserializeは固定長ルートを直接処理するが、out consumed付きはフォーマッタに委譲する。[Core L434](../src/ApexPack.Core/Serializer.cs#L434) | 登録済みの固定長メタデータと矛盾しない場合だけ同じ読込を共有。固定長0、末尾付き、切断、旧登録時の例外・消費長を照合。 |
-| 35 | 08・20 | 標準の文字列ペアで専用のまとめ読みがある一方、可変長要素の書込はWriteElementsの要素ループを通る。[列 L38](../src/ApexPack.Core/Formatters/Sequence.cs#L38) | FullJoinの列挙と切り離し、構築済みタプル配列で短文ペアのまとめ書きを対照測定。片側null、ASCIIからUTF-16への切替、バッファ成長。 |
+| 35 | 08・20 | 標準の文字列ペアで専用のまとめ読みがある一方、可変長要素の書込はWriteElementsの要素ループを通る。[列 L42](../src/ApexPack.Core/Formatters/Sequence.cs#L42) | FullJoinの列挙と切り離し、構築済みタプル配列で短文ペアのまとめ書きを対照測定。片側null、ASCIIからUTF-16への切替、バッファ成長。 |
 | 36 | 17・14 | **実装済み（標準のキー型だけ）。** string、整数・浮動小数・bool・char、enum、decimal、Guid、日付・時刻、Int128・UInt128のキーは、GetValueRefOrAddDefaultで検索と登録を1回にまとめる。登録した項目には、例外の出る処理をはさまずに位置を入れる。[Lookup L500](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L500) | 利用者のキー型やnull許容のキーなど、ほかの型は従来どおり検索と登録を分け、ハッシュ計算と等値比較の回数を変えない。割当は候補12の後と同じ。所要時間は測っていない。標準のキー型ごとの検索、nullキー、-0.0とNaN、利用者のキーの呼出回数と例外を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
 
 #### 既存の隔離試作を再利用できる条件
