@@ -24,6 +24,8 @@
     <ProjectReference Include="..\Upstream.Runner\Upstream.Runner.csproj" />
     <ProjectReference Include="..\..\benchmarks\ApexPack.BenchmarkSuite\ApexPack.BenchmarkSuite.csproj" />
     <ProjectReference Include="..\..\src\ApexPack.Core\ApexPack.Core.csproj" />
+    <!-- 本物の MemoryPack と名前空間が同じなので、別名 Compat を付けて参照する。 -->
+    <ProjectReference Include="..\..\src\ApexPack.MemoryPackCompat\ApexPack.MemoryPackCompat.csproj" Aliases="Compat" />
     <ProjectReference Include="..\..\src\ApexPack.Generator\ApexPack.Generator.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
 

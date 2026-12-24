@@ -85,12 +85,30 @@ public static class MemoryPackSerializer
         }
     }
 
+    /// <summary>直列化を終えてから書き込み先へ渡す。途中で例外が出たときは、書き込み先に何も書かない。</summary>
     public static void Serialize<TBufferWriter>(Type type, in TBufferWriter bufferWriter, object? value, MemoryPackSerializerOptions? options = default)
         where TBufferWriter : IBufferWriter<byte>
     {
-        var bytes = Serialize(type, value, options);
-        ref var destination = ref Unsafe.AsRef(in bufferWriter);
-        destination.Write(bytes);
+        ArgumentNullException.ThrowIfNull(type);
+        CheckOptions(options);
+        var chunks = new PooledChunks();
+        try
+        {
+            try
+            {
+                ObjectWriteBridge.For(type).Write(ref chunks, value);
+            }
+            catch (Exception e) when (ShouldWrap(e))
+            {
+                throw Wrap(e);
+            }
+            // 書き込み先が投げた例外は包まない
+            chunks.CopyTo(bufferWriter);
+        }
+        finally
+        {
+            chunks.Dispose();
+        }
     }
 
     public static async ValueTask SerializeAsync(Type type, Stream stream, object? value, MemoryPackSerializerOptions? options = default, CancellationToken cancellationToken = default)
@@ -193,10 +211,10 @@ public static class MemoryPackSerializer
     }
 
     public static object? Deserialize(Type type, in ReadOnlySequence<byte> buffer, MemoryPackSerializerOptions? options = default)
-        => Deserialize(type, buffer.ToArray(), options);
+        => buffer.IsSingleSegment ? Deserialize(type, buffer.FirstSpan, options) : Deserialize(type, buffer.ToArray(), options);
 
     public static int Deserialize(Type type, in ReadOnlySequence<byte> buffer, ref object? value, MemoryPackSerializerOptions? options = default)
-        => Deserialize(type, buffer.ToArray(), ref value, options);
+        => buffer.IsSingleSegment ? Deserialize(type, buffer.FirstSpan, ref value, options) : Deserialize(type, buffer.ToArray(), ref value, options);
 
     public static async ValueTask<object?> DeserializeAsync(Type type, Stream stream, MemoryPackSerializerOptions? options = default, CancellationToken cancellationToken = default)
     {
@@ -210,7 +228,7 @@ public static class MemoryPackSerializer
         }
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return Deserialize(type, buffer.ToArray(), options);
+        return Deserialize(type, buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options);
     }
 
     // ================= 共通 =================
