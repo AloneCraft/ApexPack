@@ -57,22 +57,57 @@ public sealed class DynamicUnionFormatter<T> : Formatter<T> where T : class
 
     public DynamicUnionFormatter(params (ushort Tag, Type Type)[] cases)
     {
-        foreach (var (tag, type) in cases) Add(tag, type);
+        if (cases.Length != 0) _table = CreateInitialTable(cases);
+    }
+
+    /// <summary>
+    /// 初期登録の対応表を 1 回で作る。結果と例外は、先頭の組から順に <see cref="Add"/> した場合と同じ。
+    /// 作業用の辞書などは具象型を参照するので、フィールドには残さない。
+    /// </summary>
+    private static Table CreateInitialTable((ushort Tag, Type Type)[] cases)
+    {
+        if (cases.Length == 1) return new Table(new[] { CreateCase(cases[0].Tag, cases[0].Type) });
+
+        var ordered = new UnionCase[cases.Length]; // 後の組に置き換えられた位置は null に戻す
+        var positions = new Dictionary<Type, int>(cases.Length);
+        var tags = new HashSet<ushort>(cases.Length);
+        for (int i = 0; i < cases.Length; i++)
+        {
+            var (tag, type) = cases[i];
+            var unionCase = CreateCase(tag, type);
+            if (!tags.Add(tag)) throw DuplicateTag(tag);
+            if (positions.TryGetValue(type, out int previous))
+            {
+                tags.Remove(ordered[previous].Tag);
+                ordered[previous] = null!;
+            }
+            ordered[i] = unionCase;
+            positions[type] = i;
+        }
+        return new Table(positions.Count == ordered.Length ? ordered : ordered.Where(c => c is not null).ToArray());
     }
 
     /// <summary>タグと具象型の対応を足す。</summary>
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "実行時 Union は対応する型を実行時に受け取るため")]
     public void Add(ushort tag, Type type)
     {
-        ArgumentNullException.ThrowIfNull(type);
-        if (!typeof(T).IsAssignableFrom(type)) throw new ArgumentException($"{type} is not assignable to {typeof(T)}.");
-        var unionCase = (UnionCase)Activator.CreateInstance(typeof(UnionCase<>).MakeGenericType(typeof(T), type), tag, type)!;
+        var unionCase = CreateCase(tag, type);
         lock (_gate)
         {
-            if (_table.FindTag(tag) is not null) throw new ArgumentException($"Union tag {tag} is already registered.");
+            if (_table.FindTag(tag) is not null) throw DuplicateTag(tag);
             _table = new Table(_table.Cases.Where(c => c.Type != type).Append(unionCase).ToArray());
         }
     }
+
+    /// <summary>型を検査し、具象型ごとの処理を作る。</summary>
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "実行時 Union は対応する型を実行時に受け取るため")]
+    private static UnionCase CreateCase(ushort tag, Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (!typeof(T).IsAssignableFrom(type)) throw new ArgumentException($"{type} is not assignable to {typeof(T)}.");
+        return (UnionCase)Activator.CreateInstance(typeof(UnionCase<>).MakeGenericType(typeof(T), type), tag, type)!;
+    }
+
+    private static ArgumentException DuplicateTag(ushort tag) => new($"Union tag {tag} is already registered.");
 
     /// <summary>具象型の対応を外す。</summary>
     public bool Remove(Type type)
