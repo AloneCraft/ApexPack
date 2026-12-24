@@ -24,6 +24,10 @@ internal sealed partial class TypeAnalyzer
     private readonly HashSet<INamedTypeSymbol> _inProgress = new(SymbolEqualityComparer.Default);
     private readonly INamedTypeSymbol? _packableInterface;
 
+    // 同じ型の名前を何度も作らないための控え。解析器は対象の型ごとに作り直すので、シンボルは解析後に残らない
+    private Dictionary<ITypeSymbol, string>? _names;
+    private Dictionary<ITypeSymbol, string>? _definitionNames;
+
     public TypeAnalyzer(Compilation compilation, List<Diagnostic> diagnostics)
     {
         _compilation = compilation;
@@ -32,6 +36,23 @@ internal sealed partial class TypeAnalyzer
     }
 
     public static string Name(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(FullName);
+
+    /// <summary><see cref="Name"/> と同じ名前。この解析の中では一度だけ作る。</summary>
+    private string SharedName(ITypeSymbol type) => Shared(ref _names, type, static t => Name(t));
+
+    /// <summary>型引数を開いた定義の表示名(例: System.Collections.Generic.List&lt;T&gt;)。この解析の中では一度だけ作る。</summary>
+    private string DefinitionName(ITypeSymbol type) => Shared(ref _definitionNames, type.OriginalDefinition, static t => t.ToDisplayString());
+
+    private static string Shared(ref Dictionary<ITypeSymbol, string>? names, ITypeSymbol type, Func<ITypeSymbol, string> create)
+    {
+        names ??= new(SymbolEqualityComparer.IncludeNullability);
+        if (!names.TryGetValue(type, out var name))
+        {
+            name = create(type);
+            names.Add(type, name);
+        }
+        return name;
+    }
 
     // ====================================================================
     // 型の分類
@@ -60,9 +81,21 @@ internal sealed partial class TypeAnalyzer
     /// <summary>属性が指定の ApexPack 属性、または同じ役割の互換属性なら true。</summary>
     internal static bool Is(AttributeData attribute, string apexName)
     {
-        var name = attribute.AttributeClass?.ToDisplayString();
-        if (name == apexName) return true;
-        return CompatAlias.TryGetValue(apexName, out var alias) && name == alias && IsCompat(attribute);
+        if (HasName(attribute, apexName)) return true;
+        return CompatAlias.TryGetValue(apexName, out var alias) && HasName(attribute, alias) && IsCompat(attribute);
+    }
+
+    /// <summary>属性の完全名を比べる。型名と名前空間で決まる場合は、完全名の文字列を作らない。</summary>
+    private static bool HasName(AttributeData attribute, string fullName)
+    {
+        if (attribute.AttributeClass is not { } type || !fullName.EndsWith(type.Name, StringComparison.Ordinal)) return false;
+        // ApexPack.XxxAttribute のように、1階層の名前空間の直下にある普通のクラス
+        if (type is { TypeKind: TypeKind.Class, Arity: 0, ContainingType: null, ContainingNamespace: { ContainingNamespace.IsGlobalNamespace: true } ns }
+            && fullName.Length == ns.Name.Length + 1 + type.Name.Length)
+        {
+            return fullName[ns.Name.Length] == '.' && fullName.StartsWith(ns.Name, StringComparison.Ordinal);
+        }
+        return type.ToDisplayString() == fullName;
     }
 
     /// <summary>
@@ -75,11 +108,17 @@ internal sealed partial class TypeAnalyzer
     private static bool IsNoGenerate(AttributeData attribute)
         => IsCompat(attribute) && attribute.ConstructorArguments.Any(arg => arg.Type?.ToDisplayString() == "MemoryPack.GenerateType" && arg.Value is 4);
 
-    private static bool HasAttribute(ISymbol symbol, string fullName)
-        => symbol.GetAttributes().Any(a => Is(a, fullName));
+    private static bool HasAttribute(ISymbol symbol, string fullName) => GetAttribute(symbol, fullName) is not null;
 
     private static AttributeData? GetAttribute(ISymbol symbol, string fullName)
-        => symbol.GetAttributes().FirstOrDefault(a => Is(a, fullName));
+    {
+        // メンバーごとに何度も呼ぶので、ラムダ式の割り当てを避ける
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (Is(attribute, fullName)) return attribute;
+        }
+        return null;
+    }
 
     /// <summary>[Packable](このコンパイル内で生成中)または ISerializePackable&lt;T&gt; 実装済み(参照先)なら true。</summary>
     public bool IsPackable(ITypeSymbol type)
@@ -102,7 +141,7 @@ internal sealed partial class TypeAnalyzer
         return false;
     }
 
-    private static (int Size, bool Raw)? ScalarInfo(ITypeSymbol type)
+    private (int Size, bool Raw)? ScalarInfo(ITypeSymbol type)
     {
         switch (type.SpecialType)
         {
@@ -130,7 +169,7 @@ internal sealed partial class TypeAnalyzer
             return info is null ? null : (info.Value.Size, true);
         }
 
-        switch (type.OriginalDefinition.ToDisplayString())
+        switch (DefinitionName(type))
         {
             case "System.Guid": return (16, true);
             case "System.TimeSpan": return (8, true);
@@ -153,10 +192,10 @@ internal sealed partial class TypeAnalyzer
         return null;
     }
 
-    private static bool IsNet11PortableNumeric(ITypeSymbol type)
+    private bool IsNet11PortableNumeric(ITypeSymbol type)
     {
         // 旧ジェネレーターが可変メンバー群に置いた型なので、ScalarInfo に足して並びを変えない。
-        if (type is INamedTypeSymbol named && named.OriginalDefinition.ToDisplayString() == "System.Numerics.Complex<T>")
+        if (type is INamedTypeSymbol named && DefinitionName(named) == "System.Numerics.Complex<T>")
         {
             type = named.TypeArguments[0];
             if (type.SpecialType is SpecialType.System_Single or SpecialType.System_Double
@@ -173,7 +212,7 @@ internal sealed partial class TypeAnalyzer
         var scalar = ScalarInfo(type);
         if (scalar is not null)
         {
-            return new FixedInfo { TypeName = Name(type), Size = scalar.Value.Size, IsRaw = scalar.Value.Raw };
+            return new FixedInfo { TypeName = SharedName(type), Size = scalar.Value.Size, IsRaw = scalar.Value.Raw };
         }
 
         if (type is INamedTypeSymbol named && named.IsValueType && GetPackableAttribute(named) is not null
@@ -182,7 +221,7 @@ internal sealed partial class TypeAnalyzer
             var model = Analyze(named, report: false);
             if (model is { Kind: PackKind.FixedStruct })
             {
-                return new FixedInfo { TypeName = Name(type), Size = model.FixedBytes, IsPackable = true, IsRaw = model.FixedRawEligible };
+                return new FixedInfo { TypeName = SharedName(type), Size = model.FixedBytes, IsPackable = true, IsRaw = model.FixedRawEligible };
             }
         }
         return null;
@@ -209,23 +248,23 @@ internal sealed partial class TypeAnalyzer
     {
         if (type is ITypeParameterSymbol)
         {
-            return $"{Ns}CachedFormatter<{Name(type)}>";
+            return $"{Ns}CachedFormatter<{SharedName(type)}>";
         }
 
         if (IsPackable(type))
         {
             bool nonNull = !type.IsValueType && type.NullableAnnotation == NullableAnnotation.NotAnnotated;
-            return $"{Ns}{(nonNull ? "PackableNonNullFormatter" : "PackableFormatter")}<{Name(type)}>";
+            return $"{Ns}{(nonNull ? "PackableNonNullFormatter" : "PackableFormatter")}<{SharedName(type)}>";
         }
 
-        if (Simple.TryGetValue(type.OriginalDefinition.ToDisplayString(), out var simple))
+        if (Simple.TryGetValue(DefinitionName(type), out var simple))
         {
             return Ns + simple;
         }
 
         if (ScalarInfo(type) is not null)
         {
-            return $"{Ns}ScalarFormatter<{Name(type)}>";
+            return $"{Ns}ScalarFormatter<{SharedName(type)}>";
         }
 
         if (type is IArrayTypeSymbol array)
@@ -235,42 +274,42 @@ internal sealed partial class TypeAnalyzer
             {
                 if (IsNullableValue(element, out var inner))
                 {
-                    return $"{Ns}NullableArrayFormatter<{Name(inner)}, {Formatter(inner, diagnosticTarget)}>";
+                    return $"{Ns}NullableArrayFormatter<{SharedName(inner)}, {Formatter(inner, diagnosticTarget)}>";
                 }
-                return $"{Ns}ArrayFormatter<{Name(element)}, {Formatter(element, diagnosticTarget)}>";
+                return $"{Ns}ArrayFormatter<{SharedName(element)}, {Formatter(element, diagnosticTarget)}>";
             }
             if (array.Rank >= 2 && array.Rank <= 4)
             {
-                return $"{Ns}Array{array.Rank}DFormatter<{Name(element)}, {Formatter(element, diagnosticTarget)}>";
+                return $"{Ns}Array{array.Rank}DFormatter<{SharedName(element)}, {Formatter(element, diagnosticTarget)}>";
             }
         }
 
         if (type is INamedTypeSymbol named && named.IsGenericType)
         {
             var args = named.TypeArguments;
-            string definition = named.OriginalDefinition.ToDisplayString();
+            string definition = DefinitionName(named);
 
             if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             {
-                return $"{Ns}NullableFormatter<{Name(args[0])}, {Formatter(args[0], diagnosticTarget)}>";
+                return $"{Ns}NullableFormatter<{SharedName(args[0])}, {Formatter(args[0], diagnosticTarget)}>";
             }
             if (definition == "System.Collections.Generic.List<T>" && IsNullableValue(args[0], out var nullableInner))
             {
-                return $"{Ns}NullableListFormatter<{Name(nullableInner)}, {Formatter(nullableInner, diagnosticTarget)}>";
+                return $"{Ns}NullableListFormatter<{SharedName(nullableInner)}, {Formatter(nullableInner, diagnosticTarget)}>";
             }
             if (OneArg.TryGetValue(definition, out var one))
             {
-                return $"{Ns}{one}<{Name(args[0])}, {Formatter(args[0], diagnosticTarget)}>";
+                return $"{Ns}{one}<{SharedName(args[0])}, {Formatter(args[0], diagnosticTarget)}>";
             }
             if (TwoArg.TryGetValue(definition, out var two))
             {
-                return $"{Ns}{two}<{Name(args[0])}, {Name(args[1])}, {Formatter(args[0], diagnosticTarget)}, {Formatter(args[1], diagnosticTarget)}>";
+                return $"{Ns}{two}<{SharedName(args[0])}, {SharedName(args[1])}, {Formatter(args[0], diagnosticTarget)}, {Formatter(args[1], diagnosticTarget)}>";
             }
             if (named.IsTupleType || definition.StartsWith("System.Tuple<", StringComparison.Ordinal) || definition.StartsWith("System.ValueTuple<", StringComparison.Ordinal))
             {
                 var tupleArgs = named.IsTupleType ? named.TupleUnderlyingType?.TypeArguments ?? args : args;
                 string kind = named.IsValueType ? "ValueTupleFormatter" : "TupleFormatter";
-                var names = tupleArgs.Select(Name);
+                var names = tupleArgs.Select(SharedName);
                 var formatters = tupleArgs.Select(a => Formatter(a, diagnosticTarget));
                 return $"{Ns}{kind}<{string.Join(", ", names.Concat(formatters))}>";
             }
@@ -280,11 +319,11 @@ internal sealed partial class TypeAnalyzer
         {
             if (!IsNet11PortableNumeric(type))
                 Report(Diagnostics.NonPortableStruct, diagnosticTarget, Name(type));
-            return $"{Ns}ScalarFormatter<{Name(type)}>";
+            return $"{Ns}ScalarFormatter<{SharedName(type)}>";
         }
 
         Report(Diagnostics.RuntimeResolved, diagnosticTarget, Name(type));
-        return $"{Ns}CachedFormatter<{Name(type)}>";
+        return $"{Ns}CachedFormatter<{SharedName(type)}>";
     }
 
     private static bool IsNullableValue(ITypeSymbol type, out ITypeSymbol inner)
@@ -737,7 +776,7 @@ internal sealed partial class TypeAnalyzer
                 }
 
                 if (m is null) continue;
-                m.TypeName = Name(m.Type);
+                m.TypeName = SharedName(m.Type);
                 members.RemoveAll(existing => existing.Name == m.Name); // 派生側の同名メンバーを優先
                 members.Add(m);
             }
@@ -749,11 +788,11 @@ internal sealed partial class TypeAnalyzer
 
     private bool ApplyOrder(TypeModel model)
     {
+        if (!model.Members.Any(m => HasAttribute(m.Symbol, "ApexPack.OrderAttribute"))) return true;
         var withOrder = model.Members
             .Select(m => (Member: m, Attr: GetAttribute(m.Symbol, "ApexPack.OrderAttribute")))
             .ToList();
         int specified = withOrder.Count(x => x.Attr is not null);
-        if (specified == 0) return true;
         if (specified != withOrder.Count)
         {
             Report(Diagnostics.InvalidOrder, model.Symbol, model.Symbol.Name);
@@ -928,7 +967,7 @@ internal sealed partial class TypeAnalyzer
             {
                 m.Encoding = MemberEncoding.InlineCollection;
                 m.InlineIsList = isList;
-                m.InlineElement = Name(element);
+                m.InlineElement = SharedName(element);
                 m.InlineCallGenerated = element is INamedTypeSymbol inlineNamed && CanCallGeneratedNonNull(inlineNamed);
                 m.Formatter = Formatter(element, m.Symbol);
                 m.BitGuarded = nullableReference;
@@ -938,7 +977,7 @@ internal sealed partial class TypeAnalyzer
             m.Encoding = MemberEncoding.Variable;
             if (!type.IsValueType && type is INamedTypeSymbol named && IsPackable(named))
             {
-                m.Formatter = $"{Ns}PackableNonNullFormatter<{Name(type)}>";
+                m.Formatter = $"{Ns}PackableNonNullFormatter<{SharedName(type)}>";
                 m.CallGeneratedNonNull = CanCallGeneratedNonNull(named);
             }
             else
@@ -989,7 +1028,7 @@ internal sealed partial class TypeAnalyzer
         if (type is not INamedTypeSymbol named) return true;
         if (named.IsGenericType)
         {
-            string def = named.OriginalDefinition.ToDisplayString();
+            string def = DefinitionName(named);
             if (OneArg.ContainsKey(def) || TwoArg.ContainsKey(def))
             {
                 foreach (var arg in named.TypeArguments)
@@ -1033,7 +1072,7 @@ internal sealed partial class TypeAnalyzer
         {
             element = array.ElementType;
         }
-        else if (type is INamedTypeSymbol named && named.IsGenericType && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>")
+        else if (type is INamedTypeSymbol named && named.IsGenericType && DefinitionName(named) == "System.Collections.Generic.List<T>")
         {
             element = named.TypeArguments[0];
             isList = true;
@@ -1089,7 +1128,13 @@ internal sealed partial class TypeAnalyzer
     }
 
     private static AttributeData? GetNativeAttribute(ISymbol symbol, string name)
-        => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == name);
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (HasName(attribute, name)) return attribute;
+        }
+        return null;
+    }
 
     private void CollectCallbacks(TypeModel model)
     {

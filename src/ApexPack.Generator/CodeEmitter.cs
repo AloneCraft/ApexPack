@@ -355,6 +355,8 @@ internal sealed class CodeEmitter
     private void EmitCompatCallbackWrappers()
     {
         string t = _m.SelfName;
+        bool hasPreBlob = HasPreBlob;
+        bool hasPostBlob = HasPostBlob;
         L();
         EmitWriteWrapper("SerializeWithTracker");
         if (IsClass)
@@ -375,26 +377,26 @@ internal sealed class CodeEmitter
             SignatureWrite(name);
             Open("");
             L($"{t}{(IsClass ? "?" : "")} __v = value;");
-            if (HasPreBlob)
+            if (hasPreBlob)
             {
                 L($"var __preBuffer = {Blob}.RentWriter();");
                 L($"var __pre = new global::MemoryPack.MemoryPackWriter<{BlobWriter}>(ref __preBuffer, null);");
             }
             foreach (var c in _m.OnSerializing) CallCallback(c, "__pre");
-            if (HasPreBlob)
+            if (hasPreBlob)
             {
                 L("__pre.Flush();");
                 L($"{Blob}.Write(ref writer, __preBuffer);");
                 L($"{Blob}.ReturnWriter(__preBuffer);");
             }
             L($"__ApexCore{name}(ref writer, in __v, ref tracker);");
-            if (HasPostBlob)
+            if (hasPostBlob)
             {
                 L($"var __postBuffer = {Blob}.RentWriter();");
                 L($"var __post = new global::MemoryPack.MemoryPackWriter<{BlobWriter}>(ref __postBuffer, null);");
             }
             foreach (var c in _m.OnSerialized) CallCallback(c, "__post");
-            if (HasPostBlob)
+            if (hasPostBlob)
             {
                 L("__post.Flush();");
                 L($"{Blob}.Write(ref writer, __postBuffer);");
@@ -408,7 +410,7 @@ internal sealed class CodeEmitter
             SignatureRead(name);
             Open("");
             L($"{t}{(IsClass ? "?" : "")} __v = default;");
-            if (HasPreBlob)
+            if (hasPreBlob)
             {
                 L($"var __pre = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
             }
@@ -416,7 +418,7 @@ internal sealed class CodeEmitter
             // コールバックが値を入れた場合、MemoryPack はその値へ上書きする。ApexPack はこの機能を持たない
             if (IsClass) L($"if (__v is not null) {Blob}.ThrowOverwrite();");
             L($"__ApexCore{name}(ref reader, out __v, ref tracker, ref guard);");
-            if (HasPostBlob)
+            if (hasPostBlob)
             {
                 L($"var __post = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
             }
@@ -1202,7 +1204,6 @@ internal sealed class CodeEmitter
         Close();
     }
 
-    private IEnumerable<MemberModel> BitMembers => _m.Members.Where(m => m.Bit >= 0);
     private List<MemberModel>? _fixedMembers;
     private List<MemberModel> FixedMembers => _fixedMembers ??= _m.Members.Where(m => m.Encoding == MemberEncoding.Fixed).ToList();
     private List<MemberModel>? _nullableFixedMembers;
@@ -1235,13 +1236,15 @@ internal sealed class CodeEmitter
 
         // マスク(64 ビットごとのワード)
         int words = (_m.MaskBits + 63) / 64;
+        int next = 0; // ビットは宣言順に割り当て済みなので、全部の語を通してメンバーを1回だけたどる
         for (int w = 0; w < words; w++)
         {
             var terms = new List<string>();
             if (w == 0 && _m.HasMarkerBit) terms.Add("1UL");
-            foreach (var m in BitMembers.Where(b => b.Bit / 64 == w))
+            for (; next < _m.Members.Count && _m.Members[next].Bit < (w + 1) * 64; next++)
             {
-                terms.Add($"(({BitTest(m)}) ? {1UL << (m.Bit % 64)}UL : 0UL)");
+                var m = _m.Members[next];
+                if (m.Bit >= 0) terms.Add($"(({BitTest(m)}) ? {1UL << (m.Bit % 64)}UL : 0UL)");
             }
             L($"ulong __mask{w} = {(terms.Count == 0 ? "0UL" : string.Join(" | ", terms))};");
         }
