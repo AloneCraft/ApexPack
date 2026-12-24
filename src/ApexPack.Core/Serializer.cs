@@ -562,7 +562,7 @@ public static class Serializer
         }
 
         int length = checked((int)bytes.Length);
-        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), bytes, length, out var array))
+        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), bytes, length, out var array, out _))
             return (T)(object)array!;
 
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
@@ -579,38 +579,40 @@ public static class Serializer
 
     /// <summary>
     /// 複数セグメントの入力から、標準のスカラー配列を結果の配列へ直接読む。対象外の型、独自登録、参照追跡、
-    /// ビッグエンディアン機では何も読まずに false(呼び出し側が全体を写して読む)。
+    /// ビッグエンディアン機では何も読まずに false(呼び出し側が全体を写して読む)。互換層からも使う。
     /// </summary>
-    private static bool TryReadSegmentedArray(Type type, in ReadOnlySequence<byte> bytes, int length, out Array? value)
+    internal static bool TryReadSegmentedArray(Type type, in ReadOnlySequence<byte> bytes, int length, out Array? value, out int consumed)
     {
-        if (type == typeof(byte[])) return TryReadSegmentedArray<byte>(bytes, length, out value);
-        if (type == typeof(int[])) return TryReadSegmentedArray<int>(bytes, length, out value);
-        if (type == typeof(short[])) return TryReadSegmentedArray<short>(bytes, length, out value);
-        if (type == typeof(ushort[])) return TryReadSegmentedArray<ushort>(bytes, length, out value);
-        if (type == typeof(uint[])) return TryReadSegmentedArray<uint>(bytes, length, out value);
-        if (type == typeof(long[])) return TryReadSegmentedArray<long>(bytes, length, out value);
-        if (type == typeof(ulong[])) return TryReadSegmentedArray<ulong>(bytes, length, out value);
-        if (type == typeof(float[])) return TryReadSegmentedArray<float>(bytes, length, out value);
-        if (type == typeof(double[])) return TryReadSegmentedArray<double>(bytes, length, out value);
+        if (type == typeof(byte[])) return TryReadSegmentedArray<byte>(bytes, length, out value, out consumed);
+        if (type == typeof(int[])) return TryReadSegmentedArray<int>(bytes, length, out value, out consumed);
+        if (type == typeof(short[])) return TryReadSegmentedArray<short>(bytes, length, out value, out consumed);
+        if (type == typeof(ushort[])) return TryReadSegmentedArray<ushort>(bytes, length, out value, out consumed);
+        if (type == typeof(uint[])) return TryReadSegmentedArray<uint>(bytes, length, out value, out consumed);
+        if (type == typeof(long[])) return TryReadSegmentedArray<long>(bytes, length, out value, out consumed);
+        if (type == typeof(ulong[])) return TryReadSegmentedArray<ulong>(bytes, length, out value, out consumed);
+        if (type == typeof(float[])) return TryReadSegmentedArray<float>(bytes, length, out value, out consumed);
+        if (type == typeof(double[])) return TryReadSegmentedArray<double>(bytes, length, out value, out consumed);
         value = null;
+        consumed = 0;
         return false;
     }
 
-    private static bool TryReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out Array? value)
+    private static bool TryReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out Array? value, out int consumed)
         where TElement : unmanaged
     {
         var formatter = FormatterCache<TElement[]?>.Instance;
         if (formatter is RawScalarArrayRootFormatter<TElement> or FormatterAdapter<TElement[]?, ArrayFormatter<TElement, ScalarFormatter<TElement>>>
             && formatter.RootRawArrayElementSize == Unsafe.SizeOf<TElement>())
         {
-            value = ReadSegmentedArray<TElement>(bytes, length);
+            value = ReadSegmentedArray<TElement>(bytes, length, out consumed);
             return true;
         }
         value = null;
+        consumed = 0;
         return false;
     }
 
-    private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length)
+    private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out int consumed)
         where TElement : unmanaged
     {
         // A CompactUInt occupies at most five bytes, including its discriminator.
@@ -624,6 +626,7 @@ public static class Serializer
         }
         var reader = new SpanReader(prefix);
         uint header = reader.ReadCompactUInt();
+        consumed = reader.Consumed;
         if (header == 0) return null;
         uint count = header - 1;
         if ((ulong)count * (uint)Unsafe.SizeOf<TElement>() > (uint)(length - reader.Consumed))
@@ -635,6 +638,7 @@ public static class Serializer
         var body = bytes.Slice(reader.Consumed);
         if (body.Length != destination.Length) body = body.Slice(0, destination.Length);
         body.CopyTo(destination);
+        consumed += destination.Length;
         return result;
     }
 
