@@ -113,7 +113,7 @@
 | 12 | 10・14 | ILookupで重複キーが続くたびGrouping.Appendが新しい配列に既存の全要素をコピー。[Lookup L515](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L515) | 容量を増やす方式または最後に一度だけ結合。同じキー1/2/100回、nullキー、順序、通常の重複なしの割当を比較。 |
 | 13 | 10・14 | BitArrayの旧TFM向け読込では中間int[]を確保する。[BitArray L884](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L884) | 結果の長さを維持できる方法で借用または小サイズ経路を比較。0/1/31/32/33ビット、大容量、端数ビットとBCL内のコピー量。 |
 | 14 | 09・18 | APXP並列書込は各チャンクをToArrayし、最終配列へ改めてコピー。[並列 L19](../src/ApexPack.Core/Parallel/ParallelSerializer.cs#L19) | 副作用なく長さが確定する要素だけオフセットを事前計算し、結果配列へ並列書込。チャンク境界、順序、例外、実CPU数とピークB。 |
-| 15 | 17・21 | 動的Unionの複数caseコンストラクターは各caseでAddし、表を都度コピーする。[Union L36](../src/ApexPack.Core/Formatters/DynamicUnionFormatter.cs#L36) | 初期登録を一括構築。1/16/1,024 case、同型の置換、重複タグの検査順、初期割当、作成後の参照解放を比較。 |
+| 15 | 17・21 | **実装済み。** 実行時Unionの初期登録は、先頭の組から順に検査し、最後に対応表を1回だけ作る。以前は1組ごとにAddし、そのたびに表を全件から作り直していた。公開メソッドのAddとRemoveの動作は変えていない。[Union L67](../src/ApexPack.Core/Formatters/DynamicUnionFormatter.cs#L67) | 初期登録1回の割当は、1件840 → 688 B、16件15,240 → 9,368 B、1,024件9,232,392 → 573,248 B（.NET 9・10。.NET 11は変更前だけ832、15,112、9,224,200 Bで、変更後は同じ）。例外の種類と順序、同じ型の置換、外れたタグの再使用、Remove後のプラグインの解放を[試験](../tests/ApexPack.Tests/DynamicUnionInitialRegistrationTests.cs)で確認。 |
 
 ### 適用条件を広げて比較する候補
 
