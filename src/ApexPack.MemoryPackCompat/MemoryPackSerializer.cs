@@ -69,6 +69,23 @@ public static class MemoryPackSerializer
         await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 配列を <see cref="Serialize{T}(in T, MemoryPackSerializerOptions)"/> と同じバイト列で書く。
+    /// <paramref name="pooled"/> が true なら、結果の配列はプールから借りたもの。
+    /// </summary>
+    internal static ArraySegment<byte> SerializeArrayPooled<T>(T[] items, MemoryPackSerializerOptions? options, out bool pooled)
+    {
+        CheckOptions(options);
+        try
+        {
+            return Serializer.SerializeArrayPooled(items, out pooled);
+        }
+        catch (Exception e) when (ShouldWrap(e))
+        {
+            throw Wrap(e);
+        }
+    }
+
     // ---- Type 指定 ----
 
     public static byte[] Serialize(Type type, object? value, MemoryPackSerializerOptions? options = default)

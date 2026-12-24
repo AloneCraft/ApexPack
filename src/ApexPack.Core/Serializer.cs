@@ -532,6 +532,65 @@ public static class Serializer
     /// </summary>
     public static byte[] Serialize(Type type, object? value) => ObjectBridge.For(type).Serialize(value);
 
+    /// <summary>
+    /// 配列を <see cref="SerializeByRef{T}"/> と同じバイト列で書く。<paramref name="pooled"/> が true なら、
+    /// 結果は <see cref="ArrayPool{T}"/> から借りた配列にあり、使い終えたら呼び出し側が返す。
+    /// 独自に登録した配列のフォーマッタと参照追跡がある型は、今までどおり新しい配列で返す。
+    /// </summary>
+    internal static ArraySegment<byte> SerializeArrayPooled<T>(T[] items, out bool pooled)
+    {
+        var formatter = FormatterCache<T[]?>.Instance;
+        // 要素の大きさの目安があれば、その分を先に借りて直接書く(収まれば写しなしで返せる)。目安を超えても正しく書ける
+        int elementSize = PooledArrayRoot<T>.ElementSizeHint;
+        long capacity = elementSize > 0 ? 5 + (long)items.Length * elementSize : 0;
+        if (formatter.PreserveReferences || !PooledArrayRoot<T>.IsStandard || capacity > Array.MaxLength)
+        {
+            pooled = false;
+            return SerializeByRef(in items);
+        }
+
+        byte[] buffer = capacity > 0 ? ArrayPool<byte>.Shared.Rent((int)capacity) : ThreadBuffer.Rent();
+        bool returned = false;
+        var writer = new BufferWriter(buffer);
+        try
+        {
+            formatter.WriteTo(ref writer, items);
+            int length = writer.BytesWritten;
+            pooled = true;
+            if (capacity > 0 && writer.FitsInitialBuffer)
+            {
+                returned = true;
+                return new ArraySegment<byte>(buffer, 0, length);
+            }
+            byte[] result = ArrayPool<byte>.Shared.Rent(length);
+            writer.CopyTo(result);
+            return new ArraySegment<byte>(result, 0, length);
+        }
+        finally
+        {
+            writer.Dispose();
+            if (capacity == 0) ThreadBuffer.Return(buffer);
+            else if (!returned) ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static class PooledArrayRoot<T>
+    {
+        /// <summary>配列のフォーマッタが、登録されたものではなく ApexPack が組み立てたものなら true。</summary>
+        public static readonly bool IsStandard = Check(FormatterCache<T[]?>.Instance.GetType());
+
+        /// <summary>1 要素を書く大きさの目安。参照を含まない型はメモリ上の大きさ、固定長のメンバーだけのクラスは保存形式の大きさ、ほかは 0。</summary>
+        public static readonly int ElementSizeHint = !RuntimeHelpers.IsReferenceOrContainsReferences<T>() ? Unsafe.SizeOf<T>()
+            : FormatterResolver.TryGetExactNonNullSize(typeof(T), out int size) ? size : 0;
+
+        private static bool Check(Type type)
+        {
+            var core = typeof(Serializer).Assembly;
+            return type.Assembly == core && type.IsGenericType
+                && (type.GetGenericTypeDefinition() != typeof(FormatterAdapter<,>) || type.GetGenericArguments()[1].Assembly == core);
+        }
+    }
+
     // ================= deserialize =================
 
     /// <summary>任意の型を復元する(信頼済み入力)。</summary>
