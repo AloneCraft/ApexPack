@@ -94,6 +94,28 @@ public ref struct BufferWriter : IPackBufferWriter, IDisposable
         return array;
     }
 
+    /// <summary>書いた内容がすべて、呼び出し側の渡した初期バッファの先頭に入っているなら true。</summary>
+    internal readonly bool FitsInitialBuffer => _segmentBytes == 0 && !_rented;
+
+    /// <summary>書いた内容を <paramref name="destination"/> の先頭へ写す(長さは <see cref="BytesWritten"/> 以上あること)。</summary>
+    internal readonly void CopyTo(Span<byte> destination)
+    {
+        if (_segmentBytes != 0)
+        {
+            _first.Array.AsSpan(0, _first.Length).CopyTo(destination);
+            destination = destination[_first.Length..];
+            if (_segments is not null)
+            {
+                foreach (var segment in _segments)
+                {
+                    segment.Array.AsSpan(0, segment.Length).CopyTo(destination);
+                    destination = destination[segment.Length..];
+                }
+            }
+        }
+        _buffer.AsSpan(0, CurrentWritten).CopyTo(destination);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void CopySegment(ref byte destination, byte[] source, int length)
     {

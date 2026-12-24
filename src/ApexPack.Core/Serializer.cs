@@ -532,6 +532,65 @@ public static class Serializer
     /// </summary>
     public static byte[] Serialize(Type type, object? value) => ObjectBridge.For(type).Serialize(value);
 
+    /// <summary>
+    /// 配列を <see cref="SerializeByRef{T}"/> と同じバイト列で書く。<paramref name="pooled"/> が true なら、
+    /// 結果は <see cref="ArrayPool{T}"/> から借りた配列にあり、使い終えたら呼び出し側が返す。
+    /// 独自に登録した配列のフォーマッタと参照追跡がある型は、今までどおり新しい配列で返す。
+    /// </summary>
+    internal static ArraySegment<byte> SerializeArrayPooled<T>(T[] items, out bool pooled)
+    {
+        var formatter = FormatterCache<T[]?>.Instance;
+        // 要素の大きさの目安があれば、その分を先に借りて直接書く(収まれば写しなしで返せる)。目安を超えても正しく書ける
+        int elementSize = PooledArrayRoot<T>.ElementSizeHint;
+        long capacity = elementSize > 0 ? 5 + (long)items.Length * elementSize : 0;
+        if (formatter.PreserveReferences || !PooledArrayRoot<T>.IsStandard || capacity > Array.MaxLength)
+        {
+            pooled = false;
+            return SerializeByRef(in items);
+        }
+
+        byte[] buffer = capacity > 0 ? ArrayPool<byte>.Shared.Rent((int)capacity) : ThreadBuffer.Rent();
+        bool returned = false;
+        var writer = new BufferWriter(buffer);
+        try
+        {
+            formatter.WriteTo(ref writer, items);
+            int length = writer.BytesWritten;
+            pooled = true;
+            if (capacity > 0 && writer.FitsInitialBuffer)
+            {
+                returned = true;
+                return new ArraySegment<byte>(buffer, 0, length);
+            }
+            byte[] result = ArrayPool<byte>.Shared.Rent(length);
+            writer.CopyTo(result);
+            return new ArraySegment<byte>(result, 0, length);
+        }
+        finally
+        {
+            writer.Dispose();
+            if (capacity == 0) ThreadBuffer.Return(buffer);
+            else if (!returned) ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static class PooledArrayRoot<T>
+    {
+        /// <summary>配列のフォーマッタが、登録されたものではなく ApexPack が組み立てたものなら true。</summary>
+        public static readonly bool IsStandard = Check(FormatterCache<T[]?>.Instance.GetType());
+
+        /// <summary>1 要素を書く大きさの目安。参照を含まない型はメモリ上の大きさ、固定長のメンバーだけのクラスは保存形式の大きさ、ほかは 0。</summary>
+        public static readonly int ElementSizeHint = !RuntimeHelpers.IsReferenceOrContainsReferences<T>() ? Unsafe.SizeOf<T>()
+            : FormatterResolver.TryGetExactNonNullSize(typeof(T), out int size) ? size : 0;
+
+        private static bool Check(Type type)
+        {
+            var core = typeof(Serializer).Assembly;
+            return type.Assembly == core && type.IsGenericType
+                && (type.GetGenericTypeDefinition() != typeof(FormatterAdapter<,>) || type.GetGenericArguments()[1].Assembly == core);
+        }
+    }
+
     // ================= deserialize =================
 
     /// <summary>任意の型を復元する(信頼済み入力)。</summary>
@@ -562,12 +621,8 @@ public static class Serializer
         }
 
         int length = checked((int)bytes.Length);
-        if (typeof(T) == typeof(int[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<int> or FormatterAdapter<int[]?, ArrayFormatter<int, ScalarFormatter<int>>>
-            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(int))
-            return (T)(object)ReadSegmentedArray<int>(bytes, length)!;
-        if (typeof(T) == typeof(byte[]) && (object)FormatterCache<T>.Instance is RawScalarArrayRootFormatter<byte> or FormatterAdapter<byte[]?, ArrayFormatter<byte, ScalarFormatter<byte>>>
-            && FormatterCache<T>.Instance.RootRawArrayElementSize == sizeof(byte))
-            return (T)(object)ReadSegmentedArray<byte>(bytes, length)!;
+        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), bytes, length, out var array, out _))
+            return (T)(object)array!;
 
         byte[] rented = ArrayPool<byte>.Shared.Rent(length);
         try
@@ -581,7 +636,42 @@ public static class Serializer
         }
     }
 
-    private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length)
+    /// <summary>
+    /// 複数セグメントの入力から、標準のスカラー配列を結果の配列へ直接読む。対象外の型、独自登録、参照追跡、
+    /// ビッグエンディアン機では何も読まずに false(呼び出し側が全体を写して読む)。互換層からも使う。
+    /// </summary>
+    internal static bool TryReadSegmentedArray(Type type, in ReadOnlySequence<byte> bytes, int length, out Array? value, out int consumed)
+    {
+        if (type == typeof(byte[])) return TryReadSegmentedArray<byte>(bytes, length, out value, out consumed);
+        if (type == typeof(int[])) return TryReadSegmentedArray<int>(bytes, length, out value, out consumed);
+        if (type == typeof(short[])) return TryReadSegmentedArray<short>(bytes, length, out value, out consumed);
+        if (type == typeof(ushort[])) return TryReadSegmentedArray<ushort>(bytes, length, out value, out consumed);
+        if (type == typeof(uint[])) return TryReadSegmentedArray<uint>(bytes, length, out value, out consumed);
+        if (type == typeof(long[])) return TryReadSegmentedArray<long>(bytes, length, out value, out consumed);
+        if (type == typeof(ulong[])) return TryReadSegmentedArray<ulong>(bytes, length, out value, out consumed);
+        if (type == typeof(float[])) return TryReadSegmentedArray<float>(bytes, length, out value, out consumed);
+        if (type == typeof(double[])) return TryReadSegmentedArray<double>(bytes, length, out value, out consumed);
+        value = null;
+        consumed = 0;
+        return false;
+    }
+
+    private static bool TryReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out Array? value, out int consumed)
+        where TElement : unmanaged
+    {
+        var formatter = FormatterCache<TElement[]?>.Instance;
+        if (formatter is RawScalarArrayRootFormatter<TElement> or FormatterAdapter<TElement[]?, ArrayFormatter<TElement, ScalarFormatter<TElement>>>
+            && formatter.RootRawArrayElementSize == Unsafe.SizeOf<TElement>())
+        {
+            value = ReadSegmentedArray<TElement>(bytes, length, out consumed);
+            return true;
+        }
+        value = null;
+        consumed = 0;
+        return false;
+    }
+
+    private static TElement[]? ReadSegmentedArray<TElement>(in ReadOnlySequence<byte> bytes, int length, out int consumed)
         where TElement : unmanaged
     {
         // A CompactUInt occupies at most five bytes, including its discriminator.
@@ -595,6 +685,7 @@ public static class Serializer
         }
         var reader = new SpanReader(prefix);
         uint header = reader.ReadCompactUInt();
+        consumed = reader.Consumed;
         if (header == 0) return null;
         uint count = header - 1;
         if ((ulong)count * (uint)Unsafe.SizeOf<TElement>() > (uint)(length - reader.Consumed))
@@ -606,6 +697,7 @@ public static class Serializer
         var body = bytes.Slice(reader.Consumed);
         if (body.Length != destination.Length) body = body.Slice(0, destination.Length);
         body.CopyTo(destination);
+        consumed += destination.Length;
         return result;
     }
 
