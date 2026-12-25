@@ -33,6 +33,7 @@
       "data/nullable-array-benchmarks.json",
       "guide.html",
       "guide.css",
+      "guide-dock.css",
       "guide.js",
       "guide-kit.js",
       "guide-codec.js",

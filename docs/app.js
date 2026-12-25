@@ -190,36 +190,23 @@
     }
   }
 
-  function renderRuntimeTabs() {
+  /** 実行環境の選択欄は 2 つの図にあり、いつも同じ値を示す。 */
+  function renderRuntimeSelects() {
     const runtimes = state.data.runtimes || [];
-    const btns = runtimes.map((r) =>
-      `<button type="button" class="seg-btn ${state.runtimeKey === r.tfm ? "active" : ""}" data-tfm="${escHtml(r.tfm)}">.NET ${escHtml(r.runtimeVersion.split(".")[0])} (${escHtml(r.runtimeVersion)})</button>`
+    const options = runtimes.map((r) =>
+      `<option value="${escHtml(r.tfm)}">.NET ${escHtml(r.runtimeVersion.split(".")[0])} (${escHtml(r.runtimeVersion)})</option>`
     );
-    if (runtimes.length > 1) {
-      btns.push(`<button type="button" class="seg-btn ${state.runtimeKey === "compare" ? "active" : ""}" data-tfm="compare">3 ランタイム比較</button>`);
-    }
-    const host = $("runtime-tabs");
-    host.innerHTML = btns.join("");
-    host.querySelectorAll(".seg-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        state.runtimeKey = b.dataset.tfm;
-        renderAll();
-      });
+    if (runtimes.length > 1) options.push(`<option value="compare">3 ランタイム比較</option>`);
+    document.querySelectorAll(".runtime-select").forEach((select) => {
+      if (!select.options.length) select.innerHTML = options.join("");
+      select.value = state.runtimeKey;
     });
   }
 
-  function renderCategoryChips() {
-    const host = $("category-chips");
-    host.innerHTML = CATEGORIES.map((c) =>
-      `<button type="button" class="chip ${state.category === c ? "active" : ""}" data-cat="${escHtml(c)}">${escHtml(CATEGORY_LABELS[c] || c)}</button>`
+  function renderCategoryOptions() {
+    $("category-select").innerHTML = CATEGORIES.map((c) =>
+      `<option value="${escHtml(c)}">${escHtml(CATEGORY_LABELS[c] || c)}</option>`
     ).join("");
-    host.querySelectorAll(".chip").forEach((b) => {
-      b.addEventListener("click", () => {
-        state.category = b.dataset.cat;
-        renderScenarioSection();
-        renderCategoryChips();
-      });
-    });
   }
 
   function renderKpis(rt) {
@@ -684,7 +671,7 @@
   }
 
   function renderAll() {
-    renderRuntimeTabs();
+    renderRuntimeSelects();
     const rt = getActiveRuntime();
     renderKpis(rt);
     renderCategorySummaryChart(rt);
@@ -700,6 +687,7 @@
     document.querySelectorAll(".tab-panel").forEach((p) => {
       p.hidden = p.id !== `panel-${tabName}`;
     });
+    dispatchEvent(new Event("resize")); // 見える図が変わったので、浮かべる板を選び直す
     if (tabName === "demo" && !state.demoLoaded) {
       $("demo-frame").src = "demo/";
       state.demoLoaded = true;
@@ -729,23 +717,19 @@
       }
     });
 
-    $("metric-tabs").querySelectorAll(".seg-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        $("metric-tabs").querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
-        b.classList.add("active");
-        state.metric = b.dataset.metric;
-        renderScenarioSection();
+    document.querySelectorAll(".runtime-select").forEach((select) => {
+      select.addEventListener("change", () => {
+        state.runtimeKey = select.value;
+        renderAll();
       });
     });
 
-    $("mode-tabs").querySelectorAll(".seg-btn").forEach((b) => {
-      b.addEventListener("click", () => {
-        $("mode-tabs").querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
-        b.classList.add("active");
-        state.mode = b.dataset.mode;
+    for (const [id, key] of [["metric-select", "metric"], ["mode-select", "mode"], ["category-select", "category"], ["sort-select", "sort"]]) {
+      $(id).addEventListener("change", (e) => {
+        state[key] = e.target.value;
         renderScenarioSection();
       });
-    });
+    }
 
     $("nullable-metric-tabs").querySelectorAll(".seg-btn").forEach((b) => {
       b.addEventListener("click", () => {
@@ -765,17 +749,12 @@
       state.search = e.target.value;
       renderScenarioSection();
     });
-
-    $("sort-select").addEventListener("change", (e) => {
-      state.sort = e.target.value;
-      renderScenarioSection();
-    });
   }
 
   /** サンプルは examples/*.cs が正本。ここでは読み込んで見せるだけにして、コードを二重に持たない。 */
   function wireExamples() {
     const links = [...document.querySelectorAll("#example-list a")];
-    const places = [...document.querySelectorAll("#example-places button")];
+    const places = [...document.querySelectorAll("#example-places [data-place]")];
     const example = { link: null, source: "", place: "repository" };
 
     function render() {
@@ -834,7 +813,7 @@
   async function init() {
     wireControls();
     wireExamples();
-    renderCategoryChips();
+    renderCategoryOptions();
 
     const hash = location.hash.replace("#", "");
     if (hash === "quickstart" || hash === "demo" || hash === "charts") {

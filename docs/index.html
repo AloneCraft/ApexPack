@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ApexPack — C# のデータを小さく速く保存する</title>
+  <link rel="stylesheet" href="guide-dock.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -62,120 +63,99 @@
       <div id="env-badges" class="env-badges">
         <span class="badge">測定データを読み込んでいます...</span>
       </div>
-      <section class="kpi-grid">
-        <article class="kpi-card">
-          <div class="kpi-label">書き込みの速さ（全項目の平均）</div>
-          <div class="kpi-value" id="kpi-write">--</div>
-          <div class="kpi-note" id="kpi-write-note">MemoryPack 比</div>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label">読み込みの速さ（全項目の平均）</div>
-          <div class="kpi-value" id="kpi-read">--</div>
-          <div class="kpi-note" id="kpi-read-note">MemoryPack 比</div>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label">合計出力サイズ</div>
-          <div class="kpi-value" id="kpi-size">--</div>
-          <div class="kpi-note" id="kpi-size-note">MemoryPack 比</div>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label">往復検証・速度の判定</div>
-          <div class="kpi-value" id="kpi-verified">--</div>
-          <div class="outcome-bar" id="outcome-bar"></div>
-          <div class="kpi-note" id="kpi-outcome-note">--</div>
-        </article>
-      </section>
-
-      <section class="panel runtime-bar-panel">
-        <div class="control-row">
-          <div class="control-group">
-            <span class="control-label">ランタイム</span>
-            <div class="segmented" id="runtime-tabs"></div>
+      <figure class="panel fig" id="fig-categories">
+        <figcaption>
+          <h2><strong>全体と、データの種類ごとの結果</strong></h2>
+          <p class="panel-sub">上の数は、すべての項目をまとめた結果です。下の棒は、データの種類ごとの結果です。破線は MemoryPack と同じ速さです。右へ長いほど ApexPack が有利です。棒に重ねると、くわしい値が出ます。</p>
+        </figcaption>
+        <div class="kpi-grid" data-role="total">
+          <article class="kpi-card">
+            <div class="kpi-label">書き込みの速さ（全項目の平均）</div>
+            <div class="kpi-value" id="kpi-write">--</div>
+            <div class="kpi-note" id="kpi-write-note">MemoryPack 比</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">読み込みの速さ（全項目の平均）</div>
+            <div class="kpi-value" id="kpi-read">--</div>
+            <div class="kpi-note" id="kpi-read-note">MemoryPack 比</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">合計出力サイズ</div>
+            <div class="kpi-value" id="kpi-size">--</div>
+            <div class="kpi-note" id="kpi-size-note">MemoryPack 比</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">往復検証・速度の判定</div>
+            <div class="kpi-value" id="kpi-verified">--</div>
+            <div class="outcome-bar" id="outcome-bar"></div>
+            <div class="kpi-note" id="kpi-outcome-note">--</div>
+          </article>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><i class="swatch swatch-apex"></i>書き込み倍率</span>
+          <span class="legend-item"><i class="swatch swatch-read"></i>読み込み倍率</span>
+          <span class="legend-item"><i class="swatch swatch-size"></i>サイズ比 (MP ÷ Apex)</span>
+        </div>
+        <div id="category-chart" class="chart-host" data-role="chart"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="dock-grid">
+            <label class="knob is-buttons"><span>実行環境</span><select class="runtime-select"></select></label>
           </div>
         </div>
-      </section>
+      </figure>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>データの種類ごとの結果</h2>
-            <p class="panel-sub">破線は MemoryPack と同じ速さです。右へ長いほど ApexPack が有利です。棒に重ねると、くわしい値が出ます。</p>
-          </div>
-          <div class="legend">
-            <span class="legend-item"><i class="swatch swatch-apex"></i>書き込み倍率</span>
-            <span class="legend-item"><i class="swatch swatch-read"></i>読み込み倍率</span>
-            <span class="legend-item"><i class="swatch swatch-size"></i>サイズ比 (MP ÷ Apex)</span>
-          </div>
-        </div>
-        <div id="category-chart" class="chart-host"></div>
-      </section>
-
-      <section class="panel controls-panel">
-        <div class="control-row">
-          <div class="control-group">
-            <span class="control-label">比較指標</span>
-            <div class="segmented" id="metric-tabs">
-              <button type="button" class="seg-btn active" data-metric="write">書き込み時間 (ns)</button>
-              <button type="button" class="seg-btn" data-metric="read">読み込み時間 (ns)</button>
-              <button type="button" class="seg-btn" data-metric="size">出力サイズ (B)</button>
-              <button type="button" class="seg-btn" data-metric="writeAlloc">書込割当 (B)</button>
-              <button type="button" class="seg-btn" data-metric="readAlloc">読込割当 (B)</button>
-            </div>
-          </div>
-          <div class="control-group">
-            <span class="control-label">表示形式</span>
-            <div class="segmented" id="mode-tabs">
-              <button type="button" class="seg-btn active" data-mode="advantage">改善率 (%)</button>
-              <button type="button" class="seg-btn" data-mode="absolute">実測値比較 (並列バー)</button>
-            </div>
-            <label class="scale-toggle" id="log-scale-wrap" hidden>
-              <input type="checkbox" id="log-scale" checked />
-              <span>対数スケール</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="control-row control-row-secondary">
-          <div class="chip-list" id="category-chips"></div>
-          <div class="filter-right">
-            <input type="search" id="search-input" class="search-input" placeholder="項目名で絞り込み..." aria-label="項目名で絞り込み" />
-            <select id="sort-select" class="sort-select" aria-label="並び替え">
+      <figure class="panel fig" id="fig-scenarios">
+        <figcaption>
+          <h2><strong>項目ごとの結果</strong></h2>
+          <p class="panel-sub" id="scenario-chart-sub">棒に重ねると、時間・判定・95% 区間・測定回数・大きさ・メモリの使用量が出ます。</p>
+        </figcaption>
+        <div class="legend" id="scenario-legend" data-role="legend"></div>
+        <div id="scenario-summary-strip" class="summary-strip" data-role="summary"></div>
+        <div id="scenario-chart" class="chart-host" data-role="chart"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="dock-grid">
+            <label class="knob is-buttons"><span>実行環境</span><select class="runtime-select"></select></label>
+            <label class="knob is-buttons"><span>比べる値</span><select id="metric-select">
+              <option value="write">書き込み時間 (ns)</option>
+              <option value="read">読み込み時間 (ns)</option>
+              <option value="size">出力サイズ (B)</option>
+              <option value="writeAlloc">書込割当 (B)</option>
+              <option value="readAlloc">読込割当 (B)</option>
+            </select></label>
+            <label class="knob is-buttons"><span>見せ方</span><select id="mode-select">
+              <option value="advantage">改善率 (%)</option>
+              <option value="absolute">実測値を並べる</option>
+            </select></label>
+            <label class="knob is-buttons"><span>種類</span><select id="category-select"></select></label>
+            <label class="knob is-buttons"><span>並び</span><select id="sort-select">
               <option value="default">標準の順</option>
               <option value="apex-best">ApexPack 優位順</option>
               <option value="mp-best">MemoryPack 優位順</option>
               <option value="size-best">出力サイズ削減順</option>
-            </select>
+            </select></label>
+            <label class="knob is-buttons"><span>絞り込み</span><input type="search" id="search-input" placeholder="項目名で絞り込み..." /></label>
+            <label class="tick" id="log-scale-wrap" hidden><input type="checkbox" id="log-scale" checked />対数スケール</label>
           </div>
         </div>
-      </section>
+      </figure>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>項目ごとの結果</h2>
-            <p class="panel-sub" id="scenario-chart-sub">棒に重ねると、時間・判定・95% 区間・測定回数・大きさ・メモリの使用量が出ます。</p>
-          </div>
-          <div class="legend" id="scenario-legend"></div>
-        </div>
-        <div id="scenario-summary-strip" class="summary-strip"></div>
-        <div id="scenario-chart" class="chart-host"></div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>値がない要素を含む配列（<code>int?[]</code> など）</h2>
-            <p class="panel-sub">ApexPack は、あり・なしの印と、ある値だけを書きます。MemoryPack は、ない値の場所も書きます。横は 1 件の大きさ、縦は null の割合です。<span id="nullable-condition"></span></p>
-          </div>
-          <div class="segmented" id="nullable-metric-tabs">
-            <button type="button" class="seg-btn active" data-nm="bytesSaved">小さくなった割合 (%)</button>
-            <button type="button" class="seg-btn" data-nm="serialize">書き込みの速さ (×)</button>
-            <button type="button" class="seg-btn" data-nm="deserialize">読み込みの速さ (×)</button>
+      <figure class="panel fig" id="fig-nullable">
+        <figcaption>
+          <h2><strong>値がない要素を含む配列（<code>int?[]</code> など）</strong></h2>
+          <p class="panel-sub">ApexPack は、あり・なしの印と、ある値だけを書きます。MemoryPack は、ない値の場所も書きます。横は 1 件の大きさ、縦は null の割合です。<span id="nullable-condition"></span></p>
+        </figcaption>
+        <div id="nullable-legend" class="legend" data-role="legend"></div>
+        <div id="nullable-chart" class="chart-host" data-role="chart"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="knob is-buttons"><span>比べる値</span>
+            <div class="segmented" id="nullable-metric-tabs">
+              <button type="button" class="seg-btn active" data-nm="bytesSaved">小さくなった割合 (%)</button>
+              <button type="button" class="seg-btn" data-nm="serialize">書き込みの速さ (×)</button>
+              <button type="button" class="seg-btn" data-nm="deserialize">読み込みの速さ (×)</button>
+            </div>
           </div>
         </div>
-        <div id="nullable-legend" class="legend" style="margin-bottom: 10px;"></div>
-        <div id="nullable-chart" class="chart-host"></div>
-      </section>
+      </figure>
 
       <section class="panel" id="how-the-benchmarks-were-run">
         <h2>測り方と、測り直し方</h2>
@@ -209,20 +189,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Collect-WindowsBenchma
           <a class="chip" href="examples/SharedReferences.cs">互いを指すデータを保存する</a>
           <a class="chip" href="examples/UntrustedData.cs">他人のデータを安全に読む</a>
         </div>
-        <div id="example-view" hidden>
-          <h3>動かす場所</h3>
-          <div class="chip-list" id="example-places">
-            <button type="button" class="chip" data-place="repository">ApexPack のリポジトリの中</button>
-            <button type="button" class="chip" data-place="package">自分のフォルダー</button>
-          </div>
-          <p class="prose-note" id="example-note"></p>
-          <pre class="code-block"><code id="example-command"></code></pre>
+        <figure class="panel fig" id="example-view" hidden>
+          <figcaption>
+            <h3><strong>サンプルのコードと出力</strong></h3>
+            <p class="prose-note" id="example-note" data-role="note"></p>
+          </figcaption>
+          <pre class="code-block" data-role="command"><code id="example-command"></code></pre>
           <h3 id="example-title"></h3>
-          <pre class="code-block"><code id="example-code"></code></pre>
-          <button type="button" class="chip" id="example-copy">コードをコピー</button>
+          <pre class="code-block" data-role="code"><code id="example-code"></code></pre>
           <h3>出力</h3>
           <pre class="code-block"><code id="example-output"></code></pre>
-        </div>
+          <div class="dock" role="group" aria-label="操作">
+            <div class="knob is-buttons"><span>動かす場所</span>
+              <div class="chip-list" id="example-places">
+                <button type="button" class="chip" data-place="repository">ApexPack のリポジトリの中</button>
+                <button type="button" class="chip" data-place="package">自分のフォルダー</button>
+                <button type="button" class="chip" id="example-copy">コードをコピー</button>
+              </div>
+            </div>
+          </div>
+        </figure>
       </section>
 
       <section class="panel">
@@ -270,6 +256,7 @@ dotnet add package ApexPack.Generator</code></pre>
 
   <div id="tooltip" class="tooltip" hidden></div>
 
+  <script src="guide-kit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
