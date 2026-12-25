@@ -36,7 +36,6 @@
 
       <figure class="fig" id="fig-size">
         <figcaption><strong>同じデータを 3 つの方法で保存すると</strong><span>1 マスが 1 バイトです。色のかたまりを選ぶと、中身の意味が出ます。</span></figcaption>
-        <div class="seg-buttons" role="group" aria-label="保存するデータ" data-role="samples"></div>
         <p class="record" data-role="record"></p>
         <div data-role="strips"></div>
         <p class="detail" data-role="detail" aria-live="polite">かたまりを選んでください。</p>
@@ -47,6 +46,9 @@
           <li><i class="k-pad"></i>空きの場所</li>
         </ul>
         <p class="note">MemoryPack は、同じ目的の別のライブラリです。バイト数は、3 つを実際に動かして確かめた値です。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="保存するデータ" data-role="samples"></div>
+        </div>
       </figure>
     </section>
 
@@ -62,14 +64,16 @@
       <figure class="fig" id="fig-first">
         <figcaption><strong>値を入れると、バイトの並びがその場で変わります</strong><span>数を書き換えたり、「なし」を選んだりしてください。</span></figcaption>
         <div class="cells" data-role="inputs"></div>
-        <div class="seg-buttons">
-          <button type="button" data-role="add">1 つ増やす</button>
-          <button type="button" data-role="remove">1 つ減らす</button>
-        </div>
         <pre class="code"><code data-role="code"></code></pre>
         <div data-role="strips"></div>
         <p class="detail" data-role="detail" aria-live="polite">かたまりを選ぶと、意味が出ます。</p>
         <p class="note">ApexPack は「なし」を 1 ビットの印だけで表し、値の場所を取りません。MemoryPack は「なし」にも同じ場所を取ります。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons">
+            <button type="button" data-role="add">1 つ増やす</button>
+            <button type="button" data-role="remove">1 つ減らす</button>
+          </div>
+        </div>
       </figure>
 
       <h3>自分のパソコンで動かす</h3>
@@ -97,21 +101,24 @@ Restored: 10, null, 30, 40</code></pre>
 
       <figure class="fig" id="fig-steps">
         <figcaption><strong>1 件のデータが、バイトになるまで</strong><span>「次へ」で 1 段ずつ進みます。</span></figcaption>
-        <div class="seg-buttons">
-          <button type="button" data-role="prev">戻る</button>
-          <button type="button" data-role="next">次へ</button>
-          <span class="step-count" data-role="count"></span>
-        </div>
         <div data-role="strips"></div>
         <div data-role="explain" aria-live="polite"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons">
+            <button type="button" data-role="prev">戻る</button>
+            <button type="button" data-role="next">次へ</button>
+            <span class="step-count" data-role="count"></span>
+          </div>
+        </div>
       </figure>
 
       <figure class="fig" id="fig-header">
         <figcaption><strong>件数の書き方も、小さい数ほど短い</strong><span>つまみで件数を変えてください。</span></figcaption>
-        <label class="slider">件数 <output data-role="value"></output>
-          <input type="range" min="0" max="100" value="20" data-role="range" /></label>
         <div data-role="strips"></div>
         <p class="detail" data-role="detail" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>件数</span><input type="range" min="0" max="100" value="20" data-role="range" /><output data-role="value"></output></label>
+        </div>
       </figure>
       <p>すべての決まりは、<a href="WireFormat.html">保存形式の仕様</a>にあります。</p>
     </section>
@@ -123,23 +130,26 @@ Restored: 10, null, 30, 40</code></pre>
 
       <figure class="fig" id="fig-dict">
         <figcaption><strong>工夫のあり・なしを切り替える</strong><span>件数を 16 件より少なくすると、どうなるでしょうか。</span></figcaption>
-        <div class="seg-buttons" role="group" aria-label="工夫のあり・なし">
-          <button type="button" data-mode="off">工夫なし</button>
-          <button type="button" data-mode="on">工夫あり</button>
-        </div>
-        <label class="slider">件数 <output data-role="value"></output>
-          <input type="range" min="1" max="48" value="32" data-role="range" /></label>
         <div class="slots" data-role="slots" aria-hidden="true"></div>
-        <button type="button" class="play" data-role="play">動きを見る</button>
         <p class="detail" data-role="detail" aria-live="polite"></p>
         <p class="note">動きは説明用です。実際の速さの比ではありません。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="工夫のあり・なし">
+            <button type="button" data-mode="off">工夫なし</button>
+            <button type="button" data-mode="on">工夫あり</button>
+          </div>
+          <label class="knob"><span>件数</span><input type="range" min="1" max="48" value="32" data-role="range" /><output data-role="value"></output></label>
+          <div class="seg-buttons"><button type="button" class="play" data-role="play">動きを見る</button></div>
+        </div>
       </figure>
 
       <figure class="fig" id="fig-dict-time">
         <figcaption><strong>実際に測った時間</strong><span>短いほど速いことを表します。</span></figcaption>
-        <div class="seg-buttons" role="group" aria-label="件数" data-role="counts"></div>
         <div data-role="bars"></div>
         <p class="note">読み込み 1 回の時間です。2026-12-22 に、Core i7-14700F の Windows で測りました。工夫の前後を交互に、別々のプロセスで 10 回ずつ測った中央値です。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="件数" data-role="counts"></div>
+        </div>
       </figure>
 
       <h3>安全のための仕掛け</h3>
@@ -158,7 +168,6 @@ Restored: 10, null, 30, 40</code></pre>
 
       <figure class="fig" id="fig-change">
         <figcaption><strong>保存したあとで、型を変えてみる</strong><span>古い型で保存した「A = 1、B = 2」を、新しい型で読みます。</span></figcaption>
-        <div class="seg-buttons" role="group" aria-label="型の変え方" data-role="changes"></div>
         <div class="two">
           <div><h4>保存したときの型</h4><pre class="code"><code>int A
 int B</code></pre></div>
@@ -167,6 +176,9 @@ int B</code></pre></div>
         <div data-role="strips"></div>
         <p class="verdict" data-role="verdict" aria-live="polite"></p>
         <p class="note">どの結果も、実際に動かして確かめた物です（.NET 10）。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="型の変え方" data-role="changes"></div>
+        </div>
       </figure>
       <p><strong>気を付けること:</strong> 長く残すデータでは、型を変える前に、古い型で読んで新しい型で書き直してください。自分で版の番号を付けておくと、見分けられます。</p>
 
@@ -189,15 +201,13 @@ int B</code></pre></div>
 
       <figure class="fig" id="fig-nullable">
         <figcaption><strong>どこで負けるかを探す</strong><span>1 件の大きさと、null の割合を変えてください。</span></figcaption>
-        <div class="sliders">
-          <label class="slider">1 件の大きさ <output data-role="size-value"></output>
-            <input type="range" min="0" max="7" value="2" data-role="size" /></label>
-          <label class="slider">null の割合 <output data-role="null-value"></output>
-            <input type="range" min="0" max="4" value="2" data-role="null" /></label>
-        </div>
         <div data-role="result" aria-live="polite"></div>
         <div data-role="map"></div>
         <p class="note" data-role="note"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>1 件の大きさ</span><input type="range" min="0" max="7" value="2" data-role="size" /><output data-role="size-value"></output></label>
+          <label class="knob"><span>null の割合</span><input type="range" min="0" max="4" value="2" data-role="null" /><output data-role="null-value"></output></label>
+        </div>
       </figure>
 
       <h3>使う前に知っておくこと</h3>
@@ -230,8 +240,10 @@ int B</code></pre></div>
 
       <figure class="fig" id="fig-map">
         <figcaption><strong>いまの立ち位置</strong><span>知りたい状態だけを選べます。</span></figcaption>
-        <div class="seg-buttons" role="group" aria-label="状態で絞り込む" data-role="filters"></div>
         <ul class="map" data-role="items"></ul>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="状態で絞り込む" data-role="filters"></div>
+        </div>
       </figure>
 
       <h3>次に読むページ</h3>
