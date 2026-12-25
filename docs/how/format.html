@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>1 バイトずつ作って、読んでみる — ApexPack のしくみ</title>
+  <meta name="description" content="ApexPack の保存形式が小さい理由を、自分で型を作り、1 バイトずつ書いて読みながら確かめます。" />
+  <link rel="stylesheet" href="../page-design/tokens.css" />
+  <link rel="stylesheet" href="../guide.css" />
+  <link rel="stylesheet" href="lesson.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="../index.html">ApexPack</a> › <a href="index.html">しくみを見る</a></p>
+      <h1>1 バイトずつ作って、読んでみる</h1>
+      <p class="lead">JSON では 61 バイトの記録が、ApexPack では 11 バイトになります。どこが消えたのでしょうか。</p>
+      <p>要らない物を自分の手で消し、最後は壊れたデータも読ませてみます。</p>
+      <nav class="toc" aria-label="このページの内容">
+        <a href="#erase">1. 要らない物を消す</a>
+        <a href="#lamps">2. 印を 1 バイトに詰める</a>
+        <a href="#build">3. 自分の型を作る</a>
+        <a href="#read">4. 読んで、壊してみる</a>
+        <a href="#quiz">5. 確かめる</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="erase" class="chapter">
+      <h2>1. 要らない物を消す</h2>
+      <p>下は、温度計の記録 1 件です。書く側と読む側は、同じ型を持っています。つまり<strong>「どんな項目が、どの順に並ぶか」は、もう知っています。</strong></p>
+      <figure class="fig" id="fig-erase">
+        <figcaption><strong>読む側がもう知っている所を消す</strong><span>書かなくてよいと思う所を押してください。</span></figcaption>
+        <div class="pieces" data-role="pieces"></div>
+        <p class="total" data-role="total" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="seg-buttons"><button type="button" data-role="all">残りの答えを見る</button><button type="button" data-role="again">最初から</button></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>答え: 読む側が知っていることは、書かなくてよいのです。</b><br />項目の名前は型に書いてあります。だから、値だけを決まった順に並べます。</p>
+    </section>
+
+    <section id="lamps" class="chapter">
+      <h2>2. 印を 1 バイトに詰める</h2>
+      <p>「はい・いいえ」は、2 通りしかありません。<strong>ランプ 1 個</strong>で表せます。1 バイトは、ランプ 8 個の並びです。</p>
+      <figure class="fig" id="fig-lamps">
+        <figcaption><strong>8 つの印を、1 バイトにする</strong><span>ランプを押して、つけたり消したりしてください。</span></figcaption>
+        <div class="lamps" data-role="lamps" role="group" aria-label="印"></div>
+        <p class="total" data-role="total" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <p class="note">左のランプから順に 1、2、4、8 と、2 倍ずつの重さを持ちます。ついているランプの重さを足した数が、書くバイトです。1 個目は「データがある」という印で、いつもつけます。</p>
+      </figure>
+      <p>「値がない」という印も、同じ場所に入れます。ランプが消えていれば、<strong>値の場所そのものを作りません。</strong></p>
+    </section>
+
+    <section id="build" class="chapter">
+      <h2>3. 自分の型を作る</h2>
+      <p>あなたのデータなら、どうなるでしょうか。項目を足して、値を変えてください。</p>
+      <figure class="fig" id="fig-build">
+        <figcaption><strong>作った型と、書かれるバイト</strong><span>1 マスが 1 バイトです。マスを押すと、何が入っているか分かります。</span></figcaption>
+        <div class="members" data-role="members"></div>
+        <pre class="code"><code data-role="code"></code></pre>
+        <div class="legend"><span><i class="k-mark"></i>印や長さ</span><span><i class="k-value"></i>値</span><span><i class="k-pad"></i>空き</span></div>
+        <div data-role="strips"></div>
+        <p class="detail" data-role="detail" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <p class="note">バイトは、このページの中で実物と同じ決まりで作っています。JSON は、日本語をそのまま書く設定の大きさです。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="sizes" aria-live="polite"></p>
+          <div class="seg-buttons" data-role="samples" role="group" aria-label="例"></div>
+          <div class="seg-buttons" data-role="add" role="group" aria-label="項目を足す"></div>
+        </div>
+      </figure>
+      <p>「値がなくて、印の多い型」ほど差が開きます。整数だけの型では、MemoryPack とほとんど同じ大きさです。</p>
+    </section>
+
+    <section id="read" class="chapter">
+      <h2>4. 読んで、壊してみる</h2>
+      <p>読む側に渡るのは、数の並びだけです。<strong>前から順に読み、次に何を何バイト読むかを決めていきます。</strong></p>
+      <figure class="fig" id="fig-read">
+        <figcaption><strong>前から順に読む</strong><span>「次へ」で 1 段ずつ読みます。</span></figcaption>
+        <div data-role="strips"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="explain" aria-live="polite"></p>
+          <div class="seg-buttons"><button type="button" data-role="prev">戻る</button><button type="button" data-role="next">次へ</button><span class="step-count" data-role="count"></span></div>
+        </div>
+      </figure>
+      <p>では、途中の 1 バイトが壊れて、違う数になったらどうなるでしょうか。</p>
+      <figure class="fig" id="fig-break">
+        <figcaption><strong>1 バイトだけ壊す</strong><span>バイトを選び、つまみで数を変えてください。</span></figcaption>
+        <div data-role="strips"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <table class="bits"><thead><tr><th scope="col">項目</th><th scope="col">元の値</th><th scope="col">読めた値</th></tr></thead><tbody data-role="table"></tbody></table>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span data-role="which"></span><input type="range" min="0" max="255" value="0" data-role="range" /><output data-role="value"></output></label>
+          <div class="seg-buttons"><button type="button" data-role="huge">名前の長さを、とても長くする</button><button type="button" data-role="again">元に戻す</button></div>
+        </div>
+      </figure>
+      <figure class="fig" id="fig-break-all">
+        <figcaption><strong>全部の壊し方を試す</strong><span data-role="summary"></span></figcaption>
+        <div data-role="bars"></div>
+      </figure>
+      <p class="big-answer"><b>長さのうそは見破ります。値の間違いは見破れません。</b><br />残りより長い文字を読めと言われたら、場所を用意する前に止まります。でも、温度の 25 が 26 に変わっても、正しい数なので気づけません。届くまでに壊れる心配があるなら、確かめ用の数(チェックサム)を別に付けてください。</p>
+    </section>
+
+    <section id="quiz" class="chapter">
+      <h2>5. 確かめる</h2>
+      <p>名前だけを書くとします。<strong>ApexPack で、いちばん短くなるのはどれでしょうか。</strong></p>
+      <figure class="fig" id="fig-quiz">
+        <figcaption><strong>いちばん短くなる名前を選ぶ</strong><span>選ぶと、長さが出ます。</span></figcaption>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <p class="note" data-role="note" hidden>UTF-8 は、JSON や Web でよく使う文字の書き方です。比べやすいように、どちらも長さの印を足しています。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="名前" data-role="choices"></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>英字だけなら 1 文字 1 バイト、日本語が入ると全部の文字が 2 バイトです。</b><br />日本語だけなら UTF-8 より短くなります。英字に日本語が少し混ざると、長くなることもあります。</p>
+    </section>
+
+    <nav class="pager" aria-label="前後のページ"><a href="why-fast.html">← どうして速いのか</a><a href="types.html">いろいろな値の書き方 →</a></nav>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">しくみを見る(一覧)へ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="../guide-kit.js"></script>
+  <script src="lesson-kit.js"></script>
+  <script src="pack.js"></script>
+  <script src="format.js"></script>
+</body>
+</html>

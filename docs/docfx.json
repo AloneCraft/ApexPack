@@ -39,6 +39,9 @@
       "guide-codec.js",
       "page-design/tokens.css",
       "demo/index.html",
+      "how/*.html",
+      "how/*.css",
+      "how/*.js",
       "examples/*.cs"
     ],
     "output": "_site",

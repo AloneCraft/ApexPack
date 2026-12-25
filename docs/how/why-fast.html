@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>どうして速いのか — ApexPack のしくみ</title>
+  <meta name="description" content="ApexPack が速い理由を、手間の数を数えながら、動く図と測定結果で説明します。" />
+  <link rel="stylesheet" href="../page-design/tokens.css" />
+  <link rel="stylesheet" href="../guide.css" />
+  <link rel="stylesheet" href="lesson.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="../index.html">ApexPack</a> › <a href="index.html">しくみを見る</a></p>
+      <h1>どうして速いのか</h1>
+      <p class="lead">特別な計算はしていません。やらなくてよい手間を、1 つずつ消しています。</p>
+      <p>どんな手間が、どうやって消えるのかを数えます。速くならない場合も、測った数字で見せます。</p>
+      <nav class="toc" aria-label="このページの内容">
+        <a href="#copy">1. まとめて写す</a>
+        <a href="#code">2. 先にコードを作る</a>
+        <a href="#nullable">3.「なし」を詰めて小さくする</a>
+        <a href="#size">4. 写し直さない</a>
+        <a href="#dict">5. 辞書を完成形で並べる</a>
+        <a href="#quiz">6. 確かめる</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="copy" class="chapter">
+      <h2>1. まとめて写す</h2>
+      <p>引っ越しで、本を 1 冊ずつ運ぶ人はいません。箱に入れて、まとめて運びます。データを写すときも同じです。</p>
+      <figure class="fig" id="fig-copy">
+        <figcaption><strong>1 個ずつ運ぶか、まとめて運ぶか</strong><span>個数を決めて、「運ぶ」を押してください。</span></figcaption>
+        <div data-role="lanes"></div>
+        <p class="note">整数 1 個は 4 バイトです。図では、1 回に 32 バイト(8 個)を運びます。実際に 1 回で運べる量は、コンピューターによって違います。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>整数の個数</span><input type="range" min="8" max="64" step="8" value="32" data-role="range" /><output data-role="value"></output></label>
+          <div class="seg-buttons"><button type="button" data-role="play">運ぶ</button></div>
+        </div>
+      </figure>
+      <p>ただし、まとめて写せるのは、<strong>メモリの中の並びが、保存する並びと同じとき</strong>だけです。C# は、数を読みやすい位置へそろえるために、すき間を空けることがあります。</p>
+      <figure class="fig" id="fig-layout">
+        <figcaption><strong>この型は、まとめて写せるか</strong><span>型を選んでください。上がメモリの中、下が保存する形です。</span></figcaption>
+        <pre class="code"><code data-role="code"></code></pre>
+        <div data-role="strips"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="型" data-role="choices"></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>並びが同じなら、中身を見ないで丸ごと写す。</b><br />どの型がこれに当たるかは、ApexPack が型ごとに 1 回だけ調べます。</p>
+    </section>
+
+    <section id="code" class="chapter">
+      <h2>2. 先にコードを作る</h2>
+      <p>どんな型でも保存できる道具を、ふつうに作るとします。1 件書くたびに、「次の項目は何か」「整数か、文字か」を調べることになります。</p>
+      <p>ApexPack は、<strong>プログラムを組み立てるとき</strong>に、その型だけのためのコードを作ります。だから、動いている間は何も調べません。</p>
+      <figure class="fig" id="fig-code">
+        <figcaption><strong>作られるコードを、1 行ずつ動かす</strong><span>項目を付けたり外したりすると、コードが変わります。</span></figcaption>
+        <ol class="lines" data-role="lines"></ol>
+        <div data-role="strips"></div>
+        <p class="note">コードは、本物が作るコードを読みやすく縮めた物です。確保する大きさと書く場所は、本物と同じです。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="toggles" data-role="toggles" role="group" aria-label="項目"></div>
+          <div class="seg-buttons"><button type="button" data-role="next">1 行進む</button><button type="button" data-role="again">最初から</button></div>
+        </div>
+      </figure>
+      <figure class="fig" id="fig-ask">
+        <figcaption><strong>動いている間に、型について調べる回数</strong><span>件数を変えてください。</span></figcaption>
+        <div data-role="bars"></div>
+        <p class="note">項目が 4 つの型で、1 項目につき 1 回調べると数えた例です。時間の比ではありません。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>保存する件数</span><input type="range" min="0" max="100" value="60" data-role="range" /><output data-role="value"></output></label>
+        </div>
+      </figure>
+    </section>
+
+    <section id="nullable" class="chapter">
+      <h2>3.「なし」を詰めて小さくする</h2>
+      <p>温度計が、ときどき測りそこねるとします。C# では <code>int?</code> と書き、値がない所は「なし」(null)になります。<strong>「なし」のために、場所を取るのはもったいないです。</strong></p>
+      <p>そこで、値がある所だけを前へ詰めます。でも 1 件ずつ「あるか、ないか」で道を分けると、遅くなります。ApexPack は、8 件をいっぺんに詰めます。</p>
+      <figure class="fig" id="fig-pack">
+        <figcaption><strong>8 件を、1 回で詰める</strong><span>マスを押すと、「あり」と「なし」が入れ替わります。</span></figcaption>
+        <div class="eight" data-role="cells" role="group" aria-label="8 件の値"></div>
+        <ol class="flowlist" data-role="flow"></ol>
+        <div class="eight" data-role="out"></div>
+        <p class="detail" data-role="detail" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <p class="note">4 バイトの値の配列を、AVX2 という命令が使えるコンピューターで書くときの動きです。使えないときは 1 件ずつ詰め、結果は同じになります。</p>
+      </figure>
+      <p>工夫は最後の一歩です。<strong>いつも 8 件分の場所に書き、「ある」数だけ前へ進みます。</strong>余った所は、次の 8 件が上から書きつぶします。道を分ける必要がありません。</p>
+      <figure class="fig" id="fig-null">
+        <figcaption><strong>どれだけ小さくなり、速さはどうなるか</strong><span>1,000 件の配列を、実際に測った結果です。</span></figcaption>
+        <h4>大きさ</h4>
+        <div data-role="bars"></div>
+        <h4>かかった時間</h4>
+        <div class="result-grid" data-role="result" aria-live="polite"></div>
+        <p class="detail" data-role="summary"></p>
+        <p class="note" data-role="note"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>1 件の大きさ</span><input type="range" min="0" max="0" value="0" data-role="size" /><output data-role="size-value"></output></label>
+          <label class="knob"><span>「なし」の割合</span><input type="range" min="0" max="0" value="0" data-role="null" /><output data-role="null-value"></output></label>
+        </div>
+      </figure>
+      <p>大きさは、いつも小さくなります。その代わり、<strong>配列では MemoryPack のほうが速い条件が多くあります。</strong>MemoryPack は「なし」の場所も含めて丸ごと写すので、詰める手間がないからです。</p>
+      <figure class="fig" id="fig-sparse">
+        <figcaption><strong>型の項目が「なし」の場合</strong><span>項目の多くが空の 1 件を保存した結果です。こちらは、小さくて速くなります。</span></figcaption>
+        <div data-role="bars"></div>
+        <p class="note" data-role="note"></p>
+      </figure>
+      <p class="big-answer"><b>「なし」の多い型は、小さくて速い。「なし」を含む配列は、小さいが、遅いことも多い。</b><br />送る量を減らしたいのか、変換の時間を減らしたいのかで選んでください。</p>
+    </section>
+
+    <section id="size" class="chapter">
+      <h2>4. 写し直さない</h2>
+      <p>書き終わる前は、全部で何バイトになるか分からないことがあります。小さな箱から始めると、あふれるたびに大きな箱へ詰め替えます。</p>
+      <figure class="fig" id="fig-grow">
+        <figcaption><strong>詰め替えで写すバイト数</strong><span>書く大きさを変えてください。</span></figcaption>
+        <div data-role="bars"></div>
+        <p class="detail" data-role="detail" aria-live="polite"></p>
+        <p class="note">詰め替える方法は、256 バイトから始めて倍にしていく例です。ApexPack は 256 KB の作業場所を使い回し、足りなければ次の場所を足します。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>書く大きさ</span><input type="range" min="0" max="100" value="55" data-role="range" /><output data-role="value"></output></label>
+        </div>
+      </figure>
+      <p>ApexPack は、先に長さが分かる型なら、ちょうどの大きさの配列を作って直接書きます。分からない型では、書いた箱をそのまま残して次の箱へ進みます。写すのは、最後につなぐ 1 回だけです。</p>
+    </section>
+
+    <section id="dict" class="chapter">
+      <h2>5. 辞書を完成形で並べる</h2>
+      <p>辞書(<code>Dictionary</code>)は、番号から値をすぐに引ける表です。中には 2 つの配列があります。<strong>「どの棚か」を書いた棚札と、中身を並べた列</strong>です。</p>
+      <p>ふつうは、空の辞書に 1 件ずつ「追加」を頼みます。ApexPack は、届いたバイトを、完成した形で列へ直接並べます。</p>
+      <figure class="fig" id="fig-dict">
+        <figcaption><strong>16 件の辞書を組み立てる</strong><span>1 件ずつ進めて、2 つの配列が埋まる様子を見てください。</span></figcaption>
+        <h4>棚札(キーを 17 で割った余りで決まる)</h4>
+        <div class="buckets" data-role="buckets"></div>
+        <h4>中身の列</h4>
+        <div class="scroll"><table class="bits entries"><thead><tr><th scope="col">番号</th><th scope="col">計算用の数</th><th scope="col">同じ棚の前の人</th><th scope="col">キー</th><th scope="col">値</th></tr></thead><tbody data-role="entries"></tbody></table></div>
+        <p class="note">青い 2 つの列は、届いた 8 バイトをそのまま写した所です。中身は、本物の .NET の辞書と同じ並びになります。</p>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="seg-buttons"><button type="button" data-role="next">1 件進む</button><button type="button" data-role="all">最後まで</button><button type="button" data-role="again">最初から</button><button type="button" aria-pressed="false" data-role="dup">同じキーを混ぜる</button></div>
+        </div>
+      </figure>
+      <figure class="fig" id="fig-dict-time">
+        <figcaption><strong>この工夫だけの効き目</strong><span>.NET 10 で、辞書を読む時間です。短いほど速いことを表します。</span></figcaption>
+        <div data-role="bars"></div>
+        <p class="note">2026-12-22 に、Core i7-14700F の Windows で測りました。工夫の前後を交互に、10 回ずつ測った中央値です。16 件より少ない辞書では、準備のほうが高くつくので使いません。</p>
+      </figure>
+    </section>
+
+    <section id="quiz" class="chapter">
+      <h2>6. 確かめる</h2>
+      <p>どれも約 1,000 件、約 16 KB 以下のデータです。<strong>MemoryPack と比べて、書き込みの差がいちばん開くのはどれでしょうか。</strong></p>
+      <figure class="fig" id="fig-quiz">
+        <figcaption><strong>いちばん差が付くデータを選ぶ</strong><span>選ぶと、測った時間が出ます。</span></figcaption>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <p class="note" data-role="note"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="データ" data-role="choices"></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>速さの差は、消せる手間がどれだけ残っているかで決まります。</b><br />丸ごと写せるデータでは、MemoryPack も同じことをするので差が付きません。1 件ずつ書くしかないデータで、差が開きます。</p>
+    </section>
+
+    <nav class="pager" aria-label="前後のページ"><span></span><a href="format.html">1 バイトずつ作って、読んでみる →</a></nav>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">しくみを見る(一覧)へ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="../guide-kit.js"></script>
+  <script src="lesson-kit.js"></script>
+  <script src="pack.js"></script>
+  <script src="speed.js"></script>
+  <script src="why-fast.js"></script>
+</body>
+</html>

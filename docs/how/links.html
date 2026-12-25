@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>つながりのあるデータ — ApexPack のしくみ</title>
+  <meta name="description" content="同じ物を何度も使うデータと、輪になったデータを、ApexPack がどう書くかを図で確かめます。" />
+  <link rel="stylesheet" href="../page-design/tokens.css" />
+  <link rel="stylesheet" href="../guide.css" />
+  <link rel="stylesheet" href="lesson.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="../index.html">ApexPack</a> › <a href="index.html">しくみを見る</a></p>
+      <h1>つながりのあるデータ</h1>
+      <p class="lead">同じ物を 2 回書く代わりに、「さっきの 1 番と同じ」と書けます。</p>
+      <p>そうすれば、輪になったデータも終わります。この書き方を「参照の追跡」と呼びます。</p>
+      <nav class="toc" aria-label="このページの内容">
+        <a href="#share">1. 同じ物</a>
+        <a href="#loop">2. 輪</a>
+        <a href="#own">3. 自分でつなぐ</a>
+        <a href="#quiz">4. 確かめる</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="share" class="chapter">
+      <h2>1. 同じ物を、何度も使うとき</h2>
+      <p>何もしないと、使うたびに中身を全部書きます。読むと、<strong>同じ中身の、別々の物</strong>ができます。</p>
+      <figure class="fig" id="fig-share">
+        <figcaption><strong>1 つの倉庫を、何か所からも指す</strong><span>書き方と、使う数を変えてください。</span></figcaption>
+        <div data-role="strips"></div>
+        <h4>読んでできた物</h4>
+        <div class="things" data-role="objects"></div>
+        <p class="detail" data-role="note"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="knob is-buttons"><span>書き方</span><div class="seg-buttons" data-role="way" role="group" aria-label="書き方"></div></div>
+          <label class="knob"><span>使う数</span><input type="range" min="1" max="6" value="3" data-role="range" /><output data-role="value"></output></label>
+          <label class="tick"><input type="checkbox" data-role="fix" />読んだ後、1 か所目の名前を直す</label>
+        </div>
+      </figure>
+      <p>追跡するには、型に <code>[Packable(PreserveReferences = true)]</code> を付けます。</p>
+    </section>
+
+    <section id="loop" class="chapter">
+      <h2>2. 輪になったデータ</h2>
+      <p>A の友だちが B で、B の友だちが A です。中身を順に書くと、A、B、A、B…と終わりません。</p>
+      <figure class="fig" id="fig-loop">
+        <figcaption><strong>表を見ながら書く</strong><span>「次へ」で 1 段ずつ進みます。</span></figcaption>
+        <div class="stage-small" data-role="stage"></div>
+        <p><b>書いた物の表:</b> <span data-role="table"></span></p>
+        <div data-role="strips"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="seg-buttons"><button type="button" data-role="prev">戻る</button><button type="button" data-role="next">次へ</button><span class="step-count" data-role="count"></span></div>
+        </div>
+      </figure>
+      <p>読む側も、同じ順に同じ表を作ります。だから、<strong>表はデータに入れなくて済みます。</strong>「2」を読んだら、表の 1 番目につなぐだけです。0 は「なし」、1 は「新しい物」なので、番号は 2 から始まります。</p>
+    </section>
+
+    <section id="own" class="chapter">
+      <h2>3. 自分でつないでみる</h2>
+      <p>4 人の友だちを選んでください。輪を作ることも、自分を指すこともできます。</p>
+      <figure class="fig" id="fig-own">
+        <figcaption><strong>4 人のつながり</strong><span>友だちを変えてください。</span></figcaption>
+        <div class="stage-small" data-role="stage"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="strips"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <p class="dock-state" data-role="detail" aria-live="polite"></p>
+          <div class="knob is-buttons"><span>書き方</span><div class="seg-buttons" data-role="way" role="group" aria-label="書き方"></div></div>
+          <div class="dock-grid"><label class="knob"><span>A の友だち</span><select data-role="f0"></select></label><label class="knob"><span>B の友だち</span><select data-role="f1"></select></label><label class="knob"><span>C の友だち</span><select data-role="f2"></select></label><label class="knob"><span>D の友だち</span><select data-role="f3"></select></label></div>
+        </div>
+      </figure>
+    </section>
+
+    <section id="quiz" class="chapter">
+      <h2>4. 確かめる</h2>
+      <p>1,000 人の名簿があります。友だちの項目は空で、同じ人は 2 度出ません。<strong>追跡を付けると、大きさはどうなるでしょうか。</strong></p>
+      <figure class="fig" id="fig-quiz">
+        <figcaption><strong>1,000 人の名簿</strong><span>選ぶと、大きさが出ます。</span></figcaption>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="答え" data-role="choices"></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>同じ物を指すことに意味がある型だけ、追跡する。</b><br />輪がなく、共有もないデータでは、印と、表で調べる手間が増えるだけです。動く見本は <a href="../examples/SharedReferences.cs">SharedReferences.cs</a> にあります。</p>
+    </section>
+
+    <nav class="pager" aria-label="前後のページ"><a href="types.html">← いろいろな値の書き方</a><a href="change.html">型を変えたいとき →</a></nav>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">しくみを見る(一覧)へ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="../guide-kit.js"></script>
+  <script src="lesson-kit.js"></script>
+  <script src="pack.js"></script>
+  <script src="links.js"></script>
+</body>
+</html>

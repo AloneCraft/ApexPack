@@ -1,0 +1,77 @@
+/* 「しくみを見る」ページだけで使う見た目。共通の見た目は ../guide.css。 */
+.big-answer { font-size: 1.15rem; padding: 1rem 1.2rem; border-left: 5px solid var(--accent); background: var(--panel); margin: 1.2rem 0; }
+.big-answer b { color: var(--strong); }
+.bar { transition: width 0.25s; }
+.toggles { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+.toggles button[aria-pressed="true"]::before { content: "✓ "; }
+.total { font-size: 1.9rem; font-weight: 700; color: var(--strong); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.total small { font-size: 0.95rem; font-weight: 400; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+.fig h4 { margin-top: 1.4rem; }
+.pieces { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.8rem 0; }
+.piece { font: 1.05rem/1.4 var(--ac-font-mono); border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.5rem; background: var(--bg); color: var(--strong); cursor: pointer; }
+.piece.is-gone { opacity: 0.45; text-decoration: line-through; border-style: dashed; }
+.piece.is-kept { background: var(--value); border-color: var(--accent); font-weight: 700; }
+.lamps { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.5rem; margin: 0.8rem 0; }
+.lamp { display: grid; justify-items: center; gap: 0.2rem; padding: 0.6rem 0.2rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; opacity: 1; }
+.lamp i { width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--muted); }
+.lamp[aria-pressed="true"] i { background: #f5b301; border-color: #f5b301; box-shadow: 0 0 10px #f5b301; }
+.lamp span { font-size: 0.78rem; line-height: 1.3; }
+.members { display: grid; gap: 0.4rem; margin: 0.8rem 0; }
+.member { display: grid; grid-template-columns: 5.5rem 8.5rem 1fr auto; gap: 0.6rem; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.7rem; background: var(--bg); }
+.member span { color: var(--muted); font-size: 0.88rem; }
+.member div { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.member input:not([type="checkbox"]) { font: inherit; width: 9rem; max-width: 100%; padding: 0.2rem 0.4rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--strong); }
+.member input:disabled { opacity: 0.4; }
+@media (max-width: 40rem) {
+  .lamps { grid-template-columns: repeat(4, 1fr); }
+  .member { grid-template-columns: 1fr auto; }
+  .member div { grid-column: 1; }
+  .member button { grid-column: 2; grid-row: 2; }
+}
+.fig p + .seg-buttons, .fig table + .seg-buttons, .fig p + .result-grid { margin-top: 1rem; }
+.slots .slot.is-now, .shelf.is-now { outline: 3px solid var(--bad); outline-offset: -1px; }
+.byte.wide { font-family: inherit; }
+.lines { counter-reset: line; list-style: none; margin: 0.8rem 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.lines li { counter-increment: line; padding: 0.35rem 0.8rem; border-left: 5px solid transparent; }
+.lines li::before { content: counter(line); display: inline-block; width: 1.8rem; color: var(--muted); font-size: 0.85rem; }
+.lines li.is-on { border-left-color: var(--accent); background: var(--value); }
+.lines li.is-done { color: var(--muted); }
+.eight { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 0.7rem 0; }
+.eight > * { display: grid; place-items: center; min-height: 2.7rem; padding: 0.2rem; border: 1px solid var(--line); border-radius: 6px; color: var(--strong); font: inherit; font-size: 0.95rem; }
+.eight button.k-value { background: var(--value); color: var(--strong); }
+.flowlist { margin: 0.6rem 0; padding-left: 1.5rem; }
+.flowlist b { color: var(--strong); font-variant-numeric: tabular-nums; }
+.pair + .pair { margin-top: 1rem; }
+.buckets { display: flex; flex-wrap: wrap; gap: 4px; }
+.shelf { display: grid; justify-items: center; min-width: 2.1rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); padding: 0.15rem; }
+.shelf small { color: var(--muted); font-size: 0.72rem; }
+.scroll { overflow-x: auto; }
+.entries td { height: 1.9rem; font-variant-numeric: tabular-nums; padding-top: 0.15rem; padding-bottom: 0.15rem; }
+.entries tr.is-now td { box-shadow: inset 0 2px var(--bad), inset 0 -2px var(--bad); }
+.k-ref { background: color-mix(in srgb, #7b4fc9 28%, var(--bg)); }
+.things { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem; margin: 0.8rem 0; }
+.thing { display: grid; gap: 0.1rem; padding: 0.45rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.thing small { color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+.thing b { color: var(--strong); }
+.thing.is-new { border-color: var(--accent); background: var(--value); }
+.thing.is-bad { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
+.pairs-table { width: 100%; border-collapse: collapse; }
+.pairs-table th, .pairs-table td { text-align: left; padding: 0.35rem 0.6rem 0.35rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.pairs-table th, .pairs-table .nw { white-space: nowrap; }
+.pairs-table .byte { width: 1.4rem; height: 1.4rem; font-size: 0.68rem; }
+.pairs-table select { font: inherit; padding: 0.25rem; }
+.pairs-table .seg-buttons { flex-wrap: nowrap; margin: 0; }
+.pairs-table .seg-buttons button { padding: 0.25rem 0.5rem; white-space: nowrap; }
+.pairs-table .is-ok { color: var(--strong); font-weight: 700; }
+.pairs-table .is-ng { color: var(--bad); font-weight: 700; }
+.stage-small { max-width: 26rem; margin: 0.6rem auto; }
+.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 0; }
+.lessons { padding: 0; margin: 2rem 0; list-style: none; counter-reset: lesson; display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.9rem; }
+.lessons li { counter-increment: lesson; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0.9rem 1.1rem; font-size: 0.94rem; }
+.lessons a { display: block; font-size: 1.1rem; margin-bottom: 0.2rem; }
+.lessons a::before { content: counter(lesson) ". "; }
+@media (max-width: 40rem) {
+  .dock-grid .knob { grid-template-columns: auto 1fr; }
+  .dock-grid .knob > span { position: static; clip-path: none; }
+}

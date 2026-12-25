@@ -2,6 +2,8 @@
   href: index.html
 - name: 図で分かる ApexPack
   href: guide.html
+- name: しくみを見る
+  href: how/index.html
 - name: 使い方
   href: index.html#quickstart
 - name: ブラウザー体験版

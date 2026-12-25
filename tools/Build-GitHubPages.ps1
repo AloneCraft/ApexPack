@@ -17,6 +17,10 @@ $siteDir = Join-Path $docsDir '_site'
 $demoDir = Join-Path $siteDir 'demo'
 $guiProj = Join-Path $RepoRoot 'benchmarks/ApexPack.BenchmarkGui/ApexPack.BenchmarkGui.csproj'
 
+# 「しくみを見る」の図の計算が、本物の ApexPack と同じ結果かを先に確かめる。
+& node (Join-Path $RepoRoot 'tools/check-lessons.mjs')
+if ($LASTEXITCODE -ne 0) { throw "check-lessons.mjs failed ($LASTEXITCODE)" }
+
 if (!$SkipDocfxMetadata) {
     $apiDir = Join-Path $docsDir 'api'
     if (Test-Path $apiDir) {

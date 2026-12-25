@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>知らない相手のデータを読む — ApexPack のしくみ</title>
+  <meta name="description" content="壊れたデータや悪意のあるデータを、ApexPack がどう断るかを、上限を動かして確かめます。" />
+  <link rel="stylesheet" href="../page-design/tokens.css" />
+  <link rel="stylesheet" href="../guide.css" />
+  <link rel="stylesheet" href="lesson.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="../index.html">ApexPack</a> › <a href="index.html">しくみを見る</a></p>
+      <h1>知らない相手のデータを読む</h1>
+      <p class="lead">ほんの数バイトで、読む側のメモリーを使い切らせようとするデータがあります。</p>
+      <p>だれが作ったか分からないデータには、<code>DeserializeSafe</code> を使います。何を断り、何を断れないかを見ます。</p>
+      <nav class="toc" aria-label="このページの内容">
+        <a href="#lie">1. 件数のうそ</a>
+        <a href="#depth">2. 深い入れ子</a>
+        <a href="#total">3. 合計の上限</a>
+        <a href="#quiz">4. 確かめる</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="lie" class="chapter">
+      <h2>1. 件数のうそ</h2>
+      <p>並びの先頭には、件数が書いてあります。もし、ここに 10 億と書いてあったらどうでしょう。</p>
+      <figure class="fig" id="fig-lie">
+        <figcaption><strong>12 バイトの中身に、件数だけ大きく書く</strong><span>データが名乗る件数を変えてください。</span></figcaption>
+        <div data-role="strips"></div>
+        <div data-role="bars"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>名乗る件数</span><input type="range" min="0" max="8" value="8" data-role="range" /><output data-role="value"></output></label>
+        </div>
+      </figure>
+      <p>この確かめは、ふつうの <code>Deserialize</code> でも必ずします。<strong>場所を用意する前に、残りのバイト数と比べます。</strong></p>
+    </section>
+
+    <section id="depth" class="chapter">
+      <h2>2. 深すぎる入れ子</h2>
+      <p>箱の中に箱、その中にまた箱。1 段は 1 バイトで作れます。読む側は 1 段ごとに作業の場所を使うので、深すぎると足りなくなります。</p>
+      <figure class="fig" id="fig-depth">
+        <figcaption><strong>何段まで読むか</strong><span>段の数と、上限を変えてください。</span></figcaption>
+        <div class="stage-small" data-role="stage"></div>
+        <p class="note" data-role="note"></p>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>データの段の数</span><input type="range" min="1" max="100" value="12" data-role="range" /><output data-role="value"></output></label>
+          <div class="knob is-buttons"><span>上限</span><div class="seg-buttons" data-role="limit" role="group" aria-label="上限"></div></div>
+        </div>
+      </figure>
+    </section>
+
+    <section id="total" class="chapter">
+      <h2>3. 1 つずつは短くても</h2>
+      <p>並びの並びでは、1 つ 1 つは短くても、合計が大きくなります。そこで、<strong>全部の件数</strong>も数えます。</p>
+      <figure class="fig" id="fig-total">
+        <figcaption><strong>並びの並びを読む</strong><span>四角 1 つが、内側の並び 1 つです。</span></figcaption>
+        <div class="slots" data-role="slots"></div>
+        <div data-role="bars"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="knob"><span>並びの数</span><input type="range" min="1" max="100" value="20" data-role="outer" /><output data-role="outer-value"></output></label>
+          <label class="knob"><span>1 つの件数</span><input type="range" min="0" max="120" value="60" data-role="inner" /><output data-role="inner-value"></output></label>
+        </div>
+      </figure>
+      <p>上限は、自分のプログラムで受け取ってよい大きさに合わせます。</p>
+      <pre class="code"><code>var limits = new SecurityOptions&#10;{&#10;    MaxCollectionLength = 100,   // 1 つの並びの件数&#10;    MaxTotalElements = 1_000,    // 全部の並びの合計&#10;    MaxDepth = 8                 // 入れ子の深さ&#10;};&#10;Message message = Serializer.DeserializeSafe&lt;Message&gt;(bytes, in limits);</code></pre>
+      <p>動く見本は <a href="../examples/UntrustedData.cs">UntrustedData.cs</a> にあります。</p>
+    </section>
+
+    <section id="quiz" class="chapter">
+      <h2>4. 確かめる</h2>
+      <p><code>DeserializeSafe</code> を使っても、<strong>気づけない物はどれでしょうか。</strong>答えは 1 つとは限りません。</p>
+      <figure class="fig" id="fig-quiz">
+        <figcaption><strong>断れる物、断れない物</strong><span>選ぶと、起きることが出ます。</span></figcaption>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="答え" data-role="choices"></div>
+        </div>
+      </figure>
+      <p class="big-answer"><b>形は ApexPack が調べ、意味はあなたが調べる。</b><br />読んだ後で、数の範囲や文字の長さを確かめてください。途中で書き換えられていないかを知りたいときは、署名などを別に付けます。</p>
+    </section>
+
+    <nav class="pager" aria-label="前後のページ"><a href="change.html">← 型を変えたいとき</a><span></span></nav>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">しくみを見る(一覧)へ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="../guide-kit.js"></script>
+  <script src="lesson-kit.js"></script>
+  <script src="pack.js"></script>
+  <script src="safe.js"></script>
+</body>
+</html>

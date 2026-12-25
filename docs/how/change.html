@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>型を変えたいとき — ApexPack のしくみ</title>
+  <meta name="description" content="保存した後で型を変えると何が起きるかを試し、安全に変える手順を図で確かめます。" />
+  <link rel="stylesheet" href="../page-design/tokens.css" />
+  <link rel="stylesheet" href="../guide.css" />
+  <link rel="stylesheet" href="lesson.css" />
+</head>
+<body>
+  <header class="guide-head">
+    <div class="wrap">
+      <p class="crumb"><a href="../index.html">ApexPack</a> › <a href="index.html">しくみを見る</a></p>
+      <h1>型を変えたいとき</h1>
+      <p class="lead">データには、項目の名前も、型の版も入っていません。</p>
+      <p>だから小さくて速いのですが、型を変えるときは自分で用意が要ります。先に失敗を見てから、安全な方法を試します。</p>
+      <nav class="toc" aria-label="このページの内容">
+        <a href="#try">1. 変えて読む</a>
+        <a href="#version">2. 版の番号</a>
+        <a href="#roll">3. 更新の順番</a>
+        <a href="#quiz">4. 確かめる</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="try" class="chapter">
+      <h2>1. 型を変えて、古いデータを読む</h2>
+      <p>下のバイトは、もう保存してあります。読むときの型だけを変えてください。</p>
+      <figure class="fig" id="fig-try">
+        <figcaption><strong>読むときの型を書き換える</strong><span>表の型を選び、↑ と ↓ で順番を入れ替え、× で消せます。</span></figcaption>
+        <div data-role="strips"></div>
+        <div class="scroll"><table class="pairs-table"><thead><tr><th scope="col">項目</th><th scope="col">型</th><th scope="col">場所</th><th scope="col">読んだ値</th></tr></thead><tbody data-role="rows"></tbody></table></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons"><button type="button" data-role="add">+ 項目を足す</button><button type="button" data-role="rename">名前だけ変える</button><button type="button" data-role="again">元に戻す</button></div>
+        </div>
+      </figure>
+      <p>困るのは、<strong>止まらずに違う値になる</strong>ことです。例外なら気づけます。違う値は、そのまま使ってしまいます。</p>
+    </section>
+
+    <section id="version" class="chapter">
+      <h2>2. 版の番号を付けて保存する</h2>
+      <p>最初から、<strong>先頭に版の番号</strong>を付けておきます。型を変えるときは、前の型を残し、新しい型を足します。</p>
+      <figure class="fig" id="fig-version">
+        <figcaption><strong>データの版と、プログラムの版</strong><span>2 つの版を選んでください。</span></figcaption>
+        <div data-role="strips"></div>
+        <h4>読む側のコード</h4>
+        <pre class="code"><code data-role="code"></code></pre>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="knob is-buttons"><span>データ</span><div class="seg-buttons" data-role="file" role="group" aria-label="データ"></div></div>
+          <div class="knob is-buttons"><span>読める版</span><div class="seg-buttons" data-role="app" role="group" aria-label="読める版"></div></div>
+        </div>
+      </figure>
+      <p>番号には、<a href="types.html#shapes">種類の違う物を混ぜるとき</a>と同じ <code>Union</code> を使います。増えるのは 1 バイトだけです。動く見本は <a href="../examples/AddField.cs">AddField.cs</a> にあります。</p>
+    </section>
+
+    <section id="roll" class="chapter">
+      <h2>3. 読む側を、先に更新する</h2>
+      <p>何台ものパソコンで使っていると、全部を同時には更新できません。順番を間違えると、途中で読めない所が出ます。</p>
+      <figure class="fig" id="fig-roll">
+        <figcaption><strong>どの順に更新するか</strong><span>どこも「読めない」にならない順番で、全部に印を付けてください。</span></figcaption>
+        <div class="things" data-role="stage"></div>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div class="dock" role="group" aria-label="操作">
+          <label class="tick"><input type="checkbox" data-role="r0" />お店 A を更新</label>
+          <label class="tick"><input type="checkbox" data-role="r1" />お店 B を更新</label>
+          <label class="tick"><input type="checkbox" data-role="r2" />本部を更新</label>
+          <label class="tick"><input type="checkbox" data-role="writer" />書く側を版 2 にする</label>
+        </div>
+      </figure>
+      <p class="big-answer"><b>読む側を全部 → 書く側 → 古いデータを書き直す。</b><br />古い版のデータが 1 つも残っていないと確かめるまで、古い型は消さないでください。</p>
+    </section>
+
+    <section id="quiz" class="chapter">
+      <h2>4. 確かめる</h2>
+      <p>版の番号を付けずに保存したデータが、もうたくさんあります。<strong>型を変えたいとき、どうすればよいでしょうか。</strong></p>
+      <figure class="fig" id="fig-quiz">
+        <figcaption><strong>番号のない、古いデータ</strong><span>選ぶと、起きることが出ます。</span></figcaption>
+        <p data-role="verdict" aria-live="polite"></p>
+        <div data-role="bars"></div>
+        <div class="dock" role="group" aria-label="操作">
+          <div class="seg-buttons" role="group" aria-label="答え" data-role="choices"></div>
+        </div>
+      </figure>
+      <p>書き直しの途中で止まっても困らないように、元のファイルは残し、新しい名前で書いてください。読み比べてから入れ替えます。</p>
+    </section>
+
+    <nav class="pager" aria-label="前後のページ"><a href="links.html">← つながりのあるデータ</a><a href="safe.html">知らない相手のデータを読む →</a></nav>
+  </main>
+
+  <footer class="guide-foot"><div class="wrap"><a href="index.html">しくみを見る(一覧)へ戻る</a></div></footer>
+  <noscript><p class="wrap">図を動かすには、JavaScript を有効にしてください。文章は、このままで読めます。</p></noscript>
+  <script src="../guide-kit.js"></script>
+  <script src="lesson-kit.js"></script>
+  <script src="pack.js"></script>
+  <script src="change.js"></script>
+</body>
+</html>
