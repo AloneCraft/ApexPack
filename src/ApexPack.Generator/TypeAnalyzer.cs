@@ -221,7 +221,8 @@ internal sealed partial class TypeAnalyzer
             var model = Analyze(named, report: false);
             if (model is { Kind: PackKind.FixedStruct })
             {
-                return new FixedInfo { TypeName = SharedName(type), Size = model.FixedBytes, IsPackable = true, IsRaw = model.FixedRawEligible };
+                return new FixedInfo { TypeName = SharedName(type), Size = model.FixedBytes, IsPackable = true, IsRaw = model.FixedRawEligible,
+                    HasCallback = model.HasAnyCallback || model.Members.Any(m => m.Fixed!.HasCallback) };
             }
         }
         return null;
@@ -467,7 +468,8 @@ internal sealed partial class TypeAnalyzer
         }
         if (!ApplyOrder(model)) return null;
 
-        model.Kind = model.IsValueType && !symbol.IsGenericType && model.Members.All(m => GetFixed(m.Type) is not null && !HasAttribute(m.Symbol, "ApexPack.FormatterAttribute"))
+        // コールバックが書き足すデータは長さが決まらないので、その型は固定長にできない
+        model.Kind = model.IsValueType && !symbol.IsGenericType && !HasStreamCallback(model) && model.Members.All(m => GetFixed(m.Type) is not null && !HasAttribute(m.Symbol, "ApexPack.FormatterAttribute"))
             ? PackKind.FixedStruct
             : PackKind.Object;
 
@@ -487,8 +489,10 @@ internal sealed partial class TypeAnalyzer
                 && CanGraphRecurse(symbol, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default), 0);
 
         CollectCallbacks(model);
+        // メモリをまとめて写すと値ごとの呼び出しができないので、1 件ずつ読み書きさせる(この型を含む構造体や配列も同じ)。形式は変わらない
+        if (model.HasAnyCallback) model.FixedRawEligible = false;
         model.ConditionalFixed = model.IsValueType && model.Kind == PackKind.Object && symbol.IsGenericType && model.MaskBytes == 0
-            && model.OnSerializing.Count + model.OnSerialized.Count + model.OnDeserializing.Count + model.OnDeserialized.Count == 0
+            && !model.HasAnyCallback
             && model.Members.All(m => m.Encoding == MemberEncoding.Fixed || (m.Encoding == MemberEncoding.Variable && m.Type is ITypeParameterSymbol))
             && model.Members.Any(m => m.Type is ITypeParameterSymbol);
         return model;
@@ -1136,15 +1140,24 @@ internal sealed partial class TypeAnalyzer
         return null;
     }
 
+    /// <summary>MemoryPack 互換: (ref MemoryPackWriter&lt;T&gt; writer, ref T? value) / (ref MemoryPackReader reader, ref T? value) を受け取るメソッドか。</summary>
+    private static bool TakesStream(TypeModel model, IMethodSymbol method)
+        => model.IsCompat && method.Parameters.Length == 2
+            && method.Parameters.All(p => p.RefKind == RefKind.Ref)
+            && method.Parameters[0].Type.OriginalDefinition.ToDisplayString() is "MemoryPack.MemoryPackWriter<TBufferWriter>" or "MemoryPack.MemoryPackReader";
+
+    private static bool HasStreamCallback(TypeModel model)
+        => model.IsCompat && model.Symbol.GetMembers().OfType<IMethodSymbol>().Any(method
+            => method.MethodKind == MethodKind.Ordinary && TakesStream(model, method)
+                && (HasAttribute(method, "ApexPack.OnSerializingAttribute") || HasAttribute(method, "ApexPack.OnSerializedAttribute")
+                    || HasAttribute(method, "ApexPack.OnDeserializingAttribute") || HasAttribute(method, "ApexPack.OnDeserializedAttribute")));
+
     private void CollectCallbacks(TypeModel model)
     {
         foreach (var method in model.Symbol.GetMembers().OfType<IMethodSymbol>())
         {
             if (method.MethodKind != MethodKind.Ordinary) continue;
-            // MemoryPack 互換: (ref MemoryPackWriter<T> writer, ref T? value) / (ref MemoryPackReader reader, ref T? value) も受け付ける
-            bool withStream = model.IsCompat && method.Parameters.Length == 2
-                && method.Parameters.All(p => p.RefKind == RefKind.Ref)
-                && method.Parameters[0].Type.OriginalDefinition.ToDisplayString() is "MemoryPack.MemoryPackWriter<TBufferWriter>" or "MemoryPack.MemoryPackReader";
+            bool withStream = TakesStream(model, method);
             if (method.Parameters.Length != 0 && !withStream) continue;
             var callback = new CallbackModel { Name = EscapeIdentifier(method.Name), IsStatic = method.IsStatic, WithStream = withStream };
             if (HasAttribute(method, "ApexPack.OnSerializingAttribute")) model.OnSerializing.Add(callback);

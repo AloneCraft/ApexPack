@@ -21,6 +21,7 @@
   <ItemGroup>
     <!-- アンロード可能性テストで collectible な AssemblyLoadContext に読み込むプラグイン。直接は参照しない。 -->
     <ProjectReference Include="..\ApexPack.Tests.Plugin\ApexPack.Tests.Plugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\ApexPack.Tests.CompatModels\ApexPack.Tests.CompatModels.csproj" />
     <ProjectReference Include="..\Upstream.Runner\Upstream.Runner.csproj" />
     <ProjectReference Include="..\..\benchmarks\ApexPack.BenchmarkSuite\ApexPack.BenchmarkSuite.csproj" />
     <ProjectReference Include="..\..\src\ApexPack.Core\ApexPack.Core.csproj" />

@@ -11,6 +11,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ApexPack.Tests/ApexPack.Tests.csproj" />
+    <Project Path="tests/ApexPack.Tests.CompatModels/ApexPack.Tests.CompatModels.csproj" />
     <Project Path="tests/ApexPack.Tests.Plugin/ApexPack.Tests.Plugin.csproj" />
   </Folder>
   <Folder Name="/tests/upstream/">

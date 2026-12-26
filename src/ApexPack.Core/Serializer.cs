@@ -47,10 +47,8 @@ public static class Serializer
 #else
             var result = GC.AllocateUninitializedArray<byte>(fixedSize);
 #endif
-            if (fixedSize > 0)
-            {
-                T.WriteFixed(ref MemoryMarshal.GetArrayDataReference(result), in value, BitConverter.IsLittleEndian);
-            }
+            // 0 バイトの型でも呼ぶ(メンバーのない構造体がコールバックを持つことがある)
+            T.WriteFixed(ref MemoryMarshal.GetArrayDataReference(result), in value, BitConverter.IsLittleEndian);
             return result;
         }
 
@@ -134,13 +132,10 @@ public static class Serializer
         if (fixedSize >= 0)
         {
             var result = GC.AllocateUninitializedArray<byte>(fixedSize);
-            if (fixedSize > 0)
-            {
-                ref byte destination = ref MemoryMarshal.GetArrayDataReference(result);
-                if (RootInfo<T>.IsRawLayout || RootInfo<T>.RawPrefixSize == fixedSize)
-                    Wire.CopySmall(ref destination, ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), fixedSize);
-                else FormatterCache<T>.Instance.WriteFixedRoot(ref destination, in value, BitConverter.IsLittleEndian);
-            }
+            ref byte destination = ref MemoryMarshal.GetArrayDataReference(result);
+            if (fixedSize > 0 && (RootInfo<T>.IsRawLayout || RootInfo<T>.RawPrefixSize == fixedSize))
+                Wire.CopySmall(ref destination, ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in value)), fixedSize);
+            else FormatterCache<T>.Instance.WriteFixedRoot(ref destination, in value, BitConverter.IsLittleEndian);
             return result;
         }
 #if NET9_0_OR_GREATER
