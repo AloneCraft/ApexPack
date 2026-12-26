@@ -388,10 +388,7 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
         if (fixedSize >= 0)
         {
             var result = GC.AllocateUninitializedArray<byte>(fixedSize);
-            if (fixedSize > 0)
-            {
-                TFormatter.WriteFixed(ref result[0], in value, BitConverter.IsLittleEndian);
-            }
+            TFormatter.WriteFixed(ref MemoryMarshal.GetArrayDataReference(result), in value, BitConverter.IsLittleEndian);
             return result;
         }
 

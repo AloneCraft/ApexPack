@@ -58,6 +58,9 @@ internal sealed record FixedInfo
     /// <summary>[Packable] 固定長構造体なら true(WriteFixed / ReadFixed を呼ぶ)。</summary>
     public bool IsPackable;
 
+    /// <summary>この構造体か、入れ子の構造体がコールバックを持つ。値がないときに書いてはいけない。</summary>
+    public bool HasCallback;
+
     /// <summary>LE 機のメモリ表現が正規形と一致する(静的に判定できる範囲)。</summary>
     public bool IsRaw;
 }
@@ -181,6 +184,7 @@ internal sealed record TypeModel
     public ModelList<CallbackModel> OnSerialized = new();
     public ModelList<CallbackModel> OnDeserializing = new();
     public ModelList<CallbackModel> OnDeserialized = new();
+    public bool HasAnyCallback => OnSerializing.Count + OnSerialized.Count + OnDeserializing.Count + OnDeserialized.Count > 0;
 
     public ModelList<UnionCase> UnionCases = new();
 

@@ -313,13 +313,14 @@ internal sealed class CodeEmitter
     //
     // MemoryPack の呼び出し規則に合わせる(宣言順):
     //   直列化:   OnSerializing → 本体 → OnSerialized。static は値が null でも呼び、インスタンスメソッドは値があるときだけ呼ぶ。
-    //   逆直列化: OnDeserializing は static だけ(新しく作る場合、MemoryPack はインスタンスメソッドを呼ばない)
+    //   逆直列化: OnDeserializing はクラスでは static だけ(新しく作る場合、MemoryPack はインスタンスメソッドを呼ばない)。
+    //             構造体では、既定値に対してインスタンスメソッドも呼ぶ
     //             → 本体 → OnDeserialized(static は常に、インスタンスメソッドは値があるときだけ)。
     // writer / reader を受け取るコールバックの読み書きは、前後 2 つの長さ付きの塊として本体の外側に置く:
     //   [前の塊(OnSerializing が書いたもの)][本体][後の塊(OnSerialized が書いたもの)]
     // 塊は、その段階に writer / reader を受け取るコールバックがある型だけが持つ。
 
-    private bool HasAnyCallback => _m.OnSerializing.Count + _m.OnSerialized.Count + _m.OnDeserializing.Count + _m.OnDeserialized.Count > 0;
+    private bool HasAnyCallback => _m.HasAnyCallback;
 
     /// <summary>互換型でコールバックがあれば、入口メソッドを包んでコールバックを呼ぶ。</summary>
     private bool WrapCallbacks => _m.IsCompat && HasAnyCallback && _m.Kind == PackKind.Object;
@@ -414,7 +415,7 @@ internal sealed class CodeEmitter
             {
                 L($"var __pre = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
             }
-            foreach (var c in _m.OnDeserializing.Where(c => c.IsStatic)) CallCallback(c, "__pre");
+            foreach (var c in _m.OnDeserializing.Where(c => c.IsStatic || !IsClass)) CallCallback(c, "__pre");
             // コールバックが値を入れた場合、MemoryPack はその値へ上書きする。ApexPack はこの機能を持たない
             if (IsClass) L($"if (__v is not null) {Blob}.ThrowOverwrite();");
             L($"__ApexCore{name}(ref reader, out __v, ref tracker, ref guard);");
@@ -551,12 +552,17 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) {{ global::ApexPack.Buffers.Wire.CopySmall(ref destination, ref {Un}.As<{t}, byte>(ref {Un}.AsRef(in value)), {n}); return; }}");
         }
+        // コールバックが変えた値を書けるように、写しに対して呼ぶ(引数は変えられない)
+        bool writeCallbacks = _m.OnSerializing.Count + _m.OnSerialized.Count > 0;
+        if (writeCallbacks) L("var __v = value;");
+        foreach (var c in _m.OnSerializing) CallCallback(c, "");
         int offset = 0;
         foreach (var m in _m.Members)
         {
-            L(WriteFixedValue(m.Fixed!, $"ref {Un}.Add(ref destination, {offset})", $"value.{Esc(m.Name)}", "littleEndian"));
+            L(WriteFixedValue(m.Fixed!, $"ref {Un}.Add(ref destination, {offset})", $"{(writeCallbacks ? "__v" : "value")}.{Esc(m.Name)}", "littleEndian"));
             offset += m.Fixed!.Size;
         }
+        foreach (var c in _m.OnSerialized) CallCallback(c, "");
         Close();
         L();
 
@@ -570,13 +576,25 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) return global::ApexPack.Buffers.Wire.ReadPrefix<{t}>(in source, {n});");
         }
+        bool readCallbacks = _m.OnDeserializing.Count + _m.OnDeserialized.Count > 0;
+        if (readCallbacks) L($"{t} __v = default;");
+        foreach (var c in _m.OnDeserializing) CallCallback(c, "");
         offset = 0;
         foreach (var m in _m.Members)
         {
             L($"var {m.Local} = {ReadFixedValue(m.Fixed!, $"in {Un}.Add(ref {Un}.AsRef(in source), {offset})", "littleEndian")};");
             offset += m.Fixed!.Size;
         }
-        L($"return {Construct()};");
+        if (readCallbacks)
+        {
+            L($"__v = {Construct()};");
+            foreach (var c in _m.OnDeserialized) CallCallback(c, "");
+            L("return __v;");
+        }
+        else
+        {
+            L($"return {Construct()};");
+        }
         Close();
         L();
 
@@ -1303,9 +1321,9 @@ internal sealed class CodeEmitter
                 {
                     var fixedInfo = m.Fixed!;
                     string write = WriteFixedValue(fixedInfo, $"ref {Un}.Add(ref __p, __o)", $"{m.Local}.GetValueOrDefault()", "__le");
-                    if (NullableFixedMembers.Count > 1 && !fixedInfo.IsPackable && fixedInfo.Size >= sizeof(long))
+                    if (fixedInfo.HasCallback || NullableFixedMembers.Count > 1 && !fixedInfo.IsPackable && fixedInfo.Size >= sizeof(long))
                     {
-                        // 疎な DTO では、不在の大きいスカラーを同じ位置へ何度も上書きしない。
+                        // 疎な DTO では、不在の大きいスカラーを同じ位置へ何度も上書きしない。コールバックは、値がないときに呼ばない。
                         Open($"if ({m.Local}.HasValue)");
                         L(write);
                         L($"__o += {fixedInfo.Size};");

@@ -93,6 +93,7 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
 - フィールドの並びと直列化するメンバーの並びが一致する
 - `Unsafe.SizeOf<T>()` が詰めたサイズと等しい(パディングなし)
 - 入れ子の構造体も同じ条件を満たす
+- コールバック(`[OnSerializing]` など)を持たない。持つ場合は、値ごとに呼ぶため 1 件ずつ読み書きする
 
 メモリ上では後ろにだけ詰め物がある型(`(int, int, int)` は `SizeOf` 16・詰めたサイズ 12、`long` + `int` の構造体も同じ)は、
 先頭から詰めたサイズの分がワイヤと同じ並びなので、その分だけを写す(配列は要素ごとの間隔で詰める・展開する)。
@@ -150,7 +151,7 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 
 - ジェネレーターは、このアセンブリの `[MemoryPackable]` などを ApexPack の属性と同じ意味に読む(本物の MemoryPack の属性には反応しない)。`GenerateType.CircularReference` → `PreserveReferences`、`Collection` → `GenerateType.Collection`、`NoGenerate` → 生成しない。
 - `[MemoryPackUnionFormatter(typeof(IUnion))]` + `[MemoryPackUnion]` は、実行時 Union として自動登録する。
-- コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では `OnDeserializing` は static だけ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。
+- コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では、クラスの `OnDeserializing` は static だけ、構造体では既定値に対してインスタンスメソッドも呼ぶ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。この形のコールバックを持つ構造体は長さが決まらないので、メンバーがすべて固定長でも固定長構造体にせず、一般形で書く。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
 - ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。
