@@ -98,7 +98,10 @@ public sealed class FormatterAttribute : Attribute
     }
 }
 
-/// <summary>直列化の直前に呼ぶ(引数なし、インスタンスまたは static)。</summary>
+/// <summary>
+/// 直列化の直前に呼ぶ(引数なし、インスタンスまたは static)。メソッドの中で変えた値を書き込む。
+/// 構造体では値の写しに対して呼ぶので、呼び出し元の値は変わらない。
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class OnSerializingAttribute : Attribute
 {

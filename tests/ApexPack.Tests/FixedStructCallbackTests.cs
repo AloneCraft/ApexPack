@@ -9,7 +9,7 @@ namespace ApexPack.Tests;
 
 /// <summary>
 /// 不変条件: 固定長メンバーだけの構造体でも、置かれた場所によらず、値 1 つにつきコールバックを 1 回ずつ呼ぶ。
-/// バイト列は、コールバックのない同じ形の構造体と変わらない。
+/// バイト列は、コールバックのない同じ形の構造体と変わらない。書込の直前に変えた値は、可変長の構造体でも書く。
 /// </summary>
 public class FixedStructCallbackTests
 {
@@ -111,6 +111,32 @@ public class FixedStructCallbackTests
         var values = new[] { value, value };
         Assert.Equal(new byte[] { 3, 11, 0, 0, 0, 11, 0, 0, 0 }, Serializer.Serialize(values));
         Assert.Equal(1, values[0].Value);
+    }
+
+    /// <summary>可変長のメンバーがある構造体でも、書込の直前に変えた値を書くこと。どの種類のメンバーでも、どこに置かれても同じ。</summary>
+    [Fact]
+    public void ChangesMadeByCallbacks_AreWritten_ForVariableLengthStructs()
+    {
+        var value = new VariableMutation { X = 1, Y = 2, Flag = false, Maybe = null, Text = "a", Items = [1] };
+        var plain = new PlainVariable { X = 11, Y = 12, Flag = true, Maybe = 5, Text = "ab", Items = [1, 2] };
+        CheckMutation(value, plain, 1);
+        CheckMutation(new[] { value, value }, new[] { plain, plain }, 2);
+        CheckMutation(new List<VariableMutation> { value }, new List<PlainVariable> { plain }, 1);
+        CheckMutation<VariableMutation?, PlainVariable?>(value, plain, 1);
+        CheckMutation(new VariableMutationHolder { Item = value }, new PlainVariableHolder { Item = plain }, 1);
+        CheckMutation(new GenericMutation<string> { X = 1, Item = "a" }, new GenericBox<string> { Head = 11, Item = "a" }, 1);
+        CheckMutation(new GenericMutation<int> { X = 1, Item = 3 }, new GenericBox<int> { Head = 11, Item = 3 }, 1);
+
+        // 呼び出し元の値は変えない
+        Assert.Equal((1, 2, false, null, "a", 1), (value.X, value.Y, value.Flag, value.Maybe, value.Text, value.Items.Length));
+
+        static void CheckMutation<T, TPlain>(T value, TPlain plain, int count)
+        {
+            byte[] bytes = [];
+            // 直後のコールバックからも、変えた後の値が見える
+            Assert.Equal(Enumerable.Repeat("serialized 11", count), Record(() => bytes = Serializer.Serialize(value)));
+            Assert.Equal(Serializer.Serialize(plain), bytes);
+        }
     }
 
     /// <summary>MemoryPack 互換の属性でも同じ。構造体では OnDeserializing のインスタンスメソッドも呼ぶ(MemoryPack と同じ)。</summary>
@@ -259,6 +285,63 @@ public partial struct CallbackMutation
 
     [OnSerializing] private void BeforeWrite() => Value += 10;
     [OnDeserialized] private void AfterRead() => Value += 100;
+}
+
+[Packable]
+public partial struct VariableMutation
+{
+    public int X;
+    public int Y;
+    public bool Flag;
+    public int? Maybe;
+    public string Text;
+    public int[] Items;
+
+    [OnSerializing]
+    private void BeforeWrite()
+    {
+        X += 10;
+        Y += 10;
+        Flag = true;
+        Maybe = 5;
+        Text += "b";
+        Items = [.. Items, 2];
+    }
+
+    [OnSerialized] private readonly void AfterWrite() => CallbackLog.Entries.Add($"serialized {X}");
+}
+
+[Packable]
+public partial struct PlainVariable
+{
+    public int X;
+    public int Y;
+    public bool Flag;
+    public int? Maybe;
+    public string Text;
+    public int[] Items;
+}
+
+[Packable]
+public partial class VariableMutationHolder
+{
+    public VariableMutation Item { get; set; }
+}
+
+[Packable]
+public partial class PlainVariableHolder
+{
+    public PlainVariable Item { get; set; }
+}
+
+[Packable]
+public partial struct GenericMutation<T>
+{
+    public int X;
+    public T Item;
+
+    [OnSerializing] private void BeforeWrite() => X += 10;
+    [OnSerialized] private readonly void AfterWrite() => CallbackLog.Entries.Add($"serialized {X}");
 }
 
 [Packable]
