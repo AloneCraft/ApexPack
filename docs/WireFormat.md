@@ -70,7 +70,7 @@ v1 の形式とは互換性がない。ペイロードにバージョン情報�
 - **非 null の印**: マスクを持つ**クラス**は bit0 を常に 1 にする。そのためマスクの先頭バイトは 0 にならない。
 - **固定長領域**: 固定長メンバー(スカラー、固定長の [Packable] 構造体)を宣言順に詰める。パディングなし。
 - **Nullable 固定長の値**: 値があるものだけを宣言順に詰める。
-- **可変長メンバー**: 文字列・コレクション・他の型など。null を取り得る参照型は、マスクのビットが 1 のときだけ本体を書く。
+- **可変長メンバー**: 文字列・コレクション・他の型など。null を取り得る参照型は、マスクのビットが 1 のときだけ本体を書く。例外は、互換層のデータを書き足すコールバックだけ(下の「MemoryPack 互換層」)。
 - `?` なしの参照型メンバーは null 情報を書かない。実行時に null なら書き込みで例外になる。
 
 ### null を取り得る単独の位置(ルート、`List<T?>` の要素、辞書の値など)
@@ -152,6 +152,7 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 - ジェネレーターは、このアセンブリの `[MemoryPackable]` などを ApexPack の属性と同じ意味に読む(本物の MemoryPack の属性には反応しない)。`GenerateType.CircularReference` → `PreserveReferences`、`Collection` → `GenerateType.Collection`、`NoGenerate` → 生成しない。
 - `[MemoryPackUnionFormatter(typeof(IUnion))]` + `[MemoryPackUnion]` は、実行時 Union として自動登録する。
 - コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では、クラスの `OnDeserializing` は static だけ、構造体では既定値に対してインスタンスメソッドも呼ぶ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。この形のコールバックを持つ構造体は長さが決まらないので、メンバーがすべて固定長でも固定長構造体にせず、一般形で書く。
+- メンバーが null のとき(マスクのビットが 0)も、その型の static コールバックを呼ぶ。引数なしのコールバックだけなら何も書かない。writer / reader を受け取る static コールバックがある型では、メンバーの位置に `[前の塊][null の 0x00][後の塊]` を書く(塊は、その段階に該当するコールバックがあるものだけ)。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
 - ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。
