@@ -983,6 +983,7 @@ internal sealed partial class TypeAnalyzer
             {
                 m.Formatter = $"{Ns}PackableNonNullFormatter<{SharedName(type)}>";
                 m.CallGeneratedNonNull = CanCallGeneratedNonNull(named);
+                m.CallOnNull = nullableReference && HasNullEntry(named);
             }
             else
             {
@@ -1012,6 +1013,27 @@ internal sealed partial class TypeAnalyzer
         => named.TypeKind == TypeKind.Class && !named.IsAbstract && !named.DeclaringSyntaxReferences.IsEmpty
             && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
             && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
+
+    /// <summary>
+    /// 値が null でも呼ぶ static コールバックがあり、生成コードが null 用の入口(ApexSerializeNull / ApexDeserializeNull)を持つ互換クラスか。
+    /// </summary>
+    private bool HasNullEntry(INamedTypeSymbol named)
+    {
+        if (named.TypeKind != TypeKind.Class || named.IsAbstract || GetPackableAttribute(named) is not { } attribute || !IsCompat(attribute)) return false;
+        // 参照先のアセンブリでは private のコールバックが見えないので、生成済みの入口の有無で決める
+        if (!SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, _compilation.Assembly)) return !named.GetMembers("ApexSerializeNull").IsEmpty;
+
+        // VersionTolerant と Collection は、コールバックを呼ぶ生成コードを持たない
+        if (ImplementsPackable(named) || attribute.ConstructorArguments.Any(a => a.Type?.ToDisplayString() == "MemoryPack.GenerateType" && a.Value is 1 or 3)) return false;
+        if (!named.GetMembers().OfType<IMethodSymbol>().Any(method => method.IsStatic && method.MethodKind == MethodKind.Ordinary
+            && (method.Parameters.Length == 0 || TakesStream(method)) && HasCallbackAttribute(method))) return false;
+        // 対象外の属性を使うメンバーがある型は、型ごと対象外になる
+        for (var current = named; current is not null; current = current.BaseType)
+        {
+            if (current.GetMembers().Any(member => member.GetAttributes().Any(a => IsCompat(a) && IsUnsupportedCompatAttribute(a)))) return false;
+        }
+        return true;
+    }
 
     private bool CanGraphRecurse(ITypeSymbol type, HashSet<ITypeSymbol> visiting, int depth)
     {
@@ -1141,23 +1163,25 @@ internal sealed partial class TypeAnalyzer
     }
 
     /// <summary>MemoryPack 互換: (ref MemoryPackWriter&lt;T&gt; writer, ref T? value) / (ref MemoryPackReader reader, ref T? value) を受け取るメソッドか。</summary>
-    private static bool TakesStream(TypeModel model, IMethodSymbol method)
-        => model.IsCompat && method.Parameters.Length == 2
+    private static bool TakesStream(IMethodSymbol method)
+        => method.Parameters.Length == 2
             && method.Parameters.All(p => p.RefKind == RefKind.Ref)
             && method.Parameters[0].Type.OriginalDefinition.ToDisplayString() is "MemoryPack.MemoryPackWriter<TBufferWriter>" or "MemoryPack.MemoryPackReader";
 
     private static bool HasStreamCallback(TypeModel model)
         => model.IsCompat && model.Symbol.GetMembers().OfType<IMethodSymbol>().Any(method
-            => method.MethodKind == MethodKind.Ordinary && TakesStream(model, method)
-                && (HasAttribute(method, "ApexPack.OnSerializingAttribute") || HasAttribute(method, "ApexPack.OnSerializedAttribute")
-                    || HasAttribute(method, "ApexPack.OnDeserializingAttribute") || HasAttribute(method, "ApexPack.OnDeserializedAttribute")));
+            => method.MethodKind == MethodKind.Ordinary && TakesStream(method) && HasCallbackAttribute(method));
+
+    private static bool HasCallbackAttribute(IMethodSymbol method)
+        => HasAttribute(method, "ApexPack.OnSerializingAttribute") || HasAttribute(method, "ApexPack.OnSerializedAttribute")
+            || HasAttribute(method, "ApexPack.OnDeserializingAttribute") || HasAttribute(method, "ApexPack.OnDeserializedAttribute");
 
     private void CollectCallbacks(TypeModel model)
     {
         foreach (var method in model.Symbol.GetMembers().OfType<IMethodSymbol>())
         {
             if (method.MethodKind != MethodKind.Ordinary) continue;
-            bool withStream = TakesStream(model, method);
+            bool withStream = model.IsCompat && TakesStream(method);
             if (method.Parameters.Length != 0 && !withStream) continue;
             var callback = new CallbackModel { Name = EscapeIdentifier(method.Name), IsStatic = method.IsStatic, WithStream = withStream };
             if (HasAttribute(method, "ApexPack.OnSerializingAttribute")) model.OnSerializing.Add(callback);
