@@ -790,13 +790,15 @@ internal sealed class CodeEmitter
         {
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
             SignatureWrite(Entry("SerializeWithTracker"), access: EntryAccess);
-            L("    => __ApexWriteBody(ref writer, in value, ref tracker);");
+            // コールバックが変えた値を書けるように、本体は値の写しを受け取る(in 引数のままでは、変更が一時的な写しごと捨てられる)
+            bool copyValue = !_m.IsCompat && _m.OnSerializing.Concat(_m.OnSerialized).Any(c => !c.IsStatic);
+            L($"    => __ApexWriteBody(ref writer, {(copyValue ? "" : "in ")}value, ref tracker);");
             L();
             L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
             SignatureRead(Entry("DeserializeGuarded"), EntryAccess);
             L("    => value = __ApexReadBody(ref reader, ref tracker, ref guard, 0, false);");
             L();
-            SignatureWrite("__ApexWriteBody", access: "private static ");
+            SignatureWrite("__ApexWriteBody", valueModifier: copyValue ? "" : "scoped in ", access: "private static ");
         }
 
         Open("");
