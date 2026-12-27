@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
@@ -102,9 +103,16 @@ public ref struct MemoryPackWriter<TBufferWriter> : IPackBufferWriter
 
     // ---- 値の書き込み(ApexPack 形式) ----
 
-    /// <summary>任意の型の値を ApexPack のフォーマッタで書く。</summary>
+    /// <summary>
+    /// 任意の型の値を ApexPack のフォーマッタで書く。循環参照の型を含む型は、<see cref="MemoryPackSerializer"/> のルートと同じく、参照を追跡して書く。
+    /// </summary>
     public void WriteValue<T>(scoped in T? value)
     {
+        if (RootReferences<T>.IsPreserved)
+        {
+            FormatterCache<T>.Instance.WriteRoot(ref this, in value!);
+            return;
+        }
         var tracker = new NullReferenceTracker();
         CachedFormatter<T>.Write(ref this, in value!, ref tracker);
     }

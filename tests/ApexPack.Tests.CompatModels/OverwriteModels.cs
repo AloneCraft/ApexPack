@@ -104,3 +104,19 @@ public partial class OverwriteNativeHolder
 {
     public OverwriteNative? Native;
 }
+
+/// <summary>循環参照の型をメンバーに持つが、自身は循環参照の型ではないクラス。</summary>
+[MemoryPackable]
+public partial class ReferenceHolder
+{
+    public int X;
+    public OverwriteNode? A;
+    public OverwriteNode? B;
+}
+
+[MemoryPackable]
+public partial struct ReferenceHolderStruct
+{
+    public OverwriteNode? A;
+    public OverwriteNode? B;
+}

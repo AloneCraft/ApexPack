@@ -68,6 +68,12 @@ namespace MemoryPack.Internal
         }
     }
 
+    /// <summary>この型をルートとして読み書きするとき、参照を追跡するか(循環参照の型を含むか)。static readonly なので JIT では定数になる。</summary>
+    internal static class RootReferences<T>
+    {
+        public static readonly bool IsPreserved = FormatterCache<T>.Instance.PreserveReferences;
+    }
+
     /// <summary>既存の値へ読む、ルートの入口。</summary>
     internal static class RootOverwrite<T>
     {

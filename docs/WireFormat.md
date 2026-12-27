@@ -168,6 +168,7 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 - 壊れた入力や登録のない型など、ApexPack が投げた例外は `MemoryPackSerializationException` に包む。コールバック、プロパティ、コンストラクタ、`MemoryPackFormatter<T>` など、利用者のコードの例外は包まない。書いている間にコレクションが変わったときの `InvalidOperationException` も包まない。
 - `MemoryPackFormatter<T>` が `ref` 引数の値を変えたときと、既存の値へ読み込むときも、コールバックと同じ規則に従う。MemoryPack と違い、メンバーが null のとき(マスクのビットが 0)はフォーマッタを呼ばない。
 - 入れ子の型のコールバックは、MemoryPack と同じくメンバーの宣言順に呼ぶ。保存する並びは変わらない(固定長のメンバーが先)。宣言順と保存する並びが食い違う型だけ、固定長の領域と可変長のメンバーを別々の一時領域に書いてから、保存する並びで書き出す。
+- `MemoryPackWriter.WriteValue` / `MemoryPackReader.ReadValue` は、`MemoryPackSerializer` のルートと同じバイト列を読み書きする。循環参照の型を含む型では参照を追跡し、同じインスタンスへの参照は 1 回の呼び出しの中だけで保つ。MemoryPack は同じ writer / reader の間も保つので、`MemoryPackFormatter<T>` の中で `WriteValue` を何度も呼ぶと、MemoryPack と違って呼び出しごとに別のインスタンスになる。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
 - ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。
