@@ -983,7 +983,8 @@ internal sealed partial class TypeAnalyzer
             {
                 m.Formatter = $"{Ns}PackableNonNullFormatter<{SharedName(type)}>";
                 m.CallGeneratedNonNull = CanCallGeneratedNonNull(named);
-                m.CallOnNull = nullableReference && HasNullEntry(named);
+                m.CallOnNull = nullableReference && HasNullEntry(named, over: false);
+                m.CallOnNullOver = model.IsCompat && nullableReference && HasNullEntry(named, over: true);
             }
             else
             {
@@ -1076,16 +1077,19 @@ internal sealed partial class TypeAnalyzer
     /// <summary>
     /// 値が null でも呼ぶ static コールバックがあり、生成コードが null 用の入口(ApexSerializeNull / ApexDeserializeNull)を持つ互換クラスか。
     /// </summary>
-    private bool HasNullEntry(INamedTypeSymbol named)
+    /// <param name="named">メンバーの型。</param>
+    /// <param name="over">既存の値へ読むときの入口(ApexReadOverNull)を調べる。こちらは、読込前のコールバックがインスタンスメソッドでも持つ。</param>
+    private bool HasNullEntry(INamedTypeSymbol named, bool over)
     {
         if (named.TypeKind != TypeKind.Class || named.IsAbstract || GetPackableAttribute(named) is not { } attribute || !IsCompat(attribute)) return false;
         // 参照先のアセンブリでは private のコールバックが見えないので、生成済みの入口の有無で決める
-        if (!SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, _compilation.Assembly)) return !named.GetMembers("ApexSerializeNull").IsEmpty;
+        if (!SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, _compilation.Assembly)) return !named.GetMembers(over ? "ApexReadOverNull" : "ApexSerializeNull").IsEmpty;
 
         // VersionTolerant と Collection は、コールバックを呼ぶ生成コードを持たない
         if (ImplementsPackable(named) || attribute.ConstructorArguments.Any(a => a.Type?.ToDisplayString() == "MemoryPack.GenerateType" && a.Value is 1 or 3)) return false;
-        if (!named.GetMembers().OfType<IMethodSymbol>().Any(method => method.IsStatic && method.MethodKind == MethodKind.Ordinary
-            && (method.Parameters.Length == 0 || TakesStream(method)) && HasCallbackAttribute(method))) return false;
+        if (!named.GetMembers().OfType<IMethodSymbol>().Any(method => method.MethodKind == MethodKind.Ordinary
+            && (method.Parameters.Length == 0 || TakesStream(method))
+            && (over ? HasAttribute(method, "ApexPack.OnDeserializingAttribute") : method.IsStatic && HasCallbackAttribute(method)))) return false;
         // 対象外の属性を使うメンバーがある型は、型ごと対象外になる
         for (var current = named; current is not null; current = current.BaseType)
         {

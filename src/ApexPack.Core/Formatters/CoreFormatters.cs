@@ -87,6 +87,14 @@ public readonly struct PackableFormatter<T> : IFormatter<T> where T : ISerialize
         return value;
     }
 
+    public static bool ReadsOver => T.ApexReadsOver;
+
+    public static T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => T.ApexReadOver(ref reader, existing, ref tracker, ref guard);
+
     public static int FixedSize => T.ApexFixedSize;
     public static bool IsRawLayout => T.ApexIsRawLayout;
     public static int RawPrefixSize => T.ApexRawPrefixSize;
@@ -124,6 +132,14 @@ public readonly struct PackableNonNullFormatter<T> : IFormatter<T> where T : ISe
         T.DeserializeNonNull(ref reader, out T value, ref tracker, ref guard);
         return value;
     }
+
+    public static bool ReadsOver => T.ApexReadsOver;
+
+    public static T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => T.ApexReadOverNonNull(ref reader, existing, ref tracker, ref guard);
 
     public static int FixedSize => T.ApexFixedSize;
     public static bool IsRawLayout => T.ApexIsRawLayout;

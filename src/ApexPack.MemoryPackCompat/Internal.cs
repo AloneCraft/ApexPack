@@ -11,13 +11,9 @@ namespace MemoryPack
     /// <summary>互換層で対象外とした機能の例外。機能名は Runner の分類と画面の表示に使う。</summary>
     internal static class ApexCompatThrow
     {
-        public const string OverwriteFeature = "既存インスタンスへの上書き(Deserialize の ref 引数)";
         public const string StringEncodingFeature = "文字列の符号化オプション(MemoryPackSerializerOptions.Utf16)";
         public const string BrotliFeature = "Brotli 圧縮";
         public const string LateReplaceFeature = "使った後のフォーマッタ差し替え";
-
-        [DoesNotReturn]
-        public static void Overwrite() => throw new FeatureNotSupportedException(OverwriteFeature);
 
         [DoesNotReturn]
         public static void Feature(string feature) => throw new FeatureNotSupportedException(feature);
@@ -70,53 +66,25 @@ namespace MemoryPack.Internal
             int length = checked((int)reader.ReadCompactUInt());
             return reader.ReadRaw(length);
         }
-
-        [DoesNotReturn]
-        public static void ThrowOverwrite() => ApexCompatThrow.Overwrite();
     }
 
-    /// <summary>
-    /// 既存の構造体へ読み込むとき、その値を渡して読む入口。読込前のコールバックが値を見られる構造体(生成コード)と、
-    /// <see cref="MemoryPackFormatter{T}"/> の橋渡しが実装する。
-    /// </summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public interface IApexCompatOverwrite<T>
+    /// <summary>既存の値へ読む、ルートの入口。</summary>
+    internal static class RootOverwrite<T>
     {
-        T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
-            where TReader : struct, IPackBufferReader, allows ref struct
-            where TTracker : IReferenceTracker, allows ref struct
-            where TGuard : ISecurityGuard, allows ref struct;
-    }
+        /// <summary>既存の値を使う型か。false なら、値が入っていても新しく作る。</summary>
+        public static bool IsSupported => FormatterCache<T>.Instance.ReadsOver;
 
-    /// <summary>既存の構造体への読込。値を渡す相手(読込前のコールバックか <see cref="MemoryPackFormatter{T}"/>)がない型では <see cref="Reader"/> が null。</summary>
-    internal static class StructOverwrite<T>
-    {
-        public static readonly IApexCompatOverwrite<T>? Reader = Find();
-
-        private static IApexCompatOverwrite<T>? Find()
+        public static T Read(ReadOnlySpan<byte> source, T existing, out int consumed)
         {
-            if (!typeof(T).IsValueType) return null;
             var formatter = FormatterCache<T>.Instance;
-            if (formatter is IApexCompatOverwrite<T> bridge) return bridge;
-            return default(T) is IApexCompatOverwrite<T> generated && UsesGeneratedFormatter(formatter.GetType()) ? generated : null;
-        }
-
-        // 利用者が別のフォーマッタを登録した型では、生成コードを使わない
-        private static bool UsesGeneratedFormatter(Type formatter)
-            => formatter.Name == "__ApexRootFormatter"
-               || formatter.IsGenericType && formatter.GetGenericTypeDefinition() == typeof(FormatterAdapter<,>)
-                  && formatter.GetGenericArguments()[1] is { IsGenericType: true } inner && inner.GetGenericTypeDefinition() == typeof(PackableFormatter<>);
-
-        public static T Read(IApexCompatOverwrite<T> over, ReadOnlySpan<byte> source, T existing, out int consumed)
-        {
             var reader = new SpanReader(source);
             var guard = new TrustedSecurityGuard();
-            if (FormatterCache<T>.Instance.PreserveReferences)
+            if (formatter.PreserveReferences)
             {
                 var active = new ActiveReferenceTracker();
                 try
                 {
-                    existing = over.ReadOver(ref reader, existing, ref active, ref guard);
+                    existing = formatter.ReadOver(ref reader, existing, ref active, ref guard);
                 }
                 finally
                 {
@@ -126,7 +94,7 @@ namespace MemoryPack.Internal
             else
             {
                 var tracker = new NullReferenceTracker();
-                existing = over.ReadOver(ref reader, existing, ref tracker, ref guard);
+                existing = formatter.ReadOver(ref reader, existing, ref tracker, ref guard);
             }
             consumed = reader.Consumed;
             return existing;
@@ -138,7 +106,7 @@ namespace MemoryPack.Internal
     /// 書き込みは一時バッファの <see cref="MemoryPackWriter{TBufferWriter}"/> に書いてから写す。
     /// 読み取りは残りの入力の上に <see cref="MemoryPackReader"/> を作り、読んだ分だけ元の reader を進める。
     /// </summary>
-    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>, IApexCompatOverwrite<T>, IChangesSourceOnWrite
+    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>, IChangesSourceOnWrite
     {
         private readonly MemoryPackFormatter<T> _formatter;
 
@@ -198,10 +166,9 @@ namespace MemoryPack.Internal
         public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
             => ReadOver(ref reader, default!, ref tracker, ref guard);
 
-        public T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
-            where TReader : struct, IPackBufferReader, allows ref struct
-            where TTracker : IReferenceTracker, allows ref struct
-            where TGuard : ISecurityGuard, allows ref struct
+        public override bool ReadsOver => true;
+
+        public override T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
         {
             // GetSpanRef(0) は位置を進めずに現在位置の参照を返す
             var rest = MemoryMarshal.CreateReadOnlySpan(in reader.GetSpanRef(0), reader.Remaining);

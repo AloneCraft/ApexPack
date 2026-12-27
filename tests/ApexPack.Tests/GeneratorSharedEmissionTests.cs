@@ -80,9 +80,9 @@ public class GeneratorSharedEmissionTests
                 """)["C.ApexPack.g.cs"];
             Assert.Equal(callbacks.Length > 0, text.Contains("__ApexCoreSerializeWithTracker"));
             // クラスは通常と非 null の2つの入口、構造体は1つの入口を持つ。
-            // 読込前のコールバックが値を受け取る構造体は、既存の値へ読む入口も1つ持つ
-            int over = kind == "struct" && callbacks.Contains("[MemoryPackOnDeserializing] static") ? 1 : 0;
-            Assert.Equal(over, Regex.Count(text, @"\.ReadOver<"));
+            // 既存の値へ読む入口も同じ数だけ持つ。構造体は、読込前のコールバックが値を受け取るときだけ
+            int over = kind == "class" || callbacks.Contains("[MemoryPackOnDeserializing] static") ? entries : 0;
+            Assert.Equal(over, Regex.Count(text, "public static C ApexReadOver(NonNull)?<"));
             Assert.Equal(pre ? entries : 0, Regex.Count(text, "var __preBuffer = "));
             Assert.Equal(pre ? entries + over : 0, Regex.Count(text, "var __pre = new global::MemoryPack.MemoryPackReader"));
             Assert.Equal(post ? entries : 0, Regex.Count(text, "var __postBuffer = "));

@@ -180,19 +180,13 @@ public ref struct MemoryPackReader : IPackBufferReader, IDisposable
     }
 
     /// <summary>
-    /// 値を読む。<paramref name="value"/> に既存のインスタンスがある参照型は、MemoryPack では上書きするが ApexPack は対象外。
+    /// 値を読む。<paramref name="value"/> に値が入っているときは、MemoryPack と同じ規則で、使い回せるインスタンスに中身を入れる。
     /// </summary>
     public void ReadValue<T>(scoped ref T? value)
     {
-        if (!typeof(T).IsValueType && value is not null) ApexCompatThrow.Overwrite();
-        if (StructOverwrite<T>.Reader is { } over)
-        {
-            var tracker = new NullReferenceTracker();
-            var guard = new TrustedSecurityGuard();
-            value = over.ReadOver(ref this, value!, ref tracker, ref guard);
-            return;
-        }
-        value = ReadValue<T>();
+        var tracker = new NullReferenceTracker();
+        var guard = new TrustedSecurityGuard();
+        value = Overwrite.Read<MemoryPackReader, NullReferenceTracker, TrustedSecurityGuard, T, CachedFormatter<T>>(ref this, value!, ref tracker, ref guard);
     }
 
     public T1 ReadUnmanaged<T1>()

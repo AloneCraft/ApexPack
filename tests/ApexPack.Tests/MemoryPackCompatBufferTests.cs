@@ -64,13 +64,14 @@ public class MemoryPackCompatBufferTests
     }
 
     [Fact]
-    public void Sequence_RefusesToOverwriteReferenceTypeOnly()
+    public void Sequence_OverwritesExistingArrayOfSameLength()
     {
         var input = new ReadOnlySequence<byte>(MemoryPackSerializer.Serialize(Small));
-        int[] existing = [9];
+        int[] existing = new int[Small.Length];
         object? value = existing;
-        Assert.Throws<FeatureNotSupportedException>(() => MemoryPackSerializer.Deserialize(typeof(int[]), input, ref value));
+        MemoryPackSerializer.Deserialize(typeof(int[]), input, ref value);
         Assert.Same(existing, value);
+        Assert.Equal(Small, existing);
 
         object? number = 1;
         Assert.Equal(4, MemoryPackSerializer.Deserialize(typeof(int), new ReadOnlySequence<byte>(MemoryPackSerializer.Serialize(42)), ref number));

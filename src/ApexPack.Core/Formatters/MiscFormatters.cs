@@ -258,6 +258,21 @@ public readonly struct NullableArrayFormatter<T, TF> : IFormatter<T?[]?>
         NullableSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);
         return array;
     }
+
+    public static bool ReadsOver => true;
+
+    public static T?[]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T?[]? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = NullableSequence.ReadCount(ref reader, ref guard);
+        if (count < 0) return null;
+        if (count == 0) return Array.Empty<T?>();
+        var array = existing!.Length == count ? existing : new T?[count];
+        NullableSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, array, ref tracker, ref guard);
+        return array;
+    }
 }
 
 /// <summary>List&lt;T?&gt;(存在ビットマップ + 存在する値だけ)。</summary>
@@ -284,6 +299,20 @@ public readonly struct NullableListFormatter<T, TF> : IFormatter<List<T?>?>
         CollectionsMarshal.SetCount(list, count);
         NullableSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, CollectionsMarshal.AsSpan(list), ref tracker, ref guard);
         return list;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static List<T?>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, List<T?>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = NullableSequence.ReadCount(ref reader, ref guard);
+        if (count < 0) return null;
+        CollectionsMarshal.SetCount(existing!, count);
+        NullableSequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, CollectionsMarshal.AsSpan(existing), ref tracker, ref guard);
+        return existing;
     }
 }
 
@@ -353,6 +382,17 @@ internal static class MultiDim
         DictionaryHelper.CheckTotal(ref reader, ref guard, lengths, TF.MinWireSize);
         return true;
     }
+
+    /// <summary>既存の配列が、読む値と同じ大きさか。要素は型を確かめずに書くので、共変で渡された派生型の配列は例外にする。</summary>
+    public static bool CanReuse(Array existing, scoped ReadOnlySpan<uint> lengths, Type type)
+    {
+        for (int d = 0; d < lengths.Length; d++)
+        {
+            if ((uint)existing.GetLength(d) != lengths[d]) return false;
+        }
+        if (existing.GetType() != type) throw new ArrayTypeMismatchException();
+        return true;
+    }
 }
 
 public readonly struct Array2DFormatter<T, TF> : IFormatter<T[,]?> where TF : IFormatter<T>
@@ -373,6 +413,20 @@ public readonly struct Array2DFormatter<T, TF> : IFormatter<T[,]?> where TF : IF
         if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
         var array = new T[(int)l[0], (int)l[1]];
         Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        return array;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static T[,]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[,]? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        Span<uint> l = stackalloc uint[2];
+        if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
+        var array = MultiDim.CanReuse(existing!, l, typeof(T[,])) ? existing! : new T[(int)l[0], (int)l[1]];
+        Overwrite.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
 }
@@ -397,6 +451,20 @@ public readonly struct Array3DFormatter<T, TF> : IFormatter<T[,,]?> where TF : I
         Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
+
+    public static bool ReadsOver => true;
+
+    public static T[,,]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[,,]? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        Span<uint> l = stackalloc uint[3];
+        if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
+        var array = MultiDim.CanReuse(existing!, l, typeof(T[,,])) ? existing! : new T[(int)l[0], (int)l[1], (int)l[2]];
+        Overwrite.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        return array;
+    }
 }
 
 public readonly struct Array4DFormatter<T, TF> : IFormatter<T[,,,]?> where TF : IFormatter<T>
@@ -417,6 +485,20 @@ public readonly struct Array4DFormatter<T, TF> : IFormatter<T[,,,]?> where TF : 
         if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
         var array = new T[(int)l[0], (int)l[1], (int)l[2], (int)l[3]];
         Sequence.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
+        return array;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static T[,,,]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[,,,]? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        Span<uint> l = stackalloc uint[4];
+        if (!MultiDim.ReadLengths<TReader, TGuard, T, TF>(ref reader, ref guard, l)) return null;
+        var array = MultiDim.CanReuse(existing!, l, typeof(T[,,,])) ? existing! : new T[(int)l[0], (int)l[1], (int)l[2], (int)l[3]];
+        Overwrite.ReadElements<TReader, TTracker, TGuard, T, TF>(ref reader, MultiDim.AsSpan<T>(array), ref tracker, ref guard);
         return array;
     }
 }
@@ -837,6 +919,17 @@ public readonly struct StringBuilderFormatter : IFormatter<StringBuilder?>
         where TGuard : ISecurityGuard, allows ref struct
     {
         return StringCodec.ReadStringBuilder(ref reader);
+    }
+
+    public static bool ReadsOver => true;
+
+    public static StringBuilder? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, StringBuilder? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        string? text = StringCodec.Read(ref reader);
+        return text is null ? null : existing!.Clear().Append(text);
     }
 }
 

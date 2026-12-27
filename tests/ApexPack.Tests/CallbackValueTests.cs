@@ -163,11 +163,13 @@ public class CallbackValueTests
     }
 
     [Fact]
-    public void Read_RefusesToOverwriteNestedInstance()
+    public void Read_OverwritesMembersOfInstanceSetByCallback()
     {
         byte[] bytes = CompatSerializer.Serialize(new CompatPooledClass { X = 1, Items = [3] });
-        CompatPooledClass.Next = new CompatPooledClass { Items = [9] };
-        Assert.Throws<FeatureNotSupportedException>(() => CompatSerializer.Deserialize<CompatPooledClass>(bytes));
+        int[] items = [9];
+        CompatPooledClass.Next = new CompatPooledClass { Items = items };
+        Assert.Same(items, CompatSerializer.Deserialize<CompatPooledClass>(bytes)!.Items);
+        Assert.Equal([3], items);
     }
 
     [Fact]

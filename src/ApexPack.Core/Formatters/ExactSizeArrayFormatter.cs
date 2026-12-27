@@ -76,6 +76,11 @@ internal sealed class ExactSizeArrayFormatter<T, TElementFormatter> : Formatter<
     public override T[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => ArrayFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
 
+    public override bool ReadsOver => true;
+
+    public override T[]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[]? existing, ref TTracker tracker, ref TGuard guard)
+        => Overwrite.Read<TReader, TTracker, TGuard, T[]?, ArrayFormatter<T, TElementFormatter>>(ref reader, existing, ref tracker, ref guard);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override T[]? ReadFrom(ref SpanReader reader)
     {
@@ -129,6 +134,11 @@ internal sealed class ExactSizeListFormatter<T, TElementFormatter> : Formatter<L
 
     public override List<T>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => ListFormatter<T, TElementFormatter>.Read(ref reader, ref tracker, ref guard);
+
+    public override bool ReadsOver => true;
+
+    public override List<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, List<T>? existing, ref TTracker tracker, ref TGuard guard)
+        => Overwrite.Read<TReader, TTracker, TGuard, List<T>?, ListFormatter<T, TElementFormatter>>(ref reader, existing, ref tracker, ref guard);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public override List<T>? ReadFrom(ref SpanReader reader)

@@ -8,7 +8,7 @@ using MemoryPack.Internal;
 namespace MemoryPack;
 
 /// <summary>
-/// Type 指定の値を <see cref="PooledChunks"/> へ書く橋渡し(既存の構造体への読込にも使う)。型ごとに 1 つ作って <see cref="ConditionalWeakTable{TKey, TValue}"/> に置く
+/// Type 指定の値を <see cref="PooledChunks"/> へ書く橋渡し(既存の値への読込にも使う)。型ごとに 1 つ作って <see cref="ConditionalWeakTable{TKey, TValue}"/> に置く
 /// (型を強く握らないので、型のアセンブリをアンロードできる。Core の Type 指定の入口と同じ持ち方)。
 /// </summary>
 internal abstract class ObjectWriteBridge
@@ -23,7 +23,10 @@ internal abstract class ObjectWriteBridge
     /// <summary>値を型引数の型として書く。null は型の既定値として書く(値型は既定値、参照型は null)。</summary>
     public abstract void Write(ref PooledChunks destination, object? value);
 
-    /// <summary>既存の構造体の値をコールバックに渡して読む。渡す相手がない型なら何も読まずに false。箱の中の値は変えない。</summary>
+    /// <summary>
+    /// 既存の値を使って読む。使わない型なら何も読まずに false。箱の中の値は変えない。
+    /// 値の型が違うときは、MemoryPack と同じく <see cref="InvalidCastException"/>。
+    /// </summary>
     public abstract bool TryReadOver(ReadOnlySpan<byte> source, ref object? value, out int consumed);
 }
 
@@ -39,9 +42,10 @@ internal sealed class ObjectWriteBridge<T> : ObjectWriteBridge
 
     public override bool TryReadOver(ReadOnlySpan<byte> source, ref object? value, out int consumed)
     {
-        if (value is T existing && StructOverwrite<T>.Reader is { } over)
+        T existing = (T)value!;
+        if (RootOverwrite<T>.IsSupported)
         {
-            value = StructOverwrite<T>.Read(over, source, existing, out consumed);
+            value = RootOverwrite<T>.Read(source, existing, out consumed);
             return true;
         }
         consumed = 0;

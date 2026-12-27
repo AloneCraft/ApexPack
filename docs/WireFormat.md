@@ -154,13 +154,22 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 - コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では、クラスの `OnDeserializing` は static だけ、構造体では既定値に対してインスタンスメソッドも呼ぶ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。この形のコールバックを持つ構造体は長さが決まらないので、メンバーがすべて固定長でも固定長構造体にせず、一般形で書く。
 - メンバーが null のとき(マスクのビットが 0)も、その型の static コールバックを呼ぶ。引数なしのコールバックだけなら何も書かない。writer / reader を受け取る static コールバックがある型では、メンバーの位置に `[前の塊][null の 0x00][後の塊]` を書く(塊は、その段階に該当するコールバックがあるものだけ)。
 - コールバックが変えた値は、MemoryPack と同じく元の変数にも残る(変数、フィールド、`ValueTuple` の要素、1 次元配列と `List<T>` の要素)。プロパティ、`Nullable<T>`、多次元配列、辞書などの要素は写してから書くので、元の値は変わらない。通常の `[Packable]` の型では、いつも写しに対して呼ぶので元の値は変わらない。
-- 既存の構造体へ読み込むとき(`Deserialize` や `ReadValue` の `ref` 引数)は、一番外側の構造体の `OnDeserializing` に既存の値を渡す。読んだ後の値は作り直すので、対象外のメンバーなどに既存の値は残らない。
-- クラスの static の `OnDeserializing` が引数にインスタンスを入れたら、そのインスタンスへ読む。対象外・`init`・`required` のメンバーは元の値のまま残す。コンストラクタの引数で値を受け取る型は作り直す。入れたインスタンスのメンバーと入力の両方に参照型(文字列を除く)の値があるときは、既存インスタンスへの上書きになるので `FeatureNotSupportedException`。
+- 値の入った変数へ読み込むとき(`Deserialize` や `ReadValue` の `ref` 引数、読込前のコールバックが入れたインスタンス)は、MemoryPack と同じ規則で既存のインスタンスを使い回す。保存形式は変わらない。
+  - 配列(多次元を含む)は、長さがすべて同じときだけその配列へ読み、要素も使い回す。違えば新しく作る。
+  - `List<T>` はいつも使い回す。要素は、件数が違うときだけ、重なる位置のものを使い回す(件数が同じなら空にしてから読む)。
+  - `Stack<T>`、`Queue<T>`、`HashSet<T>`、`Dictionary<TKey, TValue>` などの変更できるコレクションと `StringBuilder` は、空にしてから詰め直す。比較子は既存のものが残り、要素は新しく作る。
+  - 読み取り専用・不変のコレクション、インターフェイス型のコレクション、`GenerateType.Collection` の型、文字列などは、いつも新しく作る。
+  - クラスはそのインスタンスへ読み、参照型のメンバーにも同じ規則を使う。対象外・`init`・`required` のメンバーには代入しない。コンストラクタの引数で値を受け取る型は、メンバーを使い回したうえで作り直す。Union は、データの型と同じ型のときだけ使い回す。
+  - 構造体は作り直す。既存の値は `OnDeserializing` に渡すだけで、対象外のメンバーなどに残らない。
+  - クラスの `OnDeserializing` は、既存のインスタンスがあればインスタンスメソッドも呼ぶ(データが null でも呼ぶ)。
+  - 通常の `[Packable]` のクラスと、`ReadOver` を実装しない `Formatter<T>` は対象外で、既存のインスタンスがあると `FeatureNotSupportedException`。
+  - 読込の途中で例外が出たとき、既存のコレクションなどは途中まで書き換わっていることがある(MemoryPack も同じ)。
+  - MemoryPack との違い: `DynamicUnionFormatter<T>` は、既存の値の型がデータの型と違えば新しく作る(MemoryPack は `InvalidCastException`)。
 - 壊れた入力や登録のない型など、ApexPack が投げた例外は `MemoryPackSerializationException` に包む。コールバック、プロパティ、コンストラクタ、`MemoryPackFormatter<T>` など、利用者のコードの例外は包まない。書いている間にコレクションが変わったときの `InvalidOperationException` も包まない。
-- `MemoryPackFormatter<T>` が `ref` 引数の値を変えたときと、既存の構造体へ読み込むときも、コールバックと同じ規則に従う。MemoryPack と違い、メンバーが null のとき(マスクのビットが 0)はフォーマッタを呼ばない。
+- `MemoryPackFormatter<T>` が `ref` 引数の値を変えたときと、既存の値へ読み込むときも、コールバックと同じ規則に従う。MemoryPack と違い、メンバーが null のとき(マスクのビットが 0)はフォーマッタを呼ばない。
 - 入れ子の型のコールバックは、MemoryPack と同じくメンバーの宣言順に呼ぶ。保存する並びは変わらない(固定長のメンバーが先)。宣言順と保存する並びが食い違う型だけ、固定長の領域と可変長のメンバーを別々の一時領域に書いてから、保存する並びで書き出す。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
-- ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
+- ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。
 
 ## エンディアン
