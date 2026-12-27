@@ -337,6 +337,9 @@ internal sealed class CodeEmitter
     private const string Hidden = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
     private const string BlobWriter = "global::System.Buffers.ArrayBufferWriter<byte>";
 
+    /// <summary>MemoryPack 互換: コールバックが変えた値を、呼び出し元の変数やフィールドにも残す。</summary>
+    private string InPlace => $"ref {_m.SelfName}{(IsClass ? "?" : "")} __v = ref {Un}.AsRef(in value)!;";
+
     private void CallCallback(CallbackModel c, string stream)
     {
         string args = c.WithStream ? $"ref {stream}, ref __v" : "";
@@ -353,6 +356,9 @@ internal sealed class CodeEmitter
             L($"__v.{c.Name}({args});");
         }
     }
+
+    /// <summary>読込前のコールバックが、読込先のインスタンスを入れられる型か(引数で値を受け取る static だけが入れられる)。</summary>
+    private bool CanSetInstance => IsClass && _m.OnDeserializing.Any(c => c.IsStatic && c.WithStream);
 
     private void EmitCompatCallbackWrappers()
     {
@@ -373,6 +379,51 @@ internal sealed class CodeEmitter
             L();
             EmitReadWrapper("DeserializeNonNull");
             EmitNullEntries();
+            if (CanSetInstance) EmitReadOver();
+        }
+
+        // 読込前のコールバックが入れたインスタンスへ読む。MemoryPack と同じく、作り直さずに代入できるメンバーだけを入れ替える
+        // (コンストラクタで値を渡す型は作り直す)。入れ子の既存インスタンスへの上書きは ApexPack の対象外なので、必要なら例外にする
+        void EmitReadOver()
+        {
+            const string Parameters = "ref TTracker tracker, ref TGuard guard";
+            L();
+            L($"private static void __ApexReadOver<TReader, TTracker, TGuard>(ref TReader reader, ref {t}? value, {Parameters}, bool __nonNull)");
+            AppendConstraints(ReaderConstraints);
+            Open("");
+            if (_m.HasConstructor)
+            {
+                L("var __old = value;");
+                L("if (__nonNull) __ApexCoreDeserializeNonNull(ref reader, out value, ref tracker, ref guard);");
+                L("else __ApexCoreDeserializeGuarded(ref reader, out value, ref tracker, ref guard);");
+                if (_m.Members.Any(m => m.IsNonStringReference))
+                {
+                    L("if (value is null) return;");
+                    foreach (var m in _m.Members) CheckNested(m, $"value.{Esc(m.Name)}", "__old!");
+                }
+                Close();
+                return;
+            }
+            if (_m.PreserveReferences)
+            {
+                L($"if (!TTracker.IsTrackingEnabled) {{ var __active = new {Ns}ActiveReferenceTracker(); try {{ __ApexReadOver(ref reader, ref value, ref __active, ref guard, __nonNull); }} finally {{ __active.Dispose(); }} return; }}");
+            }
+            Open("if (TTracker.IsTrackingEnabled)");
+            L($"if ({Ns}ReferenceHeader.Read(ref reader, ref tracker, out uint __id, out object? __existing)) __ApexReadInto(ref reader, value!, ref tracker, ref guard, __id, true);");
+            L($"else value = ({t}?)__existing;");
+            L("return;");
+            Close();
+            L(_m.HasMarkerBit
+                ? "if (!__nonNull && reader.PeekByte() == 0) { _ = reader.GetSpanRef(1); value = null; return; }"
+                : "if (!__nonNull && reader.GetSpanRef(1) == 0) { value = null; return; }");
+            L("__ApexReadInto(ref reader, value!, ref tracker, ref guard, 0, false);");
+            Close();
+            L();
+            L($"private static void __ApexReadInto<TReader, TTracker, TGuard>(ref TReader reader, {t} __instance, {Parameters}, uint __refId, bool __register)");
+            AppendConstraints(ReaderConstraints);
+            Open("");
+            EmitReadBody(headFromParam: false, into: true);
+            Close();
         }
 
         // null を取り得るメンバーは、null を親のマスクの 1 ビットで表すので上の入口を通らない。親は、ビットが 0 のときにこちらを呼ぶ。
@@ -407,7 +458,7 @@ internal sealed class CodeEmitter
         {
             SignatureWrite(name);
             Open("");
-            L($"{t}{(IsClass ? "?" : "")} __v = value;");
+            L(InPlace);
             if (hasPreBlob)
             {
                 L($"var __preBuffer = {Blob}.RentWriter();");
@@ -446,9 +497,15 @@ internal sealed class CodeEmitter
                 L($"var __pre = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
             }
             foreach (var c in _m.OnDeserializing.Where(c => c.IsStatic || !IsClass)) CallCallback(c, "__pre");
-            // コールバックが値を入れた場合、MemoryPack はその値へ上書きする。ApexPack はこの機能を持たない
-            if (IsClass) L($"if (__v is not null) {Blob}.ThrowOverwrite();");
-            L($"__ApexCore{name}(ref reader, out __v, ref tracker, ref guard);");
+            if (CanSetInstance)
+            {
+                L($"if (__v is not null) __ApexReadOver(ref reader, ref __v, ref tracker, ref guard, {(name == "DeserializeNonNull" ? "true" : "false")});");
+                L($"else __ApexCore{name}(ref reader, out __v, ref tracker, ref guard);");
+            }
+            else
+            {
+                L($"__ApexCore{name}(ref reader, out __v, ref tracker, ref guard);");
+            }
             if (hasPostBlob)
             {
                 L($"var __post = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
@@ -582,9 +639,9 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) {{ global::ApexPack.Buffers.Wire.CopySmall(ref destination, ref {Un}.As<{t}, byte>(ref {Un}.AsRef(in value)), {n}); return; }}");
         }
-        // コールバックが変えた値を書けるように、写しに対して呼ぶ(引数は変えられない)
+        // コールバックが変えた値を書けるように、写しに対して呼ぶ(引数は変えられない)。互換型は、MemoryPack と同じく元の値に対して呼ぶ
         bool writeCallbacks = _m.OnSerializing.Count + _m.OnSerialized.Count > 0;
-        if (writeCallbacks) L("var __v = value;");
+        if (writeCallbacks) L(_m.IsCompat ? InPlace : "var __v = value;");
         foreach (var c in _m.OnSerializing) CallCallback(c, "");
         int offset = 0;
         foreach (var m in _m.Members)
@@ -1279,7 +1336,7 @@ internal sealed class CodeEmitter
 
         if (_m.Members.Count > 0 || _m.HasMarkerBit) L("bool __le = TWriter.IsHostLittleEndian;");
         // 固定長メンバーはローカルに取らずに直接書く(メンバーが多い型で、ローカルの退避と読み戻しを省く)
-        foreach (var m in _m.Members.Where(m => m.Encoding != MemberEncoding.Fixed))
+        foreach (var m in _m.Members.Where(m => m.Encoding != MemberEncoding.Fixed && !(m.WriteInPlace && !m.BitGuarded)))
         {
             L($"var {m.Local} = value.{Esc(m.Name)};");
         }
@@ -1381,9 +1438,10 @@ internal sealed class CodeEmitter
             switch (m.Encoding)
             {
                 case MemberEncoding.Variable:
+                    string source = m.WriteInPlace ? $"value.{Esc(m.Name)}" : m.Local;
                     string writeMethod = m.CallGeneratedNonNull ? $"{m.TypeName}.SerializeNonNull" : $"{m.Formatter}.Write";
-                    L($"{(m.BitGuarded ? $"if ({m.Local} is not null) " : "")}{writeMethod}(ref writer, in {m.Local}, ref tracker);");
-                    if (m.CallOnNull) L($"else {m.TypeName}.ApexSerializeNull(ref writer, in {m.Local}, ref tracker);");
+                    L($"{(m.BitGuarded ? $"if ({m.Local} is not null) " : "")}{writeMethod}(ref writer, in {source}, ref tracker);");
+                    if (m.CallOnNull) L($"else {m.TypeName}.ApexSerializeNull(ref writer, in {source}, ref tracker);");
                     break;
                 case MemberEncoding.NullableVariable:
                     Open($"if ({m.Local}.HasValue)");
@@ -1420,19 +1478,31 @@ internal sealed class CodeEmitter
 
     private string MaskTest(MemberModel m) => $"(__mask{m.Bit / 64} & {1UL << (m.Bit % 64)}UL) != 0UL";
 
-    private void EmitReadBody(bool headFromParam)
+    /// <summary>MemoryPack 互換: 既存のインスタンスにある参照は MemoryPack なら上書きして使い回す。両方に値があるときだけ例外にする。</summary>
+    private void CheckNested(MemberModel m, string read, string existing)
+    {
+        if (!m.IsNonStringReference) return;
+        string reference = m.IsTypeParameter ? $"!typeof({m.TypeName}).IsValueType && typeof({m.TypeName}) != typeof(string) && " : "";
+        L($"if ({reference}{read} is not null && {existing}.{Esc(m.Name)} is not null) {Blob}.ThrowOverwrite();");
+    }
+
+    /// <param name="headFromParam">固定長領域の先頭 <c>__p</c> を引数で受け取る。</param>
+    /// <param name="into">MemoryPack 互換: 引数の <c>__instance</c> へ読む。全部読めてから代入する。</param>
+    private void EmitReadBody(bool headFromParam, bool into = false)
     {
         string t = _m.SelfName;
+        bool createEarly = _m.CreateEarly && !into;
         if (!_m.IsCompat) foreach (var c in _m.OnDeserializing.Where(c => c.IsStatic)) L($"{c.Name}();");
         if (IsClass) L("guard.EnterDepth();");
 
-        if (_m.CreateEarly)
+        if (createEarly)
         {
             L($"var __instance = new {t}();");
             L("if (TTracker.IsTrackingEnabled && __register) tracker.Register(__instance, __refId);");
             if (!_m.IsCompat) foreach (var c in _m.OnDeserializing.Where(c => !c.IsStatic)) L($"__instance.{c.Name}();");
         }
 
+        if (into) L("if (TTracker.IsTrackingEnabled && __register) tracker.Register(__instance, __refId);");
         if (_m.Members.Count > 0) L("bool __le = TReader.IsHostLittleEndian;");
 
         int head = _m.MaskBytes + _m.FixedBytes;
@@ -1449,7 +1519,7 @@ internal sealed class CodeEmitter
                 L($"ulong __mask{w} = {string.Join(" | ", parts)};");
             }
             int offset = _m.MaskBytes;
-            if (_m.CreateEarly)
+            if (createEarly)
             {
                 var runs = RawRuns();
                 var fixedList = FixedMembers;
@@ -1536,7 +1606,16 @@ internal sealed class CodeEmitter
             }
         }
 
-        if (_m.CreateEarly)
+        if (into)
+        {
+            foreach (var m in _m.Members) CheckNested(m, m.Local, "__instance");
+            // init と required のメンバーは、MemoryPack と同じく既存の値のまま残す
+            foreach (var m in _m.Members.Where(m => m.CanSetAfterConstruction && !m.IsRequired)) L($"__instance.{Esc(m.Name)} = {m.Local};");
+            L("guard.ExitDepth();");
+            return;
+        }
+
+        if (createEarly)
         {
             // 固定長メンバーは上で直接読んだ
             foreach (var m in _m.Members.Where(m => m.Encoding != MemberEncoding.Fixed)) L($"__instance.{Esc(m.Name)} = {m.Local};");

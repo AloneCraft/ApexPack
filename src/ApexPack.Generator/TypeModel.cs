@@ -84,6 +84,9 @@ internal sealed record MemberModel
     /// </summary>
     public bool BitGuarded;
 
+    /// <summary>MemoryPack 互換: 書込のコールバックがメンバーの値を変えたら親にも残るように、ローカルへ写さずフィールドを渡す。</summary>
+    public bool WriteInPlace;
+
     /// <summary>BitGuarded のメンバーのうち、null でも型の処理(ApexSerializeNull / ApexDeserializeNull)を呼ぶもの。</summary>
     public bool CallOnNull;
 

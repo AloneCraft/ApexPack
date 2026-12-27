@@ -992,6 +992,11 @@ internal sealed partial class TypeAnalyzer
             m.BitGuarded = nullableReference;
         }
 
+        if (model.IsCompat)
+        {
+            foreach (var m in model.Members) m.WriteInPlace = m.Encoding == MemberEncoding.Variable && m.Symbol is IFieldSymbol && CanChangeOnWrite(m.Type);
+        }
+
         // ビットはマスクの宣言順に割り当てる(クラスでマスクがあれば bit0 は非 null の印)
         int bitCount = model.Members.Count(UsesBit);
         model.BitCount = bitCount;
@@ -1013,6 +1018,11 @@ internal sealed partial class TypeAnalyzer
         => named.TypeKind == TypeKind.Class && !named.IsAbstract && !named.DeclaringSyntaxReferences.IsEmpty
             && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
             && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
+
+    /// <summary>書込のコールバックが、渡した変数の中身(構造体の値、またはクラスの参照そのもの)を変え得る型か。</summary>
+    private static bool CanChangeOnWrite(ITypeSymbol type)
+        => type.IsValueType || type is ITypeParameterSymbol
+            || type is INamedTypeSymbol { TypeKind: TypeKind.Class } named && GetPackableAttribute(named) is { } attribute && IsCompat(attribute);
 
     /// <summary>
     /// 値が null でも呼ぶ static コールバックがあり、生成コードが null 用の入口(ApexSerializeNull / ApexDeserializeNull)を持つ互換クラスか。
