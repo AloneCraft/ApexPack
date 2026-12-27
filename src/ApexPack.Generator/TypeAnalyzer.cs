@@ -994,7 +994,9 @@ internal sealed partial class TypeAnalyzer
 
         if (model.IsCompat)
         {
-            foreach (var m in model.Members) m.WriteInPlace = m.Encoding == MemberEncoding.Variable && m.Symbol is IFieldSymbol && CanChangeOnWrite(m.Type);
+            foreach (var m in model.Members) m.WriteInPlace = m.Encoding == MemberEncoding.Variable && m.Symbol is IFieldSymbol
+                && (CanChangeOnWrite(m.Type) || m.Formatter.StartsWith($"{Ns}CachedFormatter<", StringComparison.Ordinal));
+            model.LastEarlyMember = FindLastEarlyMember(model);
         }
 
         // ビットはマスクの宣言順に割り当てる(クラスでマスクがあれば bit0 は非 null の印)
@@ -1019,6 +1021,38 @@ internal sealed partial class TypeAnalyzer
             && GetPackableAttribute(named) is { } attribute && !IsCompat(attribute) && !ImplementsPackable(named)
             && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
 
+    /// <summary>
+    /// 固定長のメンバーは可変長のメンバーより前に置くので、そのまま並びの順に処理すると、コールバックの順番が宣言順にならない。
+    /// 宣言では後なのに先に処理される、コールバック付きのメンバーのうち、最後のものの位置を返す(なければ -1)。
+    /// </summary>
+    private int FindLastEarlyMember(TypeModel model)
+    {
+        int last = -1, latest = -1; // latest: ここまでの、利用者のコードを呼ぶメンバーのうち、いちばん後に処理される段階
+        for (int i = 0; i < model.Members.Count; i++)
+        {
+            var m = model.Members[i];
+            int stage = m.Encoding switch { MemberEncoding.Fixed or MemberEncoding.BoolBit => 0, MemberEncoding.NullableFixed => 1, _ => 2 };
+            if (stage < 2 ? m.Fixed is not { HasCallback: true } : !MayRunUserCode(m)) continue;
+            if (stage < latest) last = i;
+            latest = Math.Max(latest, stage);
+        }
+        return last;
+    }
+
+    /// <summary>可変長のメンバーの読み書きで、コールバックや手書きのフォーマッタが呼ばれ得るか(分からなければ true)。</summary>
+    private bool MayRunUserCode(MemberModel m)
+    {
+        return m.Formatter.Contains("CachedFormatter<") || GetAttribute(m.Symbol, "ApexPack.FormatterAttribute") is not null || Check(m.Type);
+
+        bool Check(ITypeSymbol type) => type switch
+        {
+            ITypeParameterSymbol => true,
+            IArrayTypeSymbol array => Check(array.ElementType),
+            INamedTypeSymbol named => IsPackable(named) || named.TypeArguments.Any(Check),
+            _ => false,
+        };
+    }
+
     /// <summary>書込のコールバックが、渡した変数の中身(構造体の値、またはクラスの参照そのもの)を変え得る型か。</summary>
     private static bool CanChangeOnWrite(ITypeSymbol type)
         => type.IsValueType || type is ITypeParameterSymbol
@@ -1030,7 +1064,7 @@ internal sealed partial class TypeAnalyzer
         if (!model.IsCompat || model.Kind is not (PackKind.Object or PackKind.FixedStruct)) return false;
         var callbacks = model.OnSerializing.Concat(model.OnSerialized);
         return model.IsValueType
-            ? callbacks.Any(c => !c.IsStatic || c.WithStream) || model.Members.Any(m => m.Symbol is IFieldSymbol && MayChange(m.Type))
+            ? callbacks.Any(c => !c.IsStatic || c.WithStream) || model.Members.Any(m => m.Symbol is IFieldSymbol && (MayChange(m.Type) || m.Formatter.Contains("CachedFormatter<")))
             : callbacks.Any(c => c.IsStatic && c.WithStream);
 
         static bool MayChange(ITypeSymbol type)

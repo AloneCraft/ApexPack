@@ -157,7 +157,8 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 - 既存の構造体へ読み込むとき(`Deserialize` や `ReadValue` の `ref` 引数)は、一番外側の構造体の `OnDeserializing` に既存の値を渡す。読んだ後の値は作り直すので、対象外のメンバーなどに既存の値は残らない。
 - クラスの static の `OnDeserializing` が引数にインスタンスを入れたら、そのインスタンスへ読む。対象外・`init`・`required` のメンバーは元の値のまま残す。コンストラクタの引数で値を受け取る型は作り直す。入れたインスタンスのメンバーと入力の両方に参照型(文字列を除く)の値があるときは、既存インスタンスへの上書きになるので `FeatureNotSupportedException`。
 - 壊れた入力や登録のない型など、ApexPack が投げた例外は `MemoryPackSerializationException` に包む。コールバック、プロパティ、コンストラクタ、`MemoryPackFormatter<T>` など、利用者のコードの例外は包まない。書いている間にコレクションが変わったときの `InvalidOperationException` も包まない。
-- MemoryPack と違い、`MemoryPackFormatter<T>` が `ref` 引数の値を変えても元の値は変わらない。読込では、既存の値を渡さない。
+- `MemoryPackFormatter<T>` が `ref` 引数の値を変えたときと、既存の構造体へ読み込むときも、コールバックと同じ規則に従う。MemoryPack と違い、メンバーが null のとき(マスクのビットが 0)はフォーマッタを呼ばない。
+- 入れ子の型のコールバックは、MemoryPack と同じくメンバーの宣言順に呼ぶ。保存する並びは変わらない(固定長のメンバーが先)。宣言順と保存する並びが食い違う型だけ、固定長の領域と可変長のメンバーを別々の一時領域に書いてから、保存する並びで書き出す。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
 - ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。

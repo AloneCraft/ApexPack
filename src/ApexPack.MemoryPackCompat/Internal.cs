@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack;
 using ApexPack.Buffers;
@@ -75,7 +76,8 @@ namespace MemoryPack.Internal
     }
 
     /// <summary>
-    /// 生成コード用: 読込前のコールバックが値を見られる構造体が実装する。既存の値へ読み込むとき、その値をコールバックに渡して読む。
+    /// 既存の構造体へ読み込むとき、その値を渡して読む入口。読込前のコールバックが値を見られる構造体(生成コード)と、
+    /// <see cref="MemoryPackFormatter{T}"/> の橋渡しが実装する。
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public interface IApexCompatOverwrite<T>
@@ -86,11 +88,18 @@ namespace MemoryPack.Internal
             where TGuard : ISecurityGuard, allows ref struct;
     }
 
-    /// <summary>既存の構造体への読込。値を渡す相手(読込前のコールバック)がない型では <see cref="Reader"/> が null。</summary>
+    /// <summary>既存の構造体への読込。値を渡す相手(読込前のコールバックか <see cref="MemoryPackFormatter{T}"/>)がない型では <see cref="Reader"/> が null。</summary>
     internal static class StructOverwrite<T>
     {
-        public static readonly IApexCompatOverwrite<T>? Reader
-            = default(T) is IApexCompatOverwrite<T> reader && UsesGeneratedFormatter(FormatterCache<T>.Instance.GetType()) ? reader : null;
+        public static readonly IApexCompatOverwrite<T>? Reader = Find();
+
+        private static IApexCompatOverwrite<T>? Find()
+        {
+            if (!typeof(T).IsValueType) return null;
+            var formatter = FormatterCache<T>.Instance;
+            if (formatter is IApexCompatOverwrite<T> bridge) return bridge;
+            return default(T) is IApexCompatOverwrite<T> generated && UsesGeneratedFormatter(formatter.GetType()) ? generated : null;
+        }
 
         // 利用者が別のフォーマッタを登録した型では、生成コードを使わない
         private static bool UsesGeneratedFormatter(Type formatter)
@@ -129,7 +138,7 @@ namespace MemoryPack.Internal
     /// 書き込みは一時バッファの <see cref="MemoryPackWriter{TBufferWriter}"/> に書いてから写す。
     /// 読み取りは残りの入力の上に <see cref="MemoryPackReader"/> を作り、読んだ分だけ元の reader を進める。
     /// </summary>
-    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>
+    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>, IApexCompatOverwrite<T>, IChangesSourceOnWrite
     {
         private readonly MemoryPackFormatter<T> _formatter;
 
@@ -141,8 +150,8 @@ namespace MemoryPack.Internal
         {
             var buffer = ApexCompatBlob.RentWriter();
             var mp = new MemoryPackWriter<ArrayBufferWriter<byte>>(ref buffer, null);
-            T? v = value;
-            _formatter.Serialize(ref mp, ref v);
+            // フォーマッタが変えた値が元の変数にも残るように、写さずに渡す(MemoryPack と同じ)
+            _formatter.Serialize(ref mp, ref Unsafe.AsRef(in value)!);
             mp.Flush();
             writer.WriteRaw(buffer.WrittenSpan);
             ApexCompatBlob.ReturnWriter(buffer);
@@ -155,8 +164,8 @@ namespace MemoryPack.Internal
         {
             var buffer = ApexCompatBlob.RentWriter();
             var mp = new MemoryPackWriter<ArrayBufferWriter<byte>>(ref buffer, null);
-            T? v = value;
-            _formatter.Serialize(ref mp, ref v);
+            // フォーマッタが変えた値が元の変数にも残るように、写さずに渡す(MemoryPack と同じ)
+            _formatter.Serialize(ref mp, ref Unsafe.AsRef(in value)!);
             mp.Flush();
             var result = buffer.WrittenSpan.ToArray();
             ApexCompatBlob.ReturnWriter(buffer);
@@ -187,11 +196,17 @@ namespace MemoryPack.Internal
         }
 
         public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
+            => ReadOver(ref reader, default!, ref tracker, ref guard);
+
+        public T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+            where TReader : struct, IPackBufferReader, allows ref struct
+            where TTracker : IReferenceTracker, allows ref struct
+            where TGuard : ISecurityGuard, allows ref struct
         {
             // GetSpanRef(0) は位置を進めずに現在位置の参照を返す
             var rest = MemoryMarshal.CreateReadOnlySpan(in reader.GetSpanRef(0), reader.Remaining);
             var mp = new MemoryPackReader(rest, null);
-            T? value = default;
+            T? value = existing;
             _formatter.Deserialize(ref mp, ref value);
             _ = reader.GetSpanRef(mp.Consumed);
             return value!;
