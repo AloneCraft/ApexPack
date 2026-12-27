@@ -254,6 +254,9 @@ internal sealed record TypeModel
     public bool NeedsRecursionGuard = true;
 
     // Detach the completed emission model from this compilation before incremental comparison.
+    /// <summary>MemoryPack 互換: 書くと、渡された変数の中身(自分の値、またはフィールドの構造体の値)が変わり得る。</summary>
+    public bool ChangesSource;
+
     internal void FinishAnalysis()
     {
         Namespace = Symbol.ContainingNamespace.IsGlobalNamespace ? "" : Symbol.ContainingNamespace.ToDisplayString();

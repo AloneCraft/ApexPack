@@ -319,6 +319,15 @@ internal static class MultiDim
         if (value is null) { writer.WriteNullCollectionHeader(); return; }
         WriteLength(ref writer, (uint)value.GetLength(0) + 1);
         for (int d = 1; d < value.Rank; d++) WriteLength(ref writer, (uint)value.GetLength(d));
+        if (ChangesSourceOnWrite<T>.Value)
+        {
+            foreach (var item in AsSpan<T>(value))
+            {
+                T copy = item;
+                TF.Write(ref writer, in copy, ref tracker);
+            }
+            return;
+        }
         Sequence.WriteElements<TWriter, TTracker, T, TF>(ref writer, AsSpan<T>(value), ref tracker);
     }
 

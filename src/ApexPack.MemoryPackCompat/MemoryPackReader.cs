@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
@@ -184,6 +185,13 @@ public ref struct MemoryPackReader : IPackBufferReader, IDisposable
     public void ReadValue<T>(scoped ref T? value)
     {
         if (!typeof(T).IsValueType && value is not null) ApexCompatThrow.Overwrite();
+        if (StructOverwrite<T>.Reader is { } over)
+        {
+            var tracker = new NullReferenceTracker();
+            var guard = new TrustedSecurityGuard();
+            value = over.ReadOver(ref this, value!, ref tracker, ref guard);
+            return;
+        }
         value = ReadValue<T>();
     }
 

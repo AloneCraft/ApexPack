@@ -75,6 +75,56 @@ namespace MemoryPack.Internal
     }
 
     /// <summary>
+    /// 生成コード用: 読込前のコールバックが値を見られる構造体が実装する。既存の値へ読み込むとき、その値をコールバックに渡して読む。
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public interface IApexCompatOverwrite<T>
+    {
+        T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+            where TReader : struct, IPackBufferReader, allows ref struct
+            where TTracker : IReferenceTracker, allows ref struct
+            where TGuard : ISecurityGuard, allows ref struct;
+    }
+
+    /// <summary>既存の構造体への読込。値を渡す相手(読込前のコールバック)がない型では <see cref="Reader"/> が null。</summary>
+    internal static class StructOverwrite<T>
+    {
+        public static readonly IApexCompatOverwrite<T>? Reader
+            = default(T) is IApexCompatOverwrite<T> reader && UsesGeneratedFormatter(FormatterCache<T>.Instance.GetType()) ? reader : null;
+
+        // 利用者が別のフォーマッタを登録した型では、生成コードを使わない
+        private static bool UsesGeneratedFormatter(Type formatter)
+            => formatter.Name == "__ApexRootFormatter"
+               || formatter.IsGenericType && formatter.GetGenericTypeDefinition() == typeof(FormatterAdapter<,>)
+                  && formatter.GetGenericArguments()[1] is { IsGenericType: true } inner && inner.GetGenericTypeDefinition() == typeof(PackableFormatter<>);
+
+        public static T Read(IApexCompatOverwrite<T> over, ReadOnlySpan<byte> source, T existing, out int consumed)
+        {
+            var reader = new SpanReader(source);
+            var guard = new TrustedSecurityGuard();
+            if (FormatterCache<T>.Instance.PreserveReferences)
+            {
+                var active = new ActiveReferenceTracker();
+                try
+                {
+                    existing = over.ReadOver(ref reader, existing, ref active, ref guard);
+                }
+                finally
+                {
+                    active.Dispose();
+                }
+            }
+            else
+            {
+                var tracker = new NullReferenceTracker();
+                existing = over.ReadOver(ref reader, existing, ref tracker, ref guard);
+            }
+            consumed = reader.Consumed;
+            return existing;
+        }
+    }
+
+    /// <summary>
     /// <see cref="MemoryPackFormatter{T}"/> を ApexPack のフォーマッタとして使う橋渡し。
     /// 書き込みは一時バッファの <see cref="MemoryPackWriter{TBufferWriter}"/> に書いてから写す。
     /// 読み取りは残りの入力の上に <see cref="MemoryPackReader"/> を作り、読んだ分だけ元の reader を進める。

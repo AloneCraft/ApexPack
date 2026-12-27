@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
@@ -156,7 +157,10 @@ public static class MemoryPackSerializer
         CheckOverwrite(value);
         try
         {
-            value = FormatterCache<T>.Instance.Deserialize(buffer, out int consumed);
+            int consumed;
+            value = StructOverwrite<T>.Reader is { } over
+                ? StructOverwrite<T>.Read(over, buffer, value!, out consumed)
+                : FormatterCache<T>.Instance.Deserialize(buffer, out consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -226,7 +230,9 @@ public static class MemoryPackSerializer
         if (!type.IsValueType && value is not null) ApexCompatThrow.Overwrite();
         try
         {
-            value = Serializer.Deserialize(type, buffer, out int consumed);
+            // 値型に値が入っていれば、読込前のコールバックに渡す
+            if (value is not null && ObjectWriteBridge.For(type).TryReadOver(buffer, ref value, out int consumed)) return consumed;
+            value = Serializer.Deserialize(type, buffer, out consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -309,10 +315,11 @@ public static class MemoryPackSerializer
         if (!typeof(T).IsValueType && value is not null) ApexCompatThrow.Overwrite();
     }
 
-    /// <summary>ApexPack の入力エラーを MemoryPack の例外に包む。対象外の機能と利用者コードの例外はそのまま通す。</summary>
-    private static bool ShouldWrap(Exception e)
-        => e is not FeatureNotSupportedException and not MemoryPackSerializationException
-           && e is PackSecurityException or InvalidOperationException or NotSupportedException or IndexOutOfRangeException or ArgumentOutOfRangeException;
+    /// <summary>
+    /// ApexPack が投げた例外(壊れた入力、登録のない型など)だけを MemoryPack の例外に包む。
+    /// コールバックやプロパティなど利用者のコードの例外は、型が同じ(InvalidOperationException など)でもそのまま通す(MemoryPack と同じ)。
+    /// </summary>
+    private static bool ShouldWrap(Exception e) => e is PackSecurityException || ThrowHelper.IsOwn(e);
 
     private static MemoryPackSerializationException Wrap(Exception e) => new(e.Message, e);
 }

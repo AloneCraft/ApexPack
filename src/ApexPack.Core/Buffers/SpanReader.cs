@@ -266,7 +266,7 @@ public ref struct SpanReader : IPackBufferReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void ThrowUnexpectedEndOfBuffer()
     {
-        throw new InvalidOperationException("Unexpected end of buffer while reading.");
+        throw ThrowHelper.Own(new InvalidOperationException("Unexpected end of buffer while reading."));
     }
 }
 

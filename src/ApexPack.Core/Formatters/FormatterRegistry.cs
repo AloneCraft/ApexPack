@@ -60,7 +60,7 @@ public static class FormatterRegistry
         if (s_factories.TryGetValue(genericDefinition, out var factory))
         {
             return factory(type) as Formatter<T>
-                ?? throw new InvalidOperationException($"The factory registered for {genericDefinition} did not return Formatter<{type}>.");
+                ?? throw ThrowHelper.Own(new InvalidOperationException($"The factory registered for {genericDefinition} did not return Formatter<{type}>."));
         }
         if (!s_generic.TryGetValue(genericDefinition, out var definition))
         {
@@ -68,6 +68,6 @@ public static class FormatterRegistry
         }
         var closed = definition.MakeGenericType(type.GetGenericArguments());
         return Activator.CreateInstance(closed) as Formatter<T>
-            ?? throw new InvalidOperationException($"{closed} does not derive from Formatter<{type}>.");
+            ?? throw ThrowHelper.Own(new InvalidOperationException($"{closed} does not derive from Formatter<{type}>."));
     }
 }

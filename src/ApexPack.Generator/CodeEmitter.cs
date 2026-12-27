@@ -94,6 +94,8 @@ internal sealed class CodeEmitter
         foreach (var container in _m.Containers) Open($"partial {container}");
 
         string header = $"partial {_m.DeclarationKeyword} {_m.SelfName} : {Ns}ISerializePackable<{_m.SelfName}>";
+        if (_m.ChangesSource) header += $", {Ns}IChangesSourceOnWrite";
+        if (ReadsOver) header += $", {Overwrite}";
         Open(header);
 
         switch (_m.Kind)
@@ -360,6 +362,15 @@ internal sealed class CodeEmitter
     /// <summary>読込前のコールバックが、読込先のインスタンスを入れられる型か(引数で値を受け取る static だけが入れられる)。</summary>
     private bool CanSetInstance => IsClass && _m.OnDeserializing.Any(c => c.IsStatic && c.WithStream);
 
+    /// <summary>既存の値を、読込前のコールバックに渡して読む入口を持つ構造体か(MemoryPack と同じく、値は渡すだけで、読んだ後は作り直す)。</summary>
+    private bool ReadsOver => _m.IsCompat && !IsClass && _m.Kind is (PackKind.Object or PackKind.FixedStruct)
+        && _m.OnDeserializing.Any(c => !c.IsStatic || c.WithStream);
+
+    private string Overwrite => $"global::MemoryPack.Internal.IApexCompatOverwrite<{_m.SelfName}>";
+
+    private void SignatureReadOver()
+        => L($"{_m.SelfName} {Overwrite}.ReadOver<TReader, TTracker, TGuard>(ref TReader reader, {_m.SelfName} existing, ref TTracker tracker, ref TGuard guard)");
+
     private void EmitCompatCallbackWrappers()
     {
         string t = _m.SelfName;
@@ -380,6 +391,11 @@ internal sealed class CodeEmitter
             EmitReadWrapper("DeserializeNonNull");
             EmitNullEntries();
             if (CanSetInstance) EmitReadOver();
+        }
+        if (ReadsOver)
+        {
+            L();
+            EmitReadWrapper("DeserializeGuarded", over: true);
         }
 
         // 読込前のコールバックが入れたインスタンスへ読む。MemoryPack と同じく、作り直さずに代入できるメンバーだけを入れ替える
@@ -487,11 +503,12 @@ internal sealed class CodeEmitter
             Close();
         }
 
-        void EmitReadWrapper(string name)
+        void EmitReadWrapper(string name, bool over = false)
         {
-            SignatureRead(name);
+            if (over) SignatureReadOver();
+            else SignatureRead(name);
             Open("");
-            L($"{t}{(IsClass ? "?" : "")} __v = default;");
+            L($"{t}{(IsClass ? "?" : "")} __v = {(over ? "existing" : "default")};");
             if (hasPreBlob)
             {
                 L($"var __pre = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
@@ -511,7 +528,7 @@ internal sealed class CodeEmitter
                 L($"var __post = new global::MemoryPack.MemoryPackReader({Blob}.Read(ref reader), null);");
             }
             foreach (var c in _m.OnDeserialized) CallCallback(c, "__post");
-            L("value = __v;");
+            L(over ? "return __v;" : "value = __v;");
             Close();
         }
     }
@@ -663,27 +680,20 @@ internal sealed class CodeEmitter
         {
             L($"if (littleEndian && __ApexPrefix.Size > 0) return global::ApexPack.Buffers.Wire.ReadPrefix<{t}>(in source, {n});");
         }
-        bool readCallbacks = _m.OnDeserializing.Count + _m.OnDeserialized.Count > 0;
-        if (readCallbacks) L($"{t} __v = default;");
-        foreach (var c in _m.OnDeserializing) CallCallback(c, "");
-        offset = 0;
-        foreach (var m in _m.Members)
-        {
-            L($"var {m.Local} = {ReadFixedValue(m.Fixed!, $"in {Un}.Add(ref {Un}.AsRef(in source), {offset})", "littleEndian")};");
-            offset += m.Fixed!.Size;
-        }
-        if (readCallbacks)
-        {
-            L($"__v = {Construct()};");
-            foreach (var c in _m.OnDeserialized) CallCallback(c, "");
-            L("return __v;");
-        }
-        else
-        {
-            L($"return {Construct()};");
-        }
+        ReadMembers("default");
         Close();
         L();
+
+        if (ReadsOver)
+        {
+            SignatureReadOver();
+            Open("");
+            L($"ref readonly byte source = ref reader.GetSpanRef({n});");
+            L("bool littleEndian = TReader.IsHostLittleEndian;");
+            ReadMembers("existing");
+            Close();
+            L();
+        }
 
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         SignatureWrite("SerializeWithTracker");
@@ -692,6 +702,29 @@ internal sealed class CodeEmitter
         L("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
         SignatureRead("DeserializeGuarded");
         L($"    => value = ReadFixed(in reader.GetSpanRef({n}), TReader.IsHostLittleEndian);");
+
+        void ReadMembers(string initial)
+        {
+            bool readCallbacks = _m.OnDeserializing.Count + _m.OnDeserialized.Count > 0;
+            if (readCallbacks) L($"{t} __v = {initial};");
+            foreach (var c in _m.OnDeserializing) CallCallback(c, "");
+            int offset = 0;
+            foreach (var m in _m.Members)
+            {
+                L($"var {m.Local} = {ReadFixedValue(m.Fixed!, $"in {Un}.Add(ref {Un}.AsRef(in source), {offset})", "littleEndian")};");
+                offset += m.Fixed!.Size;
+            }
+            if (readCallbacks)
+            {
+                L($"__v = {Construct()};");
+                foreach (var c in _m.OnDeserialized) CallCallback(c, "");
+                L("return __v;");
+            }
+            else
+            {
+                L($"return {Construct()};");
+            }
+        }
     }
 
     private static string WriteFixedValue(FixedInfo info, string target, string value, string le)

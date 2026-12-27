@@ -171,7 +171,9 @@ internal static class SortedListAscendingInt
         where TWriter : struct, IPackBufferWriter, allows ref struct
         where TTracker : IReferenceTracker, allows ref struct
     {
-        if (SortedListAccessor<TKey, TValue>.GetArrays is not { } getArrays)
+        // コールバックが値を変え得る型は、内部の配列を直接渡さない(呼び出し側が要素を写してから書く)
+        if (ChangesSourceOnWrite<TKey>.Value || ChangesSourceOnWrite<TValue>.Value
+            || SortedListAccessor<TKey, TValue>.GetArrays is not { } getArrays)
             return false;
 
         var (keys, values, size) = getArrays(list);

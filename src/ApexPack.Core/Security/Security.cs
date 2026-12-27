@@ -216,6 +216,20 @@ public static class RecursionGuard
 /// </summary>
 public static class ThrowHelper
 {
+    // ApexPack が投げた例外の印。MemoryPack 互換層が、壊れた入力などの例外と、コールバックなど利用者のコードの例外を見分ける
+    // (型はどちらも InvalidOperationException などで同じ)。例外を弱く参照するだけで、型もオブジェクトも握らない
+    private static readonly ConditionalWeakTable<Exception, object> s_own = new();
+
+    /// <summary>ApexPack が投げる例外として印を付け、そのまま返す。</summary>
+    internal static T Own<T>(T exception) where T : Exception
+    {
+        s_own.TryAdd(exception, s_own);
+        return exception;
+    }
+
+    /// <summary><see cref="Own"/> で印を付けた例外か。</summary>
+    internal static bool IsOwn(Exception exception) => s_own.TryGetValue(exception, out _);
+
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidLength(int length)
@@ -262,30 +276,30 @@ public static class ThrowHelper
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidUnionTag(uint tag, Type targetType)
     {
-        throw new InvalidOperationException($"Invalid union tag '{tag}' encountered for type '{targetType.FullName}'.");
+        throw Own(new InvalidOperationException($"Invalid union tag '{tag}' encountered for type '{targetType.FullName}'."));
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowUnregisteredUnionType(Type actualType, Type unionType)
     {
-        throw new InvalidOperationException($"Type '{actualType.FullName}' is not registered as an [Union] case of '{unionType.FullName}'.");
+        throw Own(new InvalidOperationException($"Type '{actualType.FullName}' is not registered as an [Union] case of '{unionType.FullName}'."));
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowInvalidBackReference(uint id)
     {
-        throw new InvalidOperationException($"Corrupted back-reference ID '{id}': target object does not exist in tracker.");
+        throw Own(new InvalidOperationException($"Corrupted back-reference ID '{id}': target object does not exist in tracker."));
     }
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowNullNotAllowed(Type type, string? member = null)
     {
-        throw new InvalidOperationException(member is null
+        throw Own(new InvalidOperationException(member is null
             ? $"A null value of '{type.FullName}' was found where the declared type is non-nullable. Annotate it with '?' to allow null."
-            : $"Member '{member}' of '{type.FullName}' is declared non-nullable but was null. Annotate it with '?' to allow null.");
+            : $"Member '{member}' of '{type.FullName}' is declared non-nullable but was null. Annotate it with '?' to allow null."));
     }
 
     [DoesNotReturn]
@@ -301,9 +315,9 @@ public static class ThrowHelper
     {
         if (IsAnonymousType(type))
         {
-            throw new NotSupportedException($"ApexPack does not serialize anonymous type '{type.FullName}'. Declare a named [Packable] type instead.");
+            throw Own(new NotSupportedException($"ApexPack does not serialize anonymous type '{type.FullName}'. Declare a named [Packable] type instead."));
         }
-        throw new NotSupportedException($"ApexPack has no formatter for '{type.FullName}'. Mark it [Packable] or register one with FormatterCache<T>.Register.");
+        throw Own(new NotSupportedException($"ApexPack has no formatter for '{type.FullName}'. Mark it [Packable] or register one with FormatterCache<T>.Register."));
     }
 
     private static bool IsAnonymousType(Type type)

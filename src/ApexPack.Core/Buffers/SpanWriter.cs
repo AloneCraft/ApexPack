@@ -69,7 +69,7 @@ public ref struct SpanWriter : IPackBufferWriter
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowBufferTooSmall()
     {
-        throw new InvalidOperationException("Destination buffer is too small to complete the serialization operation.");
+        throw ThrowHelper.Own(new InvalidOperationException("Destination buffer is too small to complete the serialization operation."));
     }
 }
 

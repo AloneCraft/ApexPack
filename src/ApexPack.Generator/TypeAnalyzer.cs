@@ -1024,6 +1024,21 @@ internal sealed partial class TypeAnalyzer
         => type.IsValueType || type is ITypeParameterSymbol
             || type is INamedTypeSymbol { TypeKind: TypeKind.Class } named && GetPackableAttribute(named) is { } attribute && IsCompat(attribute);
 
+    /// <summary>書くと、渡された変数の中身が変わり得る互換型か。参照型のメンバーの先は、変数を写しても同じ物を指すので含めない。</summary>
+    public static bool ChangesSource(TypeModel model)
+    {
+        if (!model.IsCompat || model.Kind is not (PackKind.Object or PackKind.FixedStruct)) return false;
+        var callbacks = model.OnSerializing.Concat(model.OnSerialized);
+        return model.IsValueType
+            ? callbacks.Any(c => !c.IsStatic || c.WithStream) || model.Members.Any(m => m.Symbol is IFieldSymbol && MayChange(m.Type))
+            : callbacks.Any(c => c.IsStatic && c.WithStream);
+
+        static bool MayChange(ITypeSymbol type)
+            => type is ITypeParameterSymbol
+               || type is INamedTypeSymbol { IsTupleType: true } tuple && tuple.TypeArguments.Any(MayChange)
+               || type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named && GetPackableAttribute(named) is { } attribute && IsCompat(attribute);
+    }
+
     /// <summary>
     /// 値が null でも呼ぶ static コールバックがあり、生成コードが null 用の入口(ApexSerializeNull / ApexDeserializeNull)を持つ互換クラスか。
     /// </summary>

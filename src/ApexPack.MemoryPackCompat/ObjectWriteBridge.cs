@@ -3,11 +3,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
 /// <summary>
-/// Type 指定の値を <see cref="PooledChunks"/> へ書く橋渡し。型ごとに 1 つ作って <see cref="ConditionalWeakTable{TKey, TValue}"/> に置く
+/// Type 指定の値を <see cref="PooledChunks"/> へ書く橋渡し(既存の構造体への読込にも使う)。型ごとに 1 つ作って <see cref="ConditionalWeakTable{TKey, TValue}"/> に置く
 /// (型を強く握らないので、型のアセンブリをアンロードできる。Core の Type 指定の入口と同じ持ち方)。
 /// </summary>
 internal abstract class ObjectWriteBridge
@@ -21,6 +22,9 @@ internal abstract class ObjectWriteBridge
 
     /// <summary>値を型引数の型として書く。null は型の既定値として書く(値型は既定値、参照型は null)。</summary>
     public abstract void Write(ref PooledChunks destination, object? value);
+
+    /// <summary>既存の構造体の値をコールバックに渡して読む。渡す相手がない型なら何も読まずに false。箱の中の値は変えない。</summary>
+    public abstract bool TryReadOver(ReadOnlySpan<byte> source, ref object? value, out int consumed);
 }
 
 internal sealed class ObjectWriteBridge<T> : ObjectWriteBridge
@@ -31,6 +35,17 @@ internal sealed class ObjectWriteBridge<T> : ObjectWriteBridge
         var writer = new BufferWriterAdapter<PooledChunks>(ref destination);
         FormatterCache<T>.Instance.WriteRoot(ref writer, in typed);
         writer.Flush();
+    }
+
+    public override bool TryReadOver(ReadOnlySpan<byte> source, ref object? value, out int consumed)
+    {
+        if (value is T existing && StructOverwrite<T>.Reader is { } over)
+        {
+            value = StructOverwrite<T>.Read(over, source, existing, out consumed);
+            return true;
+        }
+        consumed = 0;
+        return false;
     }
 }
 
@@ -88,7 +103,7 @@ internal struct PooledChunks : IBufferWriter<byte>, IDisposable
 
     [DoesNotReturn]
     private static void ThrowTooLarge(long required)
-        => throw new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes).");
+        => throw ThrowHelper.Own(new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes)."));
 
     /// <summary>溜めた内容を書込先へ渡す。書込先は参照で受け取るので、構造体でも呼び出し元の変数に状態が反映される。</summary>
     public readonly void CopyTo<TBufferWriter>(ref TBufferWriter destination)

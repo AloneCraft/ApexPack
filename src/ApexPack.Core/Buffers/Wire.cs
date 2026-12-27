@@ -187,6 +187,19 @@ public static class Wire
         }
     }
 
+    private static DateTimeOffset CreateDateTimeOffset(long ticks, short offset)
+    {
+        try
+        {
+            return new DateTimeOffset(ticks, TimeSpan.FromMinutes(offset));
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            ThrowHelper.Own(e); // 壊れた入力
+            throw;
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static T ReadSlow<T>(ref readonly byte p, bool le) where T : unmanaged
     {
@@ -194,7 +207,7 @@ public static class Wire
         {
             long ticks = (long)ReadUInt64(in p, le);
             short offset = (short)ReadUInt16(in Unsafe.Add(ref Unsafe.AsRef(in p), 8), le);
-            var dto = new DateTimeOffset(ticks, TimeSpan.FromMinutes(offset));
+            var dto = CreateDateTimeOffset(ticks, offset);
             return Unsafe.As<DateTimeOffset, T>(ref dto);
         }
         if (typeof(T) == typeof(nint))

@@ -153,6 +153,11 @@ MemoryPack と同じ名前の API(`namespace MemoryPack`)を ApexPack の上に�
 - `[MemoryPackUnionFormatter(typeof(IUnion))]` + `[MemoryPackUnion]` は、実行時 Union として自動登録する。
 - コールバックは MemoryPack の規則で呼ぶ(宣言順。直列化では static は値が null でも呼び、インスタンスメソッドは値があるときだけ。新しく作る逆直列化では、クラスの `OnDeserializing` は static だけ、構造体では既定値に対してインスタンスメソッドも呼ぶ)。writer / reader を受け取るコールバックが読み書きするデータは、本体の前後に長さ付きの塊として置く(その段階に該当するコールバックがある型だけ)。この形のコールバックを持つ構造体は長さが決まらないので、メンバーがすべて固定長でも固定長構造体にせず、一般形で書く。
 - メンバーが null のとき(マスクのビットが 0)も、その型の static コールバックを呼ぶ。引数なしのコールバックだけなら何も書かない。writer / reader を受け取る static コールバックがある型では、メンバーの位置に `[前の塊][null の 0x00][後の塊]` を書く(塊は、その段階に該当するコールバックがあるものだけ)。
+- コールバックが変えた値は、MemoryPack と同じく元の変数にも残る(変数、フィールド、`ValueTuple` の要素、1 次元配列と `List<T>` の要素)。プロパティ、`Nullable<T>`、多次元配列、辞書などの要素は写してから書くので、元の値は変わらない。通常の `[Packable]` の型では、いつも写しに対して呼ぶので元の値は変わらない。
+- 既存の構造体へ読み込むとき(`Deserialize` や `ReadValue` の `ref` 引数)は、一番外側の構造体の `OnDeserializing` に既存の値を渡す。読んだ後の値は作り直すので、対象外のメンバーなどに既存の値は残らない。
+- クラスの static の `OnDeserializing` が引数にインスタンスを入れたら、そのインスタンスへ読む。対象外・`init`・`required` のメンバーは元の値のまま残す。コンストラクタの引数で値を受け取る型は作り直す。入れたインスタンスのメンバーと入力の両方に参照型(文字列を除く)の値があるときは、既存インスタンスへの上書きになるので `FeatureNotSupportedException`。
+- 壊れた入力や登録のない型など、ApexPack が投げた例外は `MemoryPackSerializationException` に包む。コールバック、プロパティ、コンストラクタ、`MemoryPackFormatter<T>` など、利用者のコードの例外は包まない。書いている間にコレクションが変わったときの `InvalidOperationException` も包まない。
+- MemoryPack と違い、`MemoryPackFormatter<T>` が `ref` 引数の値を変えても元の値は変わらない。読込では、既存の値を渡さない。
 - 低レベル API の `MemoryPackWriter` / `MemoryPackReader` は ApexPack の writer / reader として動き、ヘッダーと可変長整数は上の表の形式で書く(`MemoryPackCode.NullObject` は 0)。可変長整数は型によらず符号つき(ZigZag)で書くので、書いた型と違う `ReadVarIntXxx` でも読める。
 - ApexPack が持たない機能は、機能名つきの `FeatureNotSupportedException` を投げる: VersionTolerant と `SuppressDefaultInitialization`(スキーマ変更への耐性)、既存インスタンスへの上書き(`Deserialize` の `ref` 引数に値が入っている)、組み込み属性フォーマッタ(`[BrotliFormatter]` など)、Brotli 圧縮、`MemoryPackSerializerOptions.Utf16`、使った後のフォーマッタ差し替え。
 - MemoryPack 公式テストでの比較: `tests/Upstream.Runner`(コマンドライン)と、`benchmarks/ApexPack.BenchmarkGui` の「MemoryPack テスト比較」タブ。手順と分類は `tests/MemoryPack.Upstream/UPSTREAM.md`。

@@ -194,7 +194,7 @@ public class MemoryPackCompatBufferTests
         // 失敗したときは構造体の状態も変えない
         Assert.Throws<InvalidCastException>(() => MemoryPackSerializer.Serialize(typeof(int), byType, "text"));
         FailingValue[] failing = [new(1), new(FailingFormatter.InvalidOperation)];
-        Assert.Throws<MemoryPackSerializationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), byType, failing));
+        Assert.Throws<InvalidOperationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), byType, failing));
         Assert.Equal(generic.Written.Length, byType.Written.Length);
 
         // 1 バイトも渡さない書き込み先では、繰り返し続けずに失敗する
@@ -209,8 +209,8 @@ public class MemoryPackCompatBufferTests
         var destination = new CountingWriter();
 
         values[^1] = new FailingValue(FailingFormatter.InvalidOperation);
-        var wrapped = Assert.Throws<MemoryPackSerializationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values));
-        Assert.IsType<InvalidOperationException>(wrapped.InnerException);
+        // 利用者のフォーマッタの例外は包まない
+        Assert.Equal("invalid", Assert.Throws<InvalidOperationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values)).Message);
         values[^1] = new FailingValue(FailingFormatter.UserError);
         Assert.Throws<IOException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values));
         Assert.Throws<InvalidCastException>(() => MemoryPackSerializer.Serialize(typeof(int), destination, "text"));
