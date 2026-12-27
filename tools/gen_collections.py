@@ -430,6 +430,54 @@ OPTIMIZED_READ_COMMENTS = {
 }
 
 
+def over_clear(add, count_r=COUNT_R):
+    # MemoryPack と同じく、空にしてから詰め直す(比較子などの設定は既存のまま。要素は新しく作る)
+    lines = [count_r, "if (count < 0) return null;" if count_r is COUNT_R else None, "existing!.Clear();"]
+    if count_r is COUNT_R:
+        lines.append(f"for (int i = 0; i < count; i++) existing.{add}({ITEM_R});")
+    else:
+        lines += [
+            "for (int i = 0; i < count; i++)",
+            "{",
+            "    TKey key = FK.Read(ref reader, ref tracker, ref guard);",
+            "    TValue item = FV.Read(ref reader, ref tracker, ref guard);",
+            f"    existing.{add}(key, item);",
+            "}",
+        ]
+    return [line for line in lines if line] + ["return existing;"]
+
+
+# 上から順に書いてあるので、読み終えてから逆順に積む
+OVER_STACK = [
+    f"var array = {READ_ARR};",
+    "if (array is null) return null;",
+    "existing!.Clear();",
+    "for (int i = array.Length - 1; i >= 0; i--) existing.Push(array[i]);",
+    "return existing;",
+]
+
+# 既存のインスタンスを使い回す型。ここにない型は、既存の値があっても新しく作る(MemoryPack と同じ)
+OVER = {
+    "ArrayFormatter": ["return Overwrite.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, existing!, ref tracker, ref guard);"],
+    "ListFormatter": ["return Overwrite.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, existing!, ref tracker, ref guard);"],
+    "LinkedListFormatter": over_clear("AddLast"),
+    "QueueFormatter": over_clear("Enqueue"),
+    "StackFormatter": OVER_STACK,
+    "HashSetFormatter": over_clear("Add"),
+    "SortedSetFormatter": over_clear("Add"),
+    "CollectionFormatter": over_clear("Add"),
+    "ObservableCollectionFormatter": over_clear("Add"),
+    "ConcurrentQueueFormatter": over_clear("Enqueue"),
+    "ConcurrentStackFormatter": OVER_STACK,
+    "ConcurrentBagFormatter": over_clear("Add"),
+    "DictionaryFormatter": over_clear("Add", DICT_COUNT_R),
+    "SortedDictionaryFormatter": over_clear("Add", DICT_COUNT_R),
+    "SortedListFormatter": over_clear("Add", DICT_COUNT_R),
+    "ConcurrentDictionaryFormatter": over_clear("TryAdd", DICT_COUNT_R),
+    "PriorityQueueFormatter": over_clear("Enqueue", DICT_COUNT_R),
+}
+
+
 def emit(spec, out):
     name, gparams, cons, target, doc, write, read = spec
     out.append(f"/// <summary>{doc}。</summary>")
@@ -464,6 +512,13 @@ def emit(spec, out):
     for line in read:
         out.append("        " + line)
     out.append("    }")
+    if name in OVER:
+        out.extend(["", "    public static bool ReadsOver => true;", ""])
+        out.append(f"    public static {target} ReadOver<TReader, TTracker, TGuard>(ref TReader reader, {target} existing, ref TTracker tracker, ref TGuard guard)")
+        out.append(R)
+        out.append("    {")
+        out.extend("        " + line for line in OVER[name])
+        out.append("    }")
     if name == "ArrayFormatter":
         out.append("")
         out.append("    /// <summary>要素のメモリ表現(LE)がワイヤ形式と一致するなら要素のバイト数。</summary>")

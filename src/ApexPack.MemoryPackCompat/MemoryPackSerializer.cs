@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
@@ -11,8 +12,8 @@ namespace MemoryPack;
 /// MemoryPack と同じ署名の入口。中身は ApexPack(ワイヤ形式も ApexPack)。
 /// </summary>
 /// <remarks>
-/// 対象外の機能は <see cref="FeatureNotSupportedException"/>(機能名つき)を投げる:
-/// 既存インスタンスへの上書き(参照型の ref 引数に値が入っている)、<see cref="MemoryPackSerializerOptions.Utf16"/>。
+/// 対象外の機能(<see cref="MemoryPackSerializerOptions.Utf16"/> など)は <see cref="FeatureNotSupportedException"/>(機能名つき)を投げる。
+/// ref 引数に値が入っているときは、MemoryPack と同じ規則で、使い回せるインスタンスに中身を入れる。
 /// 壊れた入力など ApexPack の例外は <see cref="MemoryPackSerializationException"/> に包む(MemoryPack と同じ例外で受けられるように)。
 /// </remarks>
 public static class MemoryPackSerializer
@@ -153,10 +154,12 @@ public static class MemoryPackSerializer
 
     public static int Deserialize<T>(ReadOnlySpan<byte> buffer, ref T? value, MemoryPackSerializerOptions? options = default)
     {
-        CheckOverwrite(value);
         try
         {
-            value = FormatterCache<T>.Instance.Deserialize(buffer, out int consumed);
+            int consumed;
+            value = value is not null && RootOverwrite<T>.IsSupported
+                ? RootOverwrite<T>.Read(buffer, value, out consumed)
+                : FormatterCache<T>.Instance.Deserialize(buffer, out consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -175,9 +178,8 @@ public static class MemoryPackSerializer
     public static int Deserialize<T>(in ReadOnlySequence<byte> buffer, ref T? value, MemoryPackSerializerOptions? options = default)
     {
         if (buffer.IsSingleSegment) return Deserialize(buffer.FirstSpan, ref value, options);
-        CheckOverwrite(value);
         int length = checked((int)buffer.Length);
-        if (!typeof(T).IsValueType && TryReadSegmentedArray(typeof(T), buffer, length, out var array, out int consumed))
+        if (!typeof(T).IsValueType && value is null && TryReadSegmentedArray(typeof(T), buffer, length, out var array, out int consumed))
         {
             value = (T?)(object?)array;
             return consumed;
@@ -222,11 +224,10 @@ public static class MemoryPackSerializer
     public static int Deserialize(Type type, ReadOnlySpan<byte> buffer, ref object? value, MemoryPackSerializerOptions? options = default)
     {
         ArgumentNullException.ThrowIfNull(type);
-        // 参照型の既存インスタンスへの上書きは対象外(値型は値が入っていても新しく作って返す。型引数つきの入口と同じ)
-        if (!type.IsValueType && value is not null) ApexCompatThrow.Overwrite();
         try
         {
-            value = Serializer.Deserialize(type, buffer, out int consumed);
+            if (value is not null && ObjectWriteBridge.For(type).TryReadOver(buffer, ref value, out int consumed)) return consumed;
+            value = Serializer.Deserialize(type, buffer, out consumed);
             return consumed;
         }
         catch (Exception e) when (ShouldWrap(e))
@@ -246,9 +247,8 @@ public static class MemoryPackSerializer
     {
         if (buffer.IsSingleSegment) return Deserialize(type, buffer.FirstSpan, ref value, options);
         ArgumentNullException.ThrowIfNull(type);
-        if (!type.IsValueType && value is not null) ApexCompatThrow.Overwrite();
         int length = checked((int)buffer.Length);
-        if (TryReadSegmentedArray(type, buffer, length, out var array, out int consumed))
+        if (value is null && TryReadSegmentedArray(type, buffer, length, out var array, out int consumed))
         {
             value = array;
             return consumed;
@@ -304,15 +304,11 @@ public static class MemoryPackSerializer
         }
     }
 
-    private static void CheckOverwrite<T>(T? value)
-    {
-        if (!typeof(T).IsValueType && value is not null) ApexCompatThrow.Overwrite();
-    }
-
-    /// <summary>ApexPack の入力エラーを MemoryPack の例外に包む。対象外の機能と利用者コードの例外はそのまま通す。</summary>
-    private static bool ShouldWrap(Exception e)
-        => e is not FeatureNotSupportedException and not MemoryPackSerializationException
-           && e is PackSecurityException or InvalidOperationException or NotSupportedException or IndexOutOfRangeException or ArgumentOutOfRangeException;
+    /// <summary>
+    /// ApexPack が投げた例外(壊れた入力、登録のない型など)だけを MemoryPack の例外に包む。
+    /// コールバックやプロパティなど利用者のコードの例外は、型が同じ(InvalidOperationException など)でもそのまま通す(MemoryPack と同じ)。
+    /// </summary>
+    private static bool ShouldWrap(Exception e) => e is PackSecurityException || ThrowHelper.IsOwn(e);
 
     private static MemoryPackSerializationException Wrap(Exception e) => new(e.Message, e);
 }

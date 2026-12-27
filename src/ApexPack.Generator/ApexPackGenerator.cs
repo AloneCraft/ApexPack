@@ -105,6 +105,7 @@ public sealed class ApexPackGenerator : IIncrementalGenerator
             result.Registration = RegistrationLine(model);
         }
         result.Hint = HintName(symbol);
+        model.ChangesSource = TypeAnalyzer.ChangesSource(model);
         model.FinishAnalysis();
         result.Model = model;
         return result;

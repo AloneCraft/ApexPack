@@ -67,7 +67,7 @@ public static class LowLevelExtensions
     public static void WriteObjectHeader<TWriter>(ref this TWriter writer, byte memberCount)
         where TWriter : struct, IPackBufferWriter, allows ref struct
     {
-        if (memberCount == byte.MaxValue) throw new ArgumentOutOfRangeException(nameof(memberCount), "Member count must be 254 or less.");
+        if (memberCount == byte.MaxValue) throw ThrowHelper.Own(new ArgumentOutOfRangeException(nameof(memberCount), "Member count must be 254 or less."));
         writer.GetSpanRef(1) = (byte)(memberCount + 1);
     }
 

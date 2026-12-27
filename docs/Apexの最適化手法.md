@@ -58,7 +58,7 @@
 - **検査とカーソル更新をまとめる（01・03・08）。** `SpanReader` は定形ヘッダーと本文を一度に取り出す。例えば短いLatin-1や3 Bの件数ヘッダーでは、全長が足りることを確かめてから本文のSpanを返す。試行するメソッドが失敗した場合は通常のデコーダーが同じ位置から再開する。[SpanReader](../src/ApexPack.Core/Buffers/SpanReader.cs)
 - **最初の要素だけインラインに置く（10・17）。** 作業writerの先頭の退避セグメント、参照トラッカーの読込ID 0はフィールドで保持する。追加の要素が来るまで補助配列・リストの費用を払わない。参照の書込表は同一性ハッシュを一度求めて検索と追加に使う。[バッファ](../src/ApexPack.Core/Buffers/BufferWriter.cs) · [IDの登録](../src/ApexPack.Core/References/IReferenceTracker.cs)
 - **一度だけ反射で結合する（16・21）。** 昇順辞書の木構築は対象のCoreCLRメンバーと署名を検査し、利用可能なときに限り型ごとに構築デリゲートを作る。毎回のペアに反射を使わない。SortedListは検査済みフィールドを使う別実装。[木構築](../src/ApexPack.Core/Formatters/SortedDictionaryAscending.cs) · [SortedList](../src/ApexPack.Core/Formatters/SortedListAscendingInt.cs)
-- **生成器の解析と出力で必要な表現を分ける（23・24）。** 解析後に記号から宣言・メンバー情報を取り出し、`FinishAnalysis` でシンボル参照を外す。出力ではマスク、固定領域、可変領域の順序とrawフィールド群を読み書きで共用する。[解析モデル](../src/ApexPack.Generator/TypeModel.cs) · [RawRuns](../src/ApexPack.Generator/CodeEmitter.cs#L992)
+- **生成器の解析と出力で必要な表現を分ける（23・24）。** 解析後に記号から宣言・メンバー情報を取り出し、`FinishAnalysis` でシンボル参照を外す。出力ではマスク、固定領域、可変領域の順序とrawフィールド群を読み書きで共用する。[解析モデル](../src/ApexPack.Generator/TypeModel.cs) · [RawRuns](../src/ApexPack.Generator/CodeEmitter.cs#L1169)
 
 ## 効果が確認された条件
 
@@ -99,19 +99,19 @@
 
 | 番号 | 手法番号 | 対象と現行処理 | 比較する変更・試験 |
 |---:|---|---|---|
-| 1 | 11・22 | **実装済み。** 互換Type指定のSequence読込は2オーバーロードとも、単一セグメントならFirstSpanを直接読む。複数セグメントは従来どおりToArrayする（候補2）。[互換API L216](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L216) | int[] 100,000件（入力400,005 B）の割当は800,056 → 400,024 B/回で、.NET 9・10・11とも同じ。空、余剰データ、切断、空セグメント、ref上書き拒否、消費長を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。 |
-| 2 | 11・22 | **実装済み。** 互換の分割入力は、型引数付き・Type指定とも、候補3のCoreの直接読込を消費長付きで共有する。Coreの公開APIは増やさず、互換層にだけ内部公開した。直接読めない型は全長を借りた配列へ写す（Type指定も新しい配列を作らない）。[互換API L175](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L175) | int[] 100,000件（入力400,005 B）で、型引数付きは524,288 Bの借用が0に、Type指定は割当が800,056 → 400,024 B/回になり、どちらも全長の写しが1回減る。直接読めないstring[]のType指定は、割当が入力の長さの分だけ減り、写しは1回のまま。.NET 9・10・11とも同じ。ヘッダー内・要素内の分割、空セグメント、余剰データ、切断、独自登録、例外型、消費長、ref上書き拒否を[試験](../tests/ApexPack.Tests/MemoryPackCompatSegmentedReadTests.cs)で確認。 |
+| 1 | 11・22 | **実装済み。** 互換Type指定のSequence読込は2オーバーロードとも、単一セグメントならFirstSpanを直接読む。複数セグメントは従来どおりToArrayする（候補2）。[互換API L218](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L218) | int[] 100,000件（入力400,005 B）の割当は800,056 → 400,024 B/回で、.NET 9・10・11とも同じ。空、余剰データ、切断、空セグメント、ref上書き、消費長を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。 |
+| 2 | 11・22 | **実装済み。** 互換の分割入力は、型引数付き・Type指定とも、候補3のCoreの直接読込を消費長付きで共有する。Coreの公開APIは増やさず、互換層にだけ内部公開した。直接読めない型は全長を借りた配列へ写す（Type指定も新しい配列を作らない）。[互換API L178](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L178) | int[] 100,000件（入力400,005 B）で、型引数付きは524,288 Bの借用が0に、Type指定は割当が800,056 → 400,024 B/回になり、どちらも全長の写しが1回減る。直接読めないstring[]のType指定は、割当が入力の長さの分だけ減り、写しは1回のまま。.NET 9・10・11とも同じ。ヘッダー内・要素内の分割、空セグメント、余剰データ、切断、独自登録、例外型、消費長、ref上書きを[試験](../tests/ApexPack.Tests/MemoryPackCompatSegmentedReadTests.cs)で確認。 |
 | 3 | 11 | **標準の数値配列は実装済み。** Coreの分割入力は、byte[]・int[]に加えてshort・ushort・uint・long・ulong・float・doubleの配列も直接復元する。標準の登録で、要素の配置が保存形式と一致するリトルエンディアン機だけが対象。独自登録、参照追跡、その他の型は全長コピーのまま。[Core L638](../src/ApexPack.Core/Serializer.cs#L638) | 100,000件の読込で、全長を写すための借用がshort[]は262,144 → 0 B、double[]は1,048,576 → 0 Bになる。割当（結果の配列だけ）は変わらず、.NET 9・10・11とも同じ。0～70,000要素、末尾・切断・空セグメント、NaNのビット列を[試験](../tests/ApexPack.Tests/SegmentedScalarArrayTests.cs)で確認。raw構造体、enum、Guidなどは未着手。 |
-| 4 | 10・11 | **実装済み。** 互換のType指定一般Stream読込、StreamingのPipeReader/Stream読込の3入口は、作業用MemoryStreamの有効長だけを借用して読む。全量を読み込む動作は変えていない（候補6）。[互換 L222](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L222) · [Streaming L31](../src/ApexPack.MemoryPackCompat/Extras.cs#L31) | 3入口とも入力の長さの配列1本分が減る。int[] 100,000件のType指定Stream読込は2,075,424 → 1,675,392 B/回。空、切断、余剰データ、大容量、取消、列挙開始時機を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。 |
-| 5 | 10・22 | **実装済み。** 互換Type指定→IBufferWriterは、プールから借りたバッファに書き終えてから宛先へ渡す。宛先へ直接書くと、途中で失敗したときに書いた分が宛先に残るため採らなかった。[互換 L92](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L92) · [bridge](../src/ApexPack.MemoryPackCompat/ObjectWriteBridge.cs) | 暖機後のint[] 100,000件の割当は400,032 → 0 B/回。失敗時に宛先が無傷であること、宛先の例外を包まないこと、複数バッファにまたがる出力を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。struct writerには参照のまま書くので、型引数付きの入口と同じく呼び出し元の変数に結果が残る（以前は箱詰めした複製へ書いていて、残らなかった）。 |
-| 6 | 10・11 | Coreと互換の一般Streamは書込で全量byte[]、読込でEOFまでMemoryStreamへ集約する。[Core L413](../src/ApexPack.Core/Serializer.cs#L413) · [互換 L175](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L175) | 確定長の単一値で借用バッファを比較。取消、失敗時の書込、EOF、ピークBを測る。公開可能なMemoryStreamでの1件分のPositionを保つ。 |
+| 4 | 10・11 | **実装済み。** 互換のType指定一般Stream読込、StreamingのPipeReader/Stream読込の3入口は、作業用MemoryStreamの有効長だけを借用して読む。全量を読み込む動作は変えていない（候補6）。[互換 L224](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L224) · [Streaming L31](../src/ApexPack.MemoryPackCompat/Extras.cs#L31) | 3入口とも入力の長さの配列1本分が減る。int[] 100,000件のType指定Stream読込は2,075,424 → 1,675,392 B/回。空、切断、余剰データ、大容量、取消、列挙開始時機を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。 |
+| 5 | 10・22 | **実装済み。** 互換Type指定→IBufferWriterは、プールから借りたバッファに書き終えてから宛先へ渡す。宛先へ直接書くと、途中で失敗したときに書いた分が宛先に残るため採らなかった。[互換 L93](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L93) · [bridge](../src/ApexPack.MemoryPackCompat/ObjectWriteBridge.cs) | 暖機後のint[] 100,000件の割当は400,032 → 0 B/回。失敗時に宛先が無傷であること、宛先の例外を包まないこと、複数バッファにまたがる出力を[試験](../tests/ApexPack.Tests/MemoryPackCompatBufferTests.cs)で確認。struct writerには参照のまま書くので、型引数付きの入口と同じく呼び出し元の変数に結果が残る（以前は箱詰めした複製へ書いていて、残らなかった）。 |
+| 6 | 10・11 | Coreと互換の一般Streamは書込で全量byte[]、読込でEOFまでMemoryStreamへ集約する。[Core L413](../src/ApexPack.Core/Serializer.cs#L413) · [互換 L178](../src/ApexPack.MemoryPackCompat/MemoryPackSerializer.cs#L178) | 確定長の単一値で借用バッファを比較。取消、失敗時の書込、EOF、ピークBを測る。公開可能なMemoryStreamでの1件分のPositionを保つ。 |
 | 7 | 10・13 | **実装済み（最後のbyte[]の削減）。** 互換StreamingのPipeWriter/Stream書込は、結果をプールから借りた1本の配列に作り、宛先へ1回で渡してから返す。書込の失敗と取消では、宛先がまだ読んでいる場合に備えてプールへ返さない。独自に登録した配列と参照追跡がある型は従来どおりbyte[]を作る。[Streaming L19](../src/ApexPack.MemoryPackCompat/Extras.cs#L19) · [Core L535](../src/ApexPack.Core/Serializer.cs#L535) | 暖機後の割当は、int[] 100,000件で400,032 → 0 B/回（借用524,288 B）、string[] 100,000件（988,895 B）で989,040 → 120 B/回（借用は1,048,576 B増）。この2例の写しの回数は同じで、int?[]では1回減る。件数不一致、単回列挙、null許容値の配列、失敗時に宛先が無傷であること、取消を[試験](../tests/ApexPack.Tests/MemoryPackCompatStreamingWriteTests.cs)で確認。要素を集める処理の削減は見送った。書く前に件数の不一致を調べ、配列のフォーマッタへ渡すため、要素をそろえた配列が要る。 |
 | 8 | 10・11 | **実装済み。** ReadOnlySequence&lt;T&gt;値の書込は、複数セグメントでも全体をToArrayせず、件数を1回書いて各セグメントの要素を順に書く。固定幅の要素は領域を1回で確保する。配列にできない件数の列と、RunningIndexが中身と食い違う列だけは、結果と例外を変えないようToArrayに残す。[列 L69](../src/ApexPack.Core/Formatters/Sequence.cs#L69) | 4分割した100,000件をIBufferWriterへ書く割当は、intが400,024 → 0 B/回、stringとint?が800,024 → 0 B/回で、.NET 9・10・11とも同じ。空セグメント、1要素ずつの分割、null、可変幅、追跡あり、独自登録、書込中の列の変更を[試験](../tests/ApexPack.Tests/SegmentedSequenceWriteTests.cs)で確認。 |
 | 9 | 09 | 明示的SerializeArray&lt;T&gt;は作業writerに書いてToArrayする。[Core L587](../src/ApexPack.Core/Serializer.cs#L587) | 専用APIと同じformatter・追跡契約を保てる固定幅入力だけ結果へ直書き。null、空、最大長、独自登録時の差を確認。 |
 | 10 | 13・16 | **実装済み（`f21063f`）。** 昇順SortedDictionary&lt;sbyte,int&gt;の読込は、ペア配列をプールから借り、木を構築した後に返す。[昇順辞書 L27](../src/ApexPack.Core/Formatters/SortedDictionaryAscending.cs#L27) | 途中降順と重複では通常経路に戻り、readerの位置を進めない。例外時もペア配列を返す。 |
-| 11 | 08・10 | StringBuilderの一般Writeは全長のchar[]を借りCopyTo。ルートの一部には単一チャンク直接処理がある。[組込み型 L807](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L807) | まず単一チャンクをSpanで書く。複数チャンクでは全体の文字幅を決める走査費を含める。ASCII、Latin-1、末尾だけ幅広文字。 |
-| 12 | 10・14 | **実装済み。** ILookupの読込は、2回目以降に現れたキーの要素列を控えておき、全グループを読み終えてからグループごとに一度だけ結合する。控えの配列はプールから借りて返す。容量を余分に持つ方式は、件数の欄が増えて重複のない入力でもlong・stringのキーで1グループ8 B増えるため採らなかった。[Lookup L529](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L529) | 割当は.NET 9・10・11で同じ。キーlong・値int 1件ずつの同じキー1/2/100回は384 → 384、456 → 456、30,024 → 7,680 B/回。10件ずつ100回は214,792 → 14,480 B/回。重複なし1,000キーは103,112 B/回のまま（intのキーは94,288 B/回に減る）。所要時間は測っていない。回数、nullキー、順序、空の要素列、各メンバー、切断時の例外、安全上限を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
-| 13 | 10・14 | BitArrayの旧TFM向け読込では中間int[]を確保する。[BitArray L989](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L989) | 結果の長さを維持できる方法で借用または小サイズ経路を比較。0/1/31/32/33ビット、大容量、端数ビットとBCL内のコピー量。 |
+| 11 | 08・10 | StringBuilderの一般Writeは全長のchar[]を借りCopyTo。ルートの一部には単一チャンク直接処理がある。[組込み型 L898](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L898) | まず単一チャンクをSpanで書く。複数チャンクでは全体の文字幅を決める走査費を含める。ASCII、Latin-1、末尾だけ幅広文字。 |
+| 12 | 10・14 | **実装済み。** ILookupの読込は、2回目以降に現れたキーの要素列を控えておき、全グループを読み終えてからグループごとに一度だけ結合する。控えの配列はプールから借りて返す。容量を余分に持つ方式は、件数の欄が増えて重複のない入力でもlong・stringのキーで1グループ8 B増えるため採らなかった。[Lookup L620](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L620) | 割当は.NET 9・10・11で同じ。キーlong・値int 1件ずつの同じキー1/2/100回は384 → 384、456 → 456、30,024 → 7,680 B/回。10件ずつ100回は214,792 → 14,480 B/回。重複なし1,000キーは103,112 B/回のまま（intのキーは94,288 B/回に減る）。所要時間は測っていない。回数、nullキー、順序、空の要素列、各メンバー、切断時の例外、安全上限を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
+| 13 | 10・14 | BitArrayの旧TFM向け読込では中間int[]を確保する。[BitArray L1091](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L1091) | 結果の長さを維持できる方法で借用または小サイズ経路を比較。0/1/31/32/33ビット、大容量、端数ビットとBCL内のコピー量。 |
 | 14 | 09・18 | APXP並列書込は各チャンクをToArrayし、最終配列へ改めてコピー。[並列 L19](../src/ApexPack.Core/Parallel/ParallelSerializer.cs#L19) | 副作用なく長さが確定する要素だけオフセットを事前計算し、結果配列へ並列書込。チャンク境界、順序、例外、実CPU数とピークB。 |
 | 15 | 17・21 | **実装済み。** 実行時Unionの初期登録は、先頭の組から順に検査し、最後に対応表を1回だけ作る。以前は1組ごとにAddし、そのたびに表を全件から作り直していた。公開メソッドのAddとRemoveの動作は変えていない。[Union L67](../src/ApexPack.Core/Formatters/DynamicUnionFormatter.cs#L67) | 初期登録1回の割当は、1件840 → 688 B、16件15,240 → 9,368 B、1,024件9,232,392 → 573,248 B（.NET 9・10。.NET 11は変更前だけ832、15,112、9,224,200 Bで、変更後は同じ）。例外の種類と順序、同じ型の置換、外れたタグの再使用、Remove後のプラグインの解放を[試験](../tests/ApexPack.Tests/DynamicUnionInitialRegistrationTests.cs)で確認。 |
 
@@ -120,8 +120,8 @@
 | 番号 | 手法番号 | 対象と現行処理 | 比較する変更・試験 |
 |---:|---|---|---|
 | 16 | 09 | 標準コレクションのExactSize。生成済み49型中、明示実装は6型。残り43型は下表に全列挙。[フォーマッタ](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs) | O(1)で幅と件数が定まり、同じ入力を書ける型を先行。default ImmutableArray、Array.MaxLength、Countの副作用、並行変更。 |
-| 17 | 09・15 | Dictionary、SortedDictionary、SortedListのExactSizeは標準int/intだけ。[辞書 L905](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L905) | 固定幅同士でchecked計算し結果へ直書き。int/long、short/int、独自formatter、列挙順、可変幅への復帰を比較。 |
-| 18 | 15 | ReadOnlyDictionary、IDictionary、IReadOnlyDictionary、ImmutableDictionary、ImmutableSortedDictionary、IImmutableDictionary、FrozenDictionary、PriorityQueueのペア処理。[生成コード L1196](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1196) | 標準intペアの8 B処理を方向別に試す。結果の型、Add時の重複例外、優先度の順序、32/1,024件を検証。 |
+| 17 | 09・15 | Dictionary、SortedDictionary、SortedListのExactSizeは標準int/intだけ。[辞書 L1065](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1065) | 固定幅同士でchecked計算し結果へ直書き。int/long、short/int、独自formatter、列挙順、可変幅への復帰を比較。 |
+| 18 | 15 | ReadOnlyDictionary、IDictionary、IReadOnlyDictionary、ImmutableDictionary、ImmutableSortedDictionary、IImmutableDictionary、FrozenDictionary、PriorityQueueのペア処理。[生成コード L1392](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1392) | 標準intペアの8 B処理を方向別に試す。結果の型、Add時の重複例外、優先度の順序、32/1,024件を検証。 |
 | 19 | 16 | 昇順SortedDictionary/SortedListの型・件数制限外は通常Add。sbyte/intには既に256件の経路がある。[木構築](../src/ApexPack.Core/Formatters/SortedDictionaryAscending.cs) · [SortedList](../src/ApexPack.Core/Formatters/SortedListAscendingInt.cs) | 32件と閾値前後、別の固定幅値から評価。降順・先頭/末尾重複・切断、内部ヘルパー非対応、コールバックを含める。 |
 | 20 | 05 | 短いraw配列、16/128 B要素の直接転送の分岐はTFMごとに異なる。.NET 11の16 B×32書込は対MP +78.20%。[raw配列](../src/ApexPack.Core/Formatters/RawPackableArrayRootFormatter.cs) · [ルート選択](../src/ApexPack.Core/Formatters/FormatterResolver.cs#L81) | .NET 10の勝った実装と通常経路を別TFMで比較。長さ1/32/251/252、AVX無効、配列確保とコピーを分離。 |
 | 21 | 05・12 | 固定幅のList読込。.NET 11では、信頼済みの連続入力でワイヤ形式とメモリ表現が一致する場合、1バイトまたは3バイトの件数ヘッダーと本文全体を確認し、Listの内部Spanに一括コピーする。[ReadList](../src/ApexPack.Core/Formatters/Sequence.cs#L393) | 同じ条件の.NET 9を独立に評価する。32件と1,024件、長さ境界、途中切れ、消費位置、安全上限を比較する。 |
@@ -129,17 +129,17 @@
 | 23 | 08 | 信頼済み・追跡なしの標準文字列ペアまとめ読みは.NET 11条件付き。[分岐 L231](../src/ApexPack.Core/Formatters/Sequence.cs#L231) · [コーデック L164](../src/ApexPack.Core/Buffers/StringCodec.cs#L164) | .NET 9/10で同じタプル配列を作って比較。短文・長文・wide・null、ヘッダー境界、途中切れ。 |
 | 24 | 06・07 | nullableのSIMDは配置検査済みの4/8 B値。1/2/16 B等は別の並べ替えが必要。8 BループのJIT適用条件も4 Bと異なる。[NullableVector L41](../src/ApexPack.Core/Formatters/NullableVector.cs#L41) | 要素幅×null率、配列/List、AVX2無効と通常/段階的JIT無効を比較。末尾やSpanの外に触れないこと。 |
 | 25 | 08 | .NET 9と.NET 11以降の4～7文字のLatin-1書込は専用経路を採用済み。読込の短文ベクトル化は別条件。[文字列](../src/ApexPack.Core/Buffers/StringCodec.cs) | .NET 10で短文は改善したが長文の悪化を除外できなかった。再評価では長文が通る呼び出しのJITと測定順の影響を切り分ける。 |
-| 26 | 09・20 | 実行時サイズが分かるジェネリック親モデル。TryGetRuntimeSizedMemberは直接格納の単一型引数メンバーに限定。[生成 L1005](../src/ApexPack.Generator/CodeEmitter.cs#L1005) | 副作用なく確定できる複数メンバーを試す。getter回数、formatter登録順、null、可変長・循環、生成サイズ。 |
-| 27 | 10・12 | 小件数のStack/FrozenSet読込にはインライン領域。Queue読込やQueue/Stack書込にはRent経路がある。[小件数 L424](../src/ApexPack.Core/Formatters/Sequence.cs#L424) · [Queue L187](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L187) | 0～9件と100件、参照型と大きい構造体。Stack順、折り返したQueue、スタック使用量を比較。 |
-| 28 | 13・14 | ConcurrentQueue、ConcurrentStack、ConcurrentBag、BlockingCollection、ConcurrentDictionaryはToArrayでスナップショットを取る。[並行コレクション L415](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L415) | 同じ時点の件数と要素を取れる場合のみ借用領域を試す。並行追加/削除中に照合。Count→CopyToの二操作では同等性を保証できない。 |
-| 29 | 10・11 | 互換readerはセグメント境界で新しいbyte[]を作りrefを返す。[reader L76](../src/ApexPack.MemoryPackCompat/MemoryPackReader.cs#L76) | 寿命が呼出し内で完結する値読込だけ小さいscratchを試す。公開refを保持したまま次を読むケース、1/2/4/8 Bの境界。 |
+| 26 | 09・20 | 実行時サイズが分かるジェネリック親モデル。TryGetRuntimeSizedMemberは直接格納の単一型引数メンバーに限定。[生成 L1183](../src/ApexPack.Generator/CodeEmitter.cs#L1183) | 副作用なく確定できる複数メンバーを試す。getter回数、formatter登録順、null、可変長・循環、生成サイズ。 |
+| 27 | 10・12 | 小件数のStack/FrozenSet読込にはインライン領域。Queue読込やQueue/Stack書込にはRent経路がある。[小件数 L424](../src/ApexPack.Core/Formatters/Sequence.cs#L424) · [Queue L221](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L221) | 0～9件と100件、参照型と大きい構造体。Stack順、折り返したQueue、スタック使用量を比較。 |
+| 28 | 13・14 | ConcurrentQueue、ConcurrentStack、ConcurrentBag、BlockingCollection、ConcurrentDictionaryはToArrayでスナップショットを取る。[並行コレクション L533](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L533) | 同じ時点の件数と要素を取れる場合のみ借用領域を試す。並行追加/削除中に照合。Count→CopyToの二操作では同等性を保証できない。 |
+| 29 | 10・11 | 互換readerはセグメント境界で新しいbyte[]を作りrefを返す。[reader L77](../src/ApexPack.MemoryPackCompat/MemoryPackReader.cs#L77) | 寿命が呼出し内で完結する値読込だけ小さいscratchを試す。公開refを保持したまま次を読むケース、1/2/4/8 Bの境界。 |
 | 30 | 23・24 | **実装済み。** 型名と型定義名の文字列は1回の解析の中で一度だけ作る。属性は型名と名前空間で照合し、完全名の文字列を作らない。`[Order]` のない型ではメンバー一覧を作らない。[型名の共有 L41](../src/ApexPack.Generator/TypeAnalyzer.cs#L41) · [属性の照合 L89](../src/ApexPack.Generator/TypeAnalyzer.cs#L89) · [メンバー順 L793](../src/ApexPack.Generator/TypeAnalyzer.cs#L793) | .NET 10・Roslyn 4.8.0の割当（B/回）。無関係なファイルの編集は、intメンバー1個の型で38,152 → 34,744、小型100個で2,674,883 → 約992,000、200メンバーの大型1個で883,444 → 285,452。初回は順に119,896 → 116,488、8,004,589 → 6,316,635、1,758,260 → 1,160,268。生成コードと診断は変更前と全文一致。診断位置と差分更新での使い回しを[試験](../tests/ApexPack.Tests/GeneratorSharedAnalysisTests.cs)で確認。所要時間は未測定。 |
-| 31 | 24 | **実装済み。** ビットのメンバーは、マスクの全部の語を通して1回だけたどる。互換層のコールバックの塊の有無は、1つの型につき1回だけ判定する。固定/可変メンバーとRawRunsは以前から再利用している。[マスク L1289](../src/ApexPack.Generator/CodeEmitter.cs#L1289) · [判定 L357](../src/ApexPack.Generator/CodeEmitter.cs#L357) | 減るのは初回生成の割当だけで、量は小さい（.NET 10・Roslyn 4.8.0）。マスクのある型で1型あたり336 B、256ビットのクラスで約1 KB。互換コールバックのある入力（8型）では392,752 → 388,720 B/回。0/1/64/65/256ビットとコールバックあり/なしの生成コードは変更前と全文一致し、ビットの割り当てと塊の有無を[試験](../tests/ApexPack.Tests/GeneratorSharedEmissionTests.cs)で確認。所要時間は未測定。 |
+| 31 | 24 | **実装済み。** ビットのメンバーは、マスクの全部の語を通して1回だけたどる。互換層のコールバックの塊の有無は、1つの型につき1回だけ判定する。固定/可変メンバーとRawRunsは以前から再利用している。[マスク L1488](../src/ApexPack.Generator/CodeEmitter.cs#L1488) · [判定 L412](../src/ApexPack.Generator/CodeEmitter.cs#L412) | 減るのは初回生成の割当だけで、量は小さい（.NET 10・Roslyn 4.8.0）。マスクのある型で1型あたり336 B、256ビットのクラスで約1 KB。互換コールバックのある入力（8型）では392,752 → 388,720 B/回。0/1/64/65/256ビットとコールバックあり/なしの生成コードは変更前と全文一致し、ビットの割り当てと塊の有無を[試験](../tests/ApexPack.Tests/GeneratorSharedEmissionTests.cs)で確認。所要時間は未測定。 |
 | 32 | 25 | 標準コレクションは共通宣言、単純formatter・スカラーの型規則はGeneratorとCoreにも個別定義が残る。[解析 L133](../src/ApexPack.Generator/TypeAnalyzer.cs#L133) · [Core L25](../src/ApexPack.Core/Formatters/FormatterResolver.cs#L25) | 同義の型・TFM条件だけをビルド時に展開。型指定/生成のバイト列、生成コスト、手編集箇所数で評価。 |
-| 33 | 20 | 生成Unionの型別caseはタグを解決した後もPackableNonNullFormatter経由で読み書きする。[Union生成 L201](../src/ApexPack.Generator/CodeEmitter.cs#L201) | 同一コンパイルの具象生成クラスに、親子メンバーで使った直接呼出しの条件を移す。手書きstatic実装、型引数、外部case、タグと追跡を両方向で確認。 |
+| 33 | 20 | 生成Unionの型別caseはタグを解決した後もPackableNonNullFormatter経由で読み書きする。[Union生成 L207](../src/ApexPack.Generator/CodeEmitter.cs#L207) | 同一コンパイルの具象生成クラスに、親子メンバーで使った直接呼出しの条件を移す。手書きstatic実装、型引数、外部case、タグと追跡を両方向で確認。 |
 | 34 | 19・02 | SpanのDeserializeは固定長ルートを直接処理するが、out consumed付きはフォーマッタに委譲する。[Core L429](../src/ApexPack.Core/Serializer.cs#L429) | 登録済みの固定長メタデータと矛盾しない場合だけ同じ読込を共有。固定長0、末尾付き、切断、旧登録時の例外・消費長を照合。 |
 | 35 | 08・20 | 標準の文字列ペアで専用のまとめ読みがある一方、可変長要素の書込はWriteElementsの要素ループを通る。[列 L42](../src/ApexPack.Core/Formatters/Sequence.cs#L42) | FullJoinの列挙と切り離し、構築済みタプル配列で短文ペアのまとめ書きを対照測定。片側null、ASCIIからUTF-16への切替、バッファ成長。 |
-| 36 | 17・14 | **実装済み（標準のキー型だけ）。** string、整数・浮動小数・bool・char、enum、decimal、Guid、日付・時刻、Int128・UInt128のキーは、GetValueRefOrAddDefaultで検索と登録を1回にまとめる。登録した項目には、例外の出る処理をはさまずに位置を入れる。[Lookup L500](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L500) | 利用者のキー型やnull許容のキーなど、ほかの型は従来どおり検索と登録を分け、ハッシュ計算と等値比較の回数を変えない。割当は候補12の後と同じ。所要時間は測っていない。標準のキー型ごとの検索、nullキー、-0.0とNaN、利用者のキーの呼出回数と例外を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
+| 36 | 17・14 | **実装済み（標準のキー型だけ）。** string、整数・浮動小数・bool・char、enum、decimal、Guid、日付・時刻、Int128・UInt128のキーは、GetValueRefOrAddDefaultで検索と登録を1回にまとめる。登録した項目には、例外の出る処理をはさまずに位置を入れる。[Lookup L591](../src/ApexPack.Core/Formatters/MiscFormatters.cs#L591) | 利用者のキー型やnull許容のキーなど、ほかの型は従来どおり検索と登録を分け、ハッシュ計算と等値比較の回数を変えない。割当は候補12の後と同じ。所要時間は測っていない。標準のキー型ごとの検索、nullキー、-0.0とNaN、利用者のキーの呼出回数と例外を[試験](../tests/ApexPack.Tests/LookupReadTests.cs)で確認。 |
 
 #### 既存の隔離試作を再利用できる条件
 
@@ -158,54 +158,54 @@
 | フォーマッタ | ExactSize | 適用の判断 |
 |---|---|---|
 | [ArrayFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L17) | 実装済み | 型の条件に応じたサイズ算出経路あり。 |
-| [ListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L45) | 実装済み | 型の条件に応じたサイズ算出経路あり。 |
-| [MemoryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L70) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
-| [ReadOnlyMemoryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L91) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
-| [ArraySegmentFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L112) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
-| [ReadOnlySequenceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L134) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
-| [LinkedListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L156) | 実装済み | 型の条件に応じたサイズ算出経路あり。 |
-| [QueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L187) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [StackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L229) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [HashSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L275) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [SortedSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L301) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [CollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L327) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ReadOnlyCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L349) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ObservableCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L371) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ReadOnlyObservableCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L393) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ConcurrentQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L415) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
-| [ConcurrentStackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L437) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
-| [ConcurrentBagFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L461) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
-| [BlockingCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L483) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
-| [EnumerableFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L508) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
-| [ReadOnlyCollectionInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L528) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ReadOnlyListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L548) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [CollectionInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L568) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L588) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [SetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L608) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ReadOnlySetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L632) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ImmutableArrayFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L656) | 未適用 | 安定したLengthと固定幅。defaultと空のヘッダーを区別。 |
-| [ImmutableListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L678) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ImmutableQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L701) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
-| [ImmutableStackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L722) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
-| [ImmutableHashSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L745) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ImmutableSortedSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L768) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ImmutableListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L791) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ImmutableQueueInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L812) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
-| [ImmutableStackInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L833) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
-| [ImmutableSetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L856) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [FrozenSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L877) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [DictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L905) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
-| [SortedDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L989) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
-| [SortedListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1062) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
-| [ConcurrentDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1163) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
-| [ReadOnlyDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1196) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [DictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1228) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ReadOnlyDictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1260) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [ImmutableDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1292) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ImmutableSortedDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1324) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [ImmutableDictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1356) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
-| [FrozenDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1388) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
-| [PriorityQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1420) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L55) | 実装済み | 型の条件に応じたサイズ算出経路あり。 |
+| [MemoryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L90) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
+| [ReadOnlyMemoryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L111) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
+| [ArraySegmentFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L132) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
+| [ReadOnlySequenceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L154) | 未適用 | Length/Countと固定幅を使用。空、長さの上限、Sequenceのセグメント境界を確認。 |
+| [LinkedListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L176) | 実装済み | 型の条件に応じたサイズ算出経路あり。 |
+| [QueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L221) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [StackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L277) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [HashSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L337) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [SortedSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L377) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [CollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L417) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ReadOnlyCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L453) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ObservableCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L475) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ReadOnlyObservableCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L511) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ConcurrentQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L533) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
+| [ConcurrentStackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L569) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
+| [ConcurrentBagFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L607) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
+| [BlockingCollectionFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L643) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
+| [EnumerableFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L668) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
+| [ReadOnlyCollectionInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L688) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ReadOnlyListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L708) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [CollectionInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L728) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L748) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [SetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L768) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ReadOnlySetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L792) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ImmutableArrayFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L816) | 未適用 | 安定したLengthと固定幅。defaultと空のヘッダーを区別。 |
+| [ImmutableListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L838) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ImmutableQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L861) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
+| [ImmutableStackFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L882) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
+| [ImmutableHashSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L905) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ImmutableSortedSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L928) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ImmutableListInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L951) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ImmutableQueueInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L972) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
+| [ImmutableStackInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L993) | 未適用 | 安価な件数が保証されない。二重列挙を避け、具体型や既存スナップショットで件数を得られる場合に限定。 |
+| [ImmutableSetInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1016) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [FrozenSetFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1037) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [DictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1065) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
+| [SortedDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1149) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
+| [SortedListFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1240) | 実装済み | 標準int/int。別の固定幅ペアは候補17。 |
+| [ConcurrentDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1359) | 未適用 | スナップショットの件数を使う。外からCountを先読みすると同時変更で一致しない。 |
+| [ReadOnlyDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1392) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [DictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1424) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ReadOnlyDictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1456) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [ImmutableDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1506) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ImmutableSortedDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1556) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [ImmutableDictionaryInterfaceFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1588) | 未適用 | Countや列挙に副作用を持つ実装がある。既知の具体型で同じ値を一度だけ読む条件が必要。 |
+| [FrozenDictionaryFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1620) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
+| [PriorityQueueFormatter](../src/ApexPack.Core/Formatters/CollectionFormatters.g.cs#L1652) | 未適用 | 固定幅かつ件数が安定する具体型で長さ事前計算を試す。 |
 
 ### 現行ベンチマーク全件との対応
 

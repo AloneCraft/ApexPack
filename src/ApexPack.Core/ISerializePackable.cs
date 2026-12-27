@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using ApexPack.Buffers;
 
@@ -71,6 +72,34 @@ public interface ISerializePackable<T> where T : ISerializePackable<T>
     /// <summary>固定長型の読み取り。</summary>
     static virtual T ReadFixed(ref readonly byte source, bool littleEndian)
         => throw new NotSupportedException($"{typeof(T)} is not a fixed-size type.");
+
+    /// <summary>既存の値があるとき <see cref="ApexReadOver"/> で読む型か。クラスの既定は、対象外の例外にするため true。</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    static virtual bool ApexReadsOver => !typeof(T).IsValueType;
+
+    /// <summary>
+    /// 既存の値(null でない)を使って読む(MemoryPack 互換の ref 引数用。null を取り得る位置)。
+    /// 互換属性の型は生成コードが実装する。[Packable] の型は対象外で、クラスは例外にする。
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    static virtual T ApexReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => throw new FeatureNotSupportedException($"既存インスタンスへの上書き([Packable] の {typeof(T)})");
+
+    /// <summary><see cref="ApexReadOver"/> の、null を取らない位置用。</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    static virtual T ApexReadOverNonNull<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => T.ApexReadOver(ref reader, existing, ref tracker, ref guard);
+
+    /// <summary>固定長型を、既存の値を読込前のコールバックに渡して読む。渡す相手がない型は <see cref="ReadFixed"/> と同じ。</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    static virtual T ApexReadFixedOver(ref readonly byte source, T existing, bool littleEndian)
+        => T.ReadFixed(in source, littleEndian);
 
     /// <summary>追跡なしで書き込む。</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

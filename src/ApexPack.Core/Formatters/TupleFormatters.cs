@@ -17,8 +17,7 @@ public readonly struct ValueTupleFormatter<T1, F1> : IFormatter<ValueTuple<T1>>
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -130,10 +129,8 @@ public readonly struct ValueTupleFormatter<T1, T2, F1, F2> : IFormatter<ValueTup
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -254,12 +251,9 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, F1, F2, F3> : IFormatter<
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -389,14 +383,10 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, F1, F2, F3, F4> : IFo
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
-        T4 v3 = value.Item4;
-        F4.Write(ref writer, in v3, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
+        F4.Write(ref writer, in value.Item4, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -535,16 +525,11 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, F1, F2, F3, F4, F
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
-        T4 v3 = value.Item4;
-        F4.Write(ref writer, in v3, ref tracker);
-        T5 v4 = value.Item5;
-        F5.Write(ref writer, in v4, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
+        F4.Write(ref writer, in value.Item4, ref tracker);
+        F5.Write(ref writer, in value.Item5, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -692,18 +677,12 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, F1, F2, F3, F
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
-        T4 v3 = value.Item4;
-        F4.Write(ref writer, in v3, ref tracker);
-        T5 v4 = value.Item5;
-        F5.Write(ref writer, in v4, ref tracker);
-        T6 v5 = value.Item6;
-        F6.Write(ref writer, in v5, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
+        F4.Write(ref writer, in value.Item4, ref tracker);
+        F5.Write(ref writer, in value.Item5, ref tracker);
+        F6.Write(ref writer, in value.Item6, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -860,20 +839,13 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, F1, F2, F
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
-        T4 v3 = value.Item4;
-        F4.Write(ref writer, in v3, ref tracker);
-        T5 v4 = value.Item5;
-        F5.Write(ref writer, in v4, ref tracker);
-        T6 v5 = value.Item6;
-        F6.Write(ref writer, in v5, ref tracker);
-        T7 v6 = value.Item7;
-        F7.Write(ref writer, in v6, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
+        F4.Write(ref writer, in value.Item4, ref tracker);
+        F5.Write(ref writer, in value.Item5, ref tracker);
+        F6.Write(ref writer, in value.Item6, ref tracker);
+        F7.Write(ref writer, in value.Item7, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1040,22 +1012,14 @@ public readonly struct ValueTupleFormatter<T1, T2, T3, T4, T5, T6, T7, TRest, F1
         where TTracker : IReferenceTracker, allows ref struct
     {
         if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }
-        T1 v0 = value.Item1;
-        F1.Write(ref writer, in v0, ref tracker);
-        T2 v1 = value.Item2;
-        F2.Write(ref writer, in v1, ref tracker);
-        T3 v2 = value.Item3;
-        F3.Write(ref writer, in v2, ref tracker);
-        T4 v3 = value.Item4;
-        F4.Write(ref writer, in v3, ref tracker);
-        T5 v4 = value.Item5;
-        F5.Write(ref writer, in v4, ref tracker);
-        T6 v5 = value.Item6;
-        F6.Write(ref writer, in v5, ref tracker);
-        T7 v6 = value.Item7;
-        F7.Write(ref writer, in v6, ref tracker);
-        TRest v7 = value.Rest;
-        F8.Write(ref writer, in v7, ref tracker);
+        F1.Write(ref writer, in value.Item1, ref tracker);
+        F2.Write(ref writer, in value.Item2, ref tracker);
+        F3.Write(ref writer, in value.Item3, ref tracker);
+        F4.Write(ref writer, in value.Item4, ref tracker);
+        F5.Write(ref writer, in value.Item5, ref tracker);
+        F6.Write(ref writer, in value.Item6, ref tracker);
+        F7.Write(ref writer, in value.Item7, ref tracker);
+        F8.Write(ref writer, in value.Rest, ref tracker);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

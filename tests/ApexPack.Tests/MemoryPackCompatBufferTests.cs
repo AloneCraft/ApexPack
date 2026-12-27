@@ -64,13 +64,14 @@ public class MemoryPackCompatBufferTests
     }
 
     [Fact]
-    public void Sequence_RefusesToOverwriteReferenceTypeOnly()
+    public void Sequence_OverwritesExistingArrayOfSameLength()
     {
         var input = new ReadOnlySequence<byte>(MemoryPackSerializer.Serialize(Small));
-        int[] existing = [9];
+        int[] existing = new int[Small.Length];
         object? value = existing;
-        Assert.Throws<FeatureNotSupportedException>(() => MemoryPackSerializer.Deserialize(typeof(int[]), input, ref value));
+        MemoryPackSerializer.Deserialize(typeof(int[]), input, ref value);
         Assert.Same(existing, value);
+        Assert.Equal(Small, existing);
 
         object? number = 1;
         Assert.Equal(4, MemoryPackSerializer.Deserialize(typeof(int), new ReadOnlySequence<byte>(MemoryPackSerializer.Serialize(42)), ref number));
@@ -194,7 +195,7 @@ public class MemoryPackCompatBufferTests
         // 失敗したときは構造体の状態も変えない
         Assert.Throws<InvalidCastException>(() => MemoryPackSerializer.Serialize(typeof(int), byType, "text"));
         FailingValue[] failing = [new(1), new(FailingFormatter.InvalidOperation)];
-        Assert.Throws<MemoryPackSerializationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), byType, failing));
+        Assert.Throws<InvalidOperationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), byType, failing));
         Assert.Equal(generic.Written.Length, byType.Written.Length);
 
         // 1 バイトも渡さない書き込み先では、繰り返し続けずに失敗する
@@ -209,8 +210,8 @@ public class MemoryPackCompatBufferTests
         var destination = new CountingWriter();
 
         values[^1] = new FailingValue(FailingFormatter.InvalidOperation);
-        var wrapped = Assert.Throws<MemoryPackSerializationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values));
-        Assert.IsType<InvalidOperationException>(wrapped.InnerException);
+        // 利用者のフォーマッタの例外は包まない
+        Assert.Equal("invalid", Assert.Throws<InvalidOperationException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values)).Message);
         values[^1] = new FailingValue(FailingFormatter.UserError);
         Assert.Throws<IOException>(() => MemoryPackSerializer.Serialize(typeof(FailingValue[]), destination, values));
         Assert.Throws<InvalidCastException>(() => MemoryPackSerializer.Serialize(typeof(int), destination, "text"));

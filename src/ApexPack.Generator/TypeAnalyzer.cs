@@ -983,13 +983,21 @@ internal sealed partial class TypeAnalyzer
             {
                 m.Formatter = $"{Ns}PackableNonNullFormatter<{SharedName(type)}>";
                 m.CallGeneratedNonNull = CanCallGeneratedNonNull(named);
-                m.CallOnNull = nullableReference && HasNullEntry(named);
+                m.CallOnNull = nullableReference && HasNullEntry(named, over: false);
+                m.CallOnNullOver = model.IsCompat && nullableReference && HasNullEntry(named, over: true);
             }
             else
             {
                 m.Formatter = Formatter(type, m.Symbol);
             }
             m.BitGuarded = nullableReference;
+        }
+
+        if (model.IsCompat)
+        {
+            foreach (var m in model.Members) m.WriteInPlace = m.Encoding == MemberEncoding.Variable && m.Symbol is IFieldSymbol
+                && (CanChangeOnWrite(m.Type) || m.Formatter.StartsWith($"{Ns}CachedFormatter<", StringComparison.Ordinal));
+            model.LastEarlyMember = FindLastEarlyMember(model);
         }
 
         // ビットはマスクの宣言順に割り当てる(クラスでマスクがあれば bit0 は非 null の印)
@@ -1015,18 +1023,73 @@ internal sealed partial class TypeAnalyzer
             && !attribute.NamedArguments.Any(arg => arg.Key == "GenerateType" && arg.Value.Value is 1);
 
     /// <summary>
+    /// 固定長のメンバーは可変長のメンバーより前に置くので、そのまま並びの順に処理すると、コールバックの順番が宣言順にならない。
+    /// 宣言では後なのに先に処理される、コールバック付きのメンバーのうち、最後のものの位置を返す(なければ -1)。
+    /// </summary>
+    private int FindLastEarlyMember(TypeModel model)
+    {
+        int last = -1, latest = -1; // latest: ここまでの、利用者のコードを呼ぶメンバーのうち、いちばん後に処理される段階
+        for (int i = 0; i < model.Members.Count; i++)
+        {
+            var m = model.Members[i];
+            int stage = m.Encoding switch { MemberEncoding.Fixed or MemberEncoding.BoolBit => 0, MemberEncoding.NullableFixed => 1, _ => 2 };
+            if (stage < 2 ? m.Fixed is not { HasCallback: true } : !MayRunUserCode(m)) continue;
+            if (stage < latest) last = i;
+            latest = Math.Max(latest, stage);
+        }
+        return last;
+    }
+
+    /// <summary>可変長のメンバーの読み書きで、コールバックや手書きのフォーマッタが呼ばれ得るか(分からなければ true)。</summary>
+    private bool MayRunUserCode(MemberModel m)
+    {
+        return m.Formatter.Contains("CachedFormatter<") || GetAttribute(m.Symbol, "ApexPack.FormatterAttribute") is not null || Check(m.Type);
+
+        bool Check(ITypeSymbol type) => type switch
+        {
+            ITypeParameterSymbol => true,
+            IArrayTypeSymbol array => Check(array.ElementType),
+            INamedTypeSymbol named => IsPackable(named) || named.TypeArguments.Any(Check),
+            _ => false,
+        };
+    }
+
+    /// <summary>書込のコールバックが、渡した変数の中身(構造体の値、またはクラスの参照そのもの)を変え得る型か。</summary>
+    private static bool CanChangeOnWrite(ITypeSymbol type)
+        => type.IsValueType || type is ITypeParameterSymbol
+            || type is INamedTypeSymbol { TypeKind: TypeKind.Class } named && GetPackableAttribute(named) is { } attribute && IsCompat(attribute);
+
+    /// <summary>書くと、渡された変数の中身が変わり得る互換型か。参照型のメンバーの先は、変数を写しても同じ物を指すので含めない。</summary>
+    public static bool ChangesSource(TypeModel model)
+    {
+        if (!model.IsCompat || model.Kind is not (PackKind.Object or PackKind.FixedStruct)) return false;
+        var callbacks = model.OnSerializing.Concat(model.OnSerialized);
+        return model.IsValueType
+            ? callbacks.Any(c => !c.IsStatic || c.WithStream) || model.Members.Any(m => m.Symbol is IFieldSymbol && (MayChange(m.Type) || m.Formatter.Contains("CachedFormatter<")))
+            : callbacks.Any(c => c.IsStatic && c.WithStream);
+
+        static bool MayChange(ITypeSymbol type)
+            => type is ITypeParameterSymbol
+               || type is INamedTypeSymbol { IsTupleType: true } tuple && tuple.TypeArguments.Any(MayChange)
+               || type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named && GetPackableAttribute(named) is { } attribute && IsCompat(attribute);
+    }
+
+    /// <summary>
     /// 値が null でも呼ぶ static コールバックがあり、生成コードが null 用の入口(ApexSerializeNull / ApexDeserializeNull)を持つ互換クラスか。
     /// </summary>
-    private bool HasNullEntry(INamedTypeSymbol named)
+    /// <param name="named">メンバーの型。</param>
+    /// <param name="over">既存の値へ読むときの入口(ApexReadOverNull)を調べる。こちらは、読込前のコールバックがインスタンスメソッドでも持つ。</param>
+    private bool HasNullEntry(INamedTypeSymbol named, bool over)
     {
         if (named.TypeKind != TypeKind.Class || named.IsAbstract || GetPackableAttribute(named) is not { } attribute || !IsCompat(attribute)) return false;
         // 参照先のアセンブリでは private のコールバックが見えないので、生成済みの入口の有無で決める
-        if (!SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, _compilation.Assembly)) return !named.GetMembers("ApexSerializeNull").IsEmpty;
+        if (!SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, _compilation.Assembly)) return !named.GetMembers(over ? "ApexReadOverNull" : "ApexSerializeNull").IsEmpty;
 
         // VersionTolerant と Collection は、コールバックを呼ぶ生成コードを持たない
         if (ImplementsPackable(named) || attribute.ConstructorArguments.Any(a => a.Type?.ToDisplayString() == "MemoryPack.GenerateType" && a.Value is 1 or 3)) return false;
-        if (!named.GetMembers().OfType<IMethodSymbol>().Any(method => method.IsStatic && method.MethodKind == MethodKind.Ordinary
-            && (method.Parameters.Length == 0 || TakesStream(method)) && HasCallbackAttribute(method))) return false;
+        if (!named.GetMembers().OfType<IMethodSymbol>().Any(method => method.MethodKind == MethodKind.Ordinary
+            && (method.Parameters.Length == 0 || TakesStream(method))
+            && (over ? HasAttribute(method, "ApexPack.OnDeserializingAttribute") : method.IsStatic && HasCallbackAttribute(method)))) return false;
         // 対象外の属性を使うメンバーがある型は、型ごと対象外になる
         for (var current = named; current is not null; current = current.BaseType)
         {

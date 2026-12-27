@@ -90,6 +90,9 @@ namespace MemoryPack
             }
             return collection;
         }
+
+        // MemoryPack と同じく、既存のインスタンスがあっても新しく作る
+        public override bool ReadsOver => false;
     }
 }
 
@@ -116,7 +119,7 @@ namespace MemoryPack.Formatters
         {
             var tracker = new NullReferenceTracker();
             var guard = new TrustedSecurityGuard();
-            value = _inner.Read(ref reader, ref tracker, ref guard);
+            value = value is null ? _inner.Read(ref reader, ref tracker, ref guard) : _inner.ReadOver(ref reader, value, ref tracker, ref guard);
         }
 
         Formatter<T> IApexFormatterSource<T>.CreateApexFormatter() => _inner;

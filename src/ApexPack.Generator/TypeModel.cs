@@ -84,8 +84,14 @@ internal sealed record MemberModel
     /// </summary>
     public bool BitGuarded;
 
+    /// <summary>MemoryPack 互換: 書込のコールバックがメンバーの値を変えたら親にも残るように、ローカルへ写さずフィールドを渡す。</summary>
+    public bool WriteInPlace;
+
     /// <summary>BitGuarded のメンバーのうち、null でも型の処理(ApexSerializeNull / ApexDeserializeNull)を呼ぶもの。</summary>
     public bool CallOnNull;
+
+    /// <summary>BitGuarded のメンバーのうち、既存の値へ読むとき、データが null でも読込前のコールバックを呼ぶもの(ApexReadOverNull)。</summary>
+    public bool CallOnNullOver;
 
     /// <summary>InlineCollection: List なら true、配列なら false。</summary>
     public bool InlineIsList;
@@ -251,6 +257,14 @@ internal sealed record TypeModel
     public bool NeedsRecursionGuard = true;
 
     // Detach the completed emission model from this compilation before incremental comparison.
+    /// <summary>
+    /// MemoryPack 互換: コールバックを宣言順に呼ぶため、ここまでのメンバーを宣言順に処理する(保存する並びは変えない)。不要なら -1。
+    /// </summary>
+    public int LastEarlyMember = -1;
+
+    /// <summary>MemoryPack 互換: 書くと、渡された変数の中身(自分の値、またはフィールドの構造体の値)が変わり得る。</summary>
+    public bool ChangesSource;
+
     internal void FinishAnalysis()
     {
         Namespace = Symbol.ContainingNamespace.IsGlobalNamespace ? "" : Symbol.ContainingNamespace.ToDisplayString();
