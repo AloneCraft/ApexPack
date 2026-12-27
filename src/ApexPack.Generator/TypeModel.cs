@@ -84,6 +84,9 @@ internal sealed record MemberModel
     /// </summary>
     public bool BitGuarded;
 
+    /// <summary>BitGuarded のメンバーのうち、null でも型の処理(ApexSerializeNull / ApexDeserializeNull)を呼ぶもの。</summary>
+    public bool CallOnNull;
+
     /// <summary>InlineCollection: List なら true、配列なら false。</summary>
     public bool InlineIsList;
 

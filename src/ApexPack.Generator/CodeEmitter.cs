@@ -334,6 +334,7 @@ internal sealed class CodeEmitter
     private string EntryAccess => WrapCallbacks ? "private static " : "public static ";
 
     private const string Blob = "global::MemoryPack.Internal.ApexCompatBlob";
+    private const string Hidden = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
     private const string BlobWriter = "global::System.Buffers.ArrayBufferWriter<byte>";
 
     private void CallCallback(CallbackModel c, string stream)
@@ -371,6 +372,35 @@ internal sealed class CodeEmitter
         {
             L();
             EmitReadWrapper("DeserializeNonNull");
+            EmitNullEntries();
+        }
+
+        // null を取り得るメンバーは、null を親のマスクの 1 ビットで表すので上の入口を通らない。親は、ビットが 0 のときにこちらを呼ぶ。
+        // 引数なしのコールバックだけなら呼ぶだけで、何も書かない。データを読み書きするものがあれば、塊ごと null の値として読み書きする
+        void EmitNullEntries()
+        {
+            var statics = _m.OnSerializing.Concat(_m.OnSerialized).Concat(_m.OnDeserializing).Concat(_m.OnDeserialized).Where(c => c.IsStatic).ToList();
+            if (statics.Count == 0) return;
+            bool withStream = statics.Any(c => c.WithStream);
+
+            L();
+            L(Hidden);
+            SignatureWrite("ApexSerializeNull");
+            Open("");
+            if (withStream) L("SerializeWithTracker(ref writer, in value, ref tracker);");
+            else foreach (var c in _m.OnSerializing.Concat(_m.OnSerialized).Where(c => c.IsStatic)) L($"{c.Name}();");
+            Close();
+            L();
+            L(Hidden);
+            SignatureRead("ApexDeserializeNull");
+            Open("");
+            if (withStream) L("DeserializeGuarded(ref reader, out value, ref tracker, ref guard);");
+            else
+            {
+                foreach (var c in _m.OnDeserializing.Concat(_m.OnDeserialized).Where(c => c.IsStatic)) L($"{c.Name}();");
+                L("value = default!;");
+            }
+            Close();
         }
 
         void EmitWriteWrapper(string name)
@@ -1353,6 +1383,7 @@ internal sealed class CodeEmitter
                 case MemberEncoding.Variable:
                     string writeMethod = m.CallGeneratedNonNull ? $"{m.TypeName}.SerializeNonNull" : $"{m.Formatter}.Write";
                     L($"{(m.BitGuarded ? $"if ({m.Local} is not null) " : "")}{writeMethod}(ref writer, in {m.Local}, ref tracker);");
+                    if (m.CallOnNull) L($"else {m.TypeName}.ApexSerializeNull(ref writer, in {m.Local}, ref tracker);");
                     break;
                 case MemberEncoding.NullableVariable:
                     Open($"if ({m.Local}.HasValue)");
@@ -1490,6 +1521,7 @@ internal sealed class CodeEmitter
                 case MemberEncoding.Variable when m.BitGuarded:
                     L($"{m.TypeName} {m.Local} = default!;");
                     L($"if ({MaskTest(m)}) {m.Local} = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
+                    if (m.CallOnNull) L($"else {m.TypeName}.ApexDeserializeNull(ref reader, out {m.Local}, ref tracker, ref guard);");
                     break;
                 case MemberEncoding.Variable:
                     L($"{m.TypeName} {m.Local} = {m.Formatter}.Read(ref reader, ref tracker, ref guard);");
