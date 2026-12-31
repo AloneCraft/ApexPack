@@ -8,3 +8,4 @@ C# のデータを小さなバイトの並びに変え、あとで元に戻す�
 - **[サンプルコード（ファイル 1 本で動きます）](https://alonecraft.com/ApexPack/#quickstart)**
 - **[ダウンロード](https://github.com/AloneCraft/ApexPack/releases/latest)**
 - **[AloneCraft](https://alonecraft.com/)**
+- **[ライセンス（MIT）](LICENSE)**

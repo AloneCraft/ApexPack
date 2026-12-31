@@ -1,0 +1,14 @@
+<Project>
+  <!-- NuGet で配るプロジェクトに共通の情報。 -->
+  <PropertyGroup>
+    <Authors>AloneCraft</Authors>
+    <Copyright>Copyright (c) 2026 AloneCraft</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://alonecraft.com/ApexPack/</PackageProjectUrl>
+    <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)PACKAGE_README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+</Project>
