@@ -17,4 +17,5 @@
   </ItemGroup>
 
   <Import Project="../CollectionMaps.targets" />
+  <Import Project="../Package.targets" />
 </Project>
