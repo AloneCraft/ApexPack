@@ -33,6 +33,16 @@ public readonly struct ArrayFormatter<T, TF> : IFormatter<T[]?>
         return Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 
+    public static bool ReadsOver => true;
+
+    public static T[]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[]? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        return Overwrite.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, existing!, ref tracker, ref guard);
+    }
+
     /// <summary>要素のメモリ表現(LE)がワイヤ形式と一致するなら要素のバイト数。</summary>
     public static int RawElementSize => TF.FixedSize > 0 && TF.IsRawLayout ? TF.FixedSize : -1;
 
@@ -59,6 +69,16 @@ public readonly struct ListFormatter<T, TF> : IFormatter<List<T>?>
         where TGuard : ISecurityGuard, allows ref struct
     {
         return Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+    }
+
+    public static bool ReadsOver => true;
+
+    public static List<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, List<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        return Overwrite.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, existing!, ref tracker, ref guard);
     }
 
     /// <summary>要素が固定長なら、件数ヘッダー + 件数 × 固定長。</summary>
@@ -172,6 +192,20 @@ public readonly struct LinkedListFormatter<T, TF> : IFormatter<LinkedList<T>?>
         return Sequence.ReadLinkedList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
     }
 
+    public static bool ReadsOver => true;
+
+    public static LinkedList<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, LinkedList<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.AddLast(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
+    }
+
     public static int ExactSize(scoped in LinkedList<T>? value)
     {
         if (value is null) return 1;
@@ -222,6 +256,20 @@ public readonly struct QueueFormatter<T, TF> : IFormatter<Queue<T>?>
             global::System.Buffers.ArrayPool<T>.Shared.Return(rented, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
+
+    public static bool ReadsOver => true;
+
+    public static Queue<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, Queue<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Enqueue(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
+    }
 }
 
 /// <summary>Stack&lt;T&gt;(上から順に書き、逆順に積み直す)。</summary>
@@ -268,6 +316,20 @@ public readonly struct StackFormatter<T, TF> : IFormatter<Stack<T>?>
             global::System.Buffers.ArrayPool<T>.Shared.Return(rented, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>());
         }
     }
+
+    public static bool ReadsOver => true;
+
+    public static Stack<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, Stack<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        if (array is null) return null;
+        existing!.Clear();
+        for (int i = array.Length - 1; i >= 0; i--) existing.Push(array[i]);
+        return existing;
+    }
 }
 
 /// <summary>HashSet&lt;T&gt;。</summary>
@@ -293,6 +355,20 @@ public readonly struct HashSetFormatter<T, TF> : IFormatter<HashSet<T>?>
         var collection = new HashSet<T>(count);
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
         return collection;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static HashSet<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, HashSet<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Add(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
     }
 }
 
@@ -320,6 +396,20 @@ public readonly struct SortedSetFormatter<T, TF> : IFormatter<SortedSet<T>?>
         for (int i = 0; i < count; i++) { collection.Add(TF.Read(ref reader, ref tracker, ref guard)); }
         return collection;
     }
+
+    public static bool ReadsOver => true;
+
+    public static SortedSet<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, SortedSet<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Add(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
+    }
 }
 
 /// <summary>Collection&lt;T&gt;。</summary>
@@ -341,6 +431,20 @@ public readonly struct CollectionFormatter<T, TF> : IFormatter<Collection<T>?>
     {
         var list = Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return list is null ? null : new Collection<T>(list);
+    }
+
+    public static bool ReadsOver => true;
+
+    public static Collection<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, Collection<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Add(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
     }
 }
 
@@ -386,6 +490,20 @@ public readonly struct ObservableCollectionFormatter<T, TF> : IFormatter<Observa
         var list = Sequence.ReadList<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return list is null ? null : new ObservableCollection<T>(list);
     }
+
+    public static bool ReadsOver => true;
+
+    public static ObservableCollection<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, ObservableCollection<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Add(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
+    }
 }
 
 /// <summary>ReadOnlyObservableCollection&lt;T&gt;。</summary>
@@ -430,6 +548,20 @@ public readonly struct ConcurrentQueueFormatter<T, TF> : IFormatter<ConcurrentQu
         var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : new ConcurrentQueue<T>(array);
     }
+
+    public static bool ReadsOver => true;
+
+    public static ConcurrentQueue<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, ConcurrentQueue<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Enqueue(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
+    }
 }
 
 /// <summary>ConcurrentStack&lt;T&gt;(先頭から順に書き、逆順に積み直す)。</summary>
@@ -454,6 +586,20 @@ public readonly struct ConcurrentStackFormatter<T, TF> : IFormatter<ConcurrentSt
         Array.Reverse(array);
         return new ConcurrentStack<T>(array);
     }
+
+    public static bool ReadsOver => true;
+
+    public static ConcurrentStack<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, ConcurrentStack<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
+        if (array is null) return null;
+        existing!.Clear();
+        for (int i = array.Length - 1; i >= 0; i--) existing.Push(array[i]);
+        return existing;
+    }
 }
 
 /// <summary>ConcurrentBag&lt;T&gt;。</summary>
@@ -475,6 +621,20 @@ public readonly struct ConcurrentBagFormatter<T, TF> : IFormatter<ConcurrentBag<
     {
         var array = Sequence.ReadArray<TReader, TTracker, TGuard, T, TF>(ref reader, ref tracker, ref guard);
         return array is null ? null : new ConcurrentBag<T>(array);
+    }
+
+    public static bool ReadsOver => true;
+
+    public static ConcurrentBag<T>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, ConcurrentBag<T>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        int count = Sequence.ReadCount<TReader, TGuard, T, TF>(ref reader, ref guard);
+        if (count < 0) return null;
+        existing!.Clear();
+        for (int i = 0; i < count; i++) existing.Add(TF.Read(ref reader, ref tracker, ref guard));
+        return existing;
     }
 }
 
@@ -1033,6 +1193,24 @@ public readonly struct DictionaryFormatter<TKey, TValue, FK, FV> : IFormatter<Di
         return dictionary;
     }
 
+    public static bool ReadsOver => true;
+
+    public static Dictionary<TKey, TValue>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, Dictionary<TKey, TValue>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        existing!.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            TKey key = FK.Read(ref reader, ref tracker, ref guard);
+            TValue item = FV.Read(ref reader, ref tracker, ref guard);
+            existing.Add(key, item);
+        }
+        return existing;
+    }
+
     public static int ExactSize(scoped in Dictionary<TKey, TValue>? value)
     {
         if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
@@ -1129,6 +1307,24 @@ public readonly struct SortedDictionaryFormatter<TKey, TValue, FK, FV> : IFormat
             dictionary.Add(key, item);
         }
         return dictionary;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static SortedDictionary<TKey, TValue>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, SortedDictionary<TKey, TValue>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        existing!.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            TKey key = FK.Read(ref reader, ref tracker, ref guard);
+            TValue item = FV.Read(ref reader, ref tracker, ref guard);
+            existing.Add(key, item);
+        }
+        return existing;
     }
 
     public static int ExactSize(scoped in SortedDictionary<TKey, TValue>? value)
@@ -1269,6 +1465,24 @@ public readonly struct SortedListFormatter<TKey, TValue, FK, FV> : IFormatter<So
         return dictionary;
     }
 
+    public static bool ReadsOver => true;
+
+    public static SortedList<TKey, TValue>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, SortedList<TKey, TValue>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        existing!.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            TKey key = FK.Read(ref reader, ref tracker, ref guard);
+            TValue item = FV.Read(ref reader, ref tracker, ref guard);
+            existing.Add(key, item);
+        }
+        return existing;
+    }
+
     public static int ExactSize(scoped in SortedList<TKey, TValue>? value)
     {
         if (typeof(FK) != typeof(ScalarFormatter<int>) || typeof(FV) != typeof(ScalarFormatter<int>)) return -1;
@@ -1312,6 +1526,24 @@ public readonly struct ConcurrentDictionaryFormatter<TKey, TValue, FK, FV> : IFo
             dictionary.TryAdd(key, item);
         }
         return dictionary;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static ConcurrentDictionary<TKey, TValue>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, ConcurrentDictionary<TKey, TValue>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        existing!.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            TKey key = FK.Read(ref reader, ref tracker, ref guard);
+            TValue item = FV.Read(ref reader, ref tracker, ref guard);
+            existing.TryAdd(key, item);
+        }
+        return existing;
     }
 }
 
@@ -1567,5 +1799,23 @@ public readonly struct PriorityQueueFormatter<TKey, TValue, FK, FV> : IFormatter
             dictionary.Enqueue(key, item);
         }
         return dictionary;
+    }
+
+    public static bool ReadsOver => true;
+
+    public static PriorityQueue<TKey, TValue>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, PriorityQueue<TKey, TValue>? existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+    {
+        uint header = reader.ReadCompactUInt(); if (header == 0) return null; int count = DictionaryHelper.CheckCount(ref reader, ref guard, header - 1, FK.MinWireSize + FV.MinWireSize);
+        existing!.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            TKey key = FK.Read(ref reader, ref tracker, ref guard);
+            TValue item = FV.Read(ref reader, ref tracker, ref guard);
+            existing.Enqueue(key, item);
+        }
+        return existing;
     }
 }

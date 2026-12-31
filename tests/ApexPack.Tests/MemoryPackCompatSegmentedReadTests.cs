@@ -117,13 +117,15 @@ public class MemoryPackCompatSegmentedReadTests
         byte[] bytes = MemoryPackSerializer.Serialize(new[] { 1, 2, 3 });
         var input = Segments.Create(bytes[..2], bytes[2..]);
 
+        // 長さの違う配列は作り直し、元の配列は変えない
         int[] existing = [9];
         int[]? typed = existing;
         object? boxed = existing;
-        Assert.Throws<FeatureNotSupportedException>(() => MemoryPackSerializer.Deserialize(input, ref typed));
-        Assert.Throws<FeatureNotSupportedException>(() => MemoryPackSerializer.Deserialize(typeof(int[]), input, ref boxed));
-        Assert.Same(existing, typed);
-        Assert.Same(existing, boxed);
+        Assert.Equal(bytes.Length, MemoryPackSerializer.Deserialize(input, ref typed));
+        Assert.Equal(bytes.Length, MemoryPackSerializer.Deserialize(typeof(int[]), input, ref boxed));
+        Assert.Equal([1, 2, 3], typed!);
+        Assert.Equal([1, 2, 3], (int[])boxed!);
+        Assert.Equal([9], existing);
         Assert.Throws<ArgumentNullException>(() => MemoryPackSerializer.Deserialize(null!, input));
 
         // 値型は、値が入っていても新しく読んだ値に置き換える

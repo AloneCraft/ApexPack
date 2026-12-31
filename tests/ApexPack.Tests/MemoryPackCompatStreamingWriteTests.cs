@@ -74,8 +74,8 @@ public class MemoryPackCompatStreamingWriteTests
         await Both<IOException>(FailingSource(), 3);
         await Both<FeatureNotSupportedException>(new[] { 1 }, 1, MemoryPackSerializerOptions.Utf16);
         values[^1] = new FailingValue(FailingFormatter.InvalidOperation);
-        var wrapped = await Both<MemoryPackSerializationException>(values, values.Length);
-        Assert.IsType<InvalidOperationException>(wrapped.InnerException);
+        // 利用者のフォーマッタの例外は包まない
+        Assert.Equal("invalid", (await Both<InvalidOperationException>(values, values.Length)).Message);
         values[^1] = new FailingValue(FailingFormatter.UserError);
         await Both<IOException>(values, values.Length);
 

@@ -319,4 +319,7 @@ internal sealed class UnsupportedFormatter<T> : Formatter<T>
         ThrowHelper.ThrowNotSupported(typeof(T));
         return default!;
     }
+
+    // 既存の値があっても、上の入口で「対応していない型」と伝える
+    public override bool ReadsOver => false;
 }

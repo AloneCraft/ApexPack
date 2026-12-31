@@ -13,6 +13,11 @@ internal sealed class SortedIntDictionaryRootFormatter : Formatter<SortedDiction
     public override SortedDictionary<int, int>? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => IntDictionaryFormatter.Read(ref reader, ref tracker, ref guard);
 
+    public override bool ReadsOver => true;
+
+    public override SortedDictionary<int, int>? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, SortedDictionary<int, int>? existing, ref TTracker tracker, ref TGuard guard)
+        => Overwrite.Read<TReader, TTracker, TGuard, SortedDictionary<int, int>?, IntDictionaryFormatter>(ref reader, existing, ref tracker, ref guard);
+
     public override byte[] SerializeToArray(scoped in SortedDictionary<int, int>? value)
         => SortedIntDictionaryWire.Write(value);
 

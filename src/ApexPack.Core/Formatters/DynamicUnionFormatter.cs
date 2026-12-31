@@ -150,6 +150,22 @@ public sealed class DynamicUnionFormatter<T> : Formatter<T> where T : class
         return unionCase.Read(ref reader, ref tracker, ref guard);
     }
 
+    public override bool ReadsOver => true;
+
+    /// <summary>既存の値が、データの示す具象型なら使い回す。違えば新しく作る([Union] と同じ)。</summary>
+    public override T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+    {
+        uint header = reader.ReadCompactUInt();
+        if (header == 0) return null!;
+        var unionCase = _table.FindTag(header - 1);
+        if (unionCase is null)
+        {
+            ThrowHelper.ThrowInvalidUnionTag(header - 1, typeof(T));
+            return null!;
+        }
+        return unionCase.ReadOver(ref reader, existing, ref tracker, ref guard);
+    }
+
     // ---- ルート: ジェネリックな仮想メソッド(呼び出しのたびに実行時の検索が要る)を通さず、具象型の非ジェネリックな入口を使う ----
 
     public override byte[] SerializeToArray(scoped in T value)
@@ -258,6 +274,11 @@ public sealed class DynamicUnionFormatter<T> : Formatter<T> where T : class
             where TTracker : IReferenceTracker, allows ref struct
             where TGuard : ISecurityGuard, allows ref struct;
 
+        public abstract T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+            where TReader : struct, IPackBufferReader, allows ref struct
+            where TTracker : IReferenceTracker, allows ref struct
+            where TGuard : ISecurityGuard, allows ref struct;
+
         /// <summary>本体だけを byte 配列にする(ルート用)。</summary>
         public abstract byte[] SerializeBody(T value);
 
@@ -277,6 +298,11 @@ public sealed class DynamicUnionFormatter<T> : Formatter<T> where T : class
 
         public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
             => FormatterCache<TDerived>.Instance.Read(ref reader, ref tracker, ref guard);
+
+        public override T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+            => existing is TDerived derived
+                ? Overwrite.Read<TReader, TTracker, TGuard, TDerived, CachedFormatter<TDerived>>(ref reader, derived, ref tracker, ref guard)
+                : Read(ref reader, ref tracker, ref guard);
 
         public override byte[] SerializeBody(T value)
         {

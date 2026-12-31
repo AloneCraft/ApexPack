@@ -38,6 +38,10 @@ for n in range(1, 9):
         else:
             out.append("        if (FixedSize >= 0) { WriteFixed(ref writer.GetSpanRef(FixedSize), in value, TWriter.IsHostLittleEndian); return; }")
         for i, (t, f, it) in enumerate(zip(ts, fs, items)):
+            if kind == "ValueTuple":
+                # 要素を写さずに渡す(MemoryPack 互換のコールバックが変えた値が、元のタプルにも残る)
+                out.append(f"        {f}.Write(ref writer, in value.{it}, ref tracker);")
+                continue
             out.append(f"        {t} v{i} = value.{it};")
             out.append(f"        {f}.Write(ref writer, in v{i}, ref tracker);")
         out.append("    }")

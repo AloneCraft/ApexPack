@@ -38,6 +38,11 @@ internal sealed class RawScalarArrayRootFormatter<T> : Formatter<T[]?> where T :
     public override T[]? Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => ArrayFormatter<T, ScalarFormatter<T>>.Read(ref reader, ref tracker, ref guard);
 
+    public override bool ReadsOver => true;
+
+    public override T[]? ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T[]? existing, ref TTracker tracker, ref TGuard guard)
+        => Overwrite.Read<TReader, TTracker, TGuard, T[]?, ArrayFormatter<T, ScalarFormatter<T>>>(ref reader, existing, ref tracker, ref guard);
+
     public override void WriteTo(ref BufferWriter writer, scoped in T[]? value)
     {
         var tracker = new NullReferenceTracker();

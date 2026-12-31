@@ -60,6 +60,19 @@ public interface IFormatter<T>
     /// </summary>
     static virtual bool ReadsLikeRoot => false;
 
+    /// <summary>既存の値があるとき <see cref="ReadOver"/> で読むか。false なら、既存の値があっても <see cref="Read"/> で新しく作る。</summary>
+    static virtual bool ReadsOver => false;
+
+    /// <summary>
+    /// 既存の値(null でない)を使って読む(MemoryPack 互換の ref 引数用)。<see cref="ReadsOver"/> が true のときだけ、
+    /// <see cref="Overwrite.Read"/> から呼ばれる。使い回せるときは、同じインスタンスに中身を入れて返す。
+    /// </summary>
+    static virtual T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => throw new NotSupportedException();
+
     static virtual void WriteFixed(ref byte destination, scoped in T value, bool littleEndian)
         => throw new NotSupportedException();
 
@@ -122,6 +135,18 @@ public abstract class Formatter<T>
     /// <inheritdoc cref="TryWriteElements(ref BufferWriter, ReadOnlySpan{T})"/>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public virtual bool TryWriteElements(ref SpanWriter writer, scoped ReadOnlySpan<T> source) => false;
+
+    /// <summary>既存の値があるとき <see cref="ReadOver"/> で読むか。クラスの既定は、対象外の例外にするため true。</summary>
+    public virtual bool ReadsOver => !typeof(T).IsValueType;
+
+    /// <summary>
+    /// 既存の値(null でない)を使って読む(MemoryPack 互換の ref 引数用)。実装しないフォーマッタでは対象外の例外にする。
+    /// </summary>
+    public virtual T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => throw new FeatureNotSupportedException($"既存インスタンスへの上書き({typeof(T)} のフォーマッタ {GetType()})");
 
     /// <summary>ルートで自動的に参照追跡を有効にするなら true。</summary>
     public virtual bool PreserveReferences => false;
@@ -316,6 +341,11 @@ public sealed class FormatterAdapter<T, TFormatter> : Formatter<T>
 
     public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
         => TFormatter.Read(ref reader, ref tracker, ref guard);
+
+    public override bool ReadsOver => TFormatter.ReadsOver;
+
+    public override T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        => Overwrite.Read<TReader, TTracker, TGuard, T, TFormatter>(ref reader, existing, ref tracker, ref guard);
 
     public override void WriteTo(ref BufferWriter writer, scoped in T value)
     {
@@ -602,6 +632,14 @@ public readonly struct CachedFormatter<T> : IFormatter<T>
         }
         return FormatterCache<T>.Instance.Read(ref reader, ref tracker, ref guard);
     }
+
+    public static bool ReadsOver => FormatterCache<T>.Instance.ReadsOver;
+
+    public static T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
+        where TReader : struct, IPackBufferReader, allows ref struct
+        where TTracker : IReferenceTracker, allows ref struct
+        where TGuard : ISecurityGuard, allows ref struct
+        => FormatterCache<T>.Instance.ReadOver(ref reader, existing, ref tracker, ref guard);
 
     public static int FixedSize
     {

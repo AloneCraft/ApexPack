@@ -164,7 +164,7 @@ public ref struct BufferWriter : IPackBufferWriter, IDisposable
         long required = (long)_segmentBytes + written + (uint)size;
         if (size < 0 || required > Array.MaxLength)
         {
-            throw new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes).");
+            throw ThrowHelper.Own(new InvalidOperationException($"Serialized payload exceeds the maximum array length ({required} bytes)."));
         }
 
         // 今のバッファは書いた分だけ残し、次のバッファへ進む(それまでの内容は写さない)

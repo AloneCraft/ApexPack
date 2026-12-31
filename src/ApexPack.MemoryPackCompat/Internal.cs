@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack;
 using ApexPack.Buffers;
@@ -10,13 +11,9 @@ namespace MemoryPack
     /// <summary>互換層で対象外とした機能の例外。機能名は Runner の分類と画面の表示に使う。</summary>
     internal static class ApexCompatThrow
     {
-        public const string OverwriteFeature = "既存インスタンスへの上書き(Deserialize の ref 引数)";
         public const string StringEncodingFeature = "文字列の符号化オプション(MemoryPackSerializerOptions.Utf16)";
         public const string BrotliFeature = "Brotli 圧縮";
         public const string LateReplaceFeature = "使った後のフォーマッタ差し替え";
-
-        [DoesNotReturn]
-        public static void Overwrite() => throw new FeatureNotSupportedException(OverwriteFeature);
 
         [DoesNotReturn]
         public static void Feature(string feature) => throw new FeatureNotSupportedException(feature);
@@ -69,9 +66,45 @@ namespace MemoryPack.Internal
             int length = checked((int)reader.ReadCompactUInt());
             return reader.ReadRaw(length);
         }
+    }
 
-        [DoesNotReturn]
-        public static void ThrowOverwrite() => ApexCompatThrow.Overwrite();
+    /// <summary>この型をルートとして読み書きするとき、参照を追跡するか(循環参照の型を含むか)。static readonly なので JIT では定数になる。</summary>
+    internal static class RootReferences<T>
+    {
+        public static readonly bool IsPreserved = FormatterCache<T>.Instance.PreserveReferences;
+    }
+
+    /// <summary>既存の値へ読む、ルートの入口。</summary>
+    internal static class RootOverwrite<T>
+    {
+        /// <summary>既存の値を使う型か。false なら、値が入っていても新しく作る。</summary>
+        public static bool IsSupported => FormatterCache<T>.Instance.ReadsOver;
+
+        public static T Read(ReadOnlySpan<byte> source, T existing, out int consumed)
+        {
+            var formatter = FormatterCache<T>.Instance;
+            var reader = new SpanReader(source);
+            var guard = new TrustedSecurityGuard();
+            if (formatter.PreserveReferences)
+            {
+                var active = new ActiveReferenceTracker();
+                try
+                {
+                    existing = formatter.ReadOver(ref reader, existing, ref active, ref guard);
+                }
+                finally
+                {
+                    active.Dispose();
+                }
+            }
+            else
+            {
+                var tracker = new NullReferenceTracker();
+                existing = formatter.ReadOver(ref reader, existing, ref tracker, ref guard);
+            }
+            consumed = reader.Consumed;
+            return existing;
+        }
     }
 
     /// <summary>
@@ -79,7 +112,7 @@ namespace MemoryPack.Internal
     /// 書き込みは一時バッファの <see cref="MemoryPackWriter{TBufferWriter}"/> に書いてから写す。
     /// 読み取りは残りの入力の上に <see cref="MemoryPackReader"/> を作り、読んだ分だけ元の reader を進める。
     /// </summary>
-    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>
+    internal sealed class MemoryPackFormatterBridge<T> : Formatter<T>, IChangesSourceOnWrite
     {
         private readonly MemoryPackFormatter<T> _formatter;
 
@@ -91,8 +124,8 @@ namespace MemoryPack.Internal
         {
             var buffer = ApexCompatBlob.RentWriter();
             var mp = new MemoryPackWriter<ArrayBufferWriter<byte>>(ref buffer, null);
-            T? v = value;
-            _formatter.Serialize(ref mp, ref v);
+            // フォーマッタが変えた値が元の変数にも残るように、写さずに渡す(MemoryPack と同じ)
+            _formatter.Serialize(ref mp, ref Unsafe.AsRef(in value)!);
             mp.Flush();
             writer.WriteRaw(buffer.WrittenSpan);
             ApexCompatBlob.ReturnWriter(buffer);
@@ -105,8 +138,8 @@ namespace MemoryPack.Internal
         {
             var buffer = ApexCompatBlob.RentWriter();
             var mp = new MemoryPackWriter<ArrayBufferWriter<byte>>(ref buffer, null);
-            T? v = value;
-            _formatter.Serialize(ref mp, ref v);
+            // フォーマッタが変えた値が元の変数にも残るように、写さずに渡す(MemoryPack と同じ)
+            _formatter.Serialize(ref mp, ref Unsafe.AsRef(in value)!);
             mp.Flush();
             var result = buffer.WrittenSpan.ToArray();
             ApexCompatBlob.ReturnWriter(buffer);
@@ -137,11 +170,16 @@ namespace MemoryPack.Internal
         }
 
         public override T Read<TReader, TTracker, TGuard>(ref TReader reader, ref TTracker tracker, ref TGuard guard)
+            => ReadOver(ref reader, default!, ref tracker, ref guard);
+
+        public override bool ReadsOver => true;
+
+        public override T ReadOver<TReader, TTracker, TGuard>(ref TReader reader, T existing, ref TTracker tracker, ref TGuard guard)
         {
             // GetSpanRef(0) は位置を進めずに現在位置の参照を返す
             var rest = MemoryMarshal.CreateReadOnlySpan(in reader.GetSpanRef(0), reader.Remaining);
             var mp = new MemoryPackReader(rest, null);
-            T? value = default;
+            T? value = existing;
             _formatter.Deserialize(ref mp, ref value);
             _ = reader.GetSpanRef(mp.Consumed);
             return value!;

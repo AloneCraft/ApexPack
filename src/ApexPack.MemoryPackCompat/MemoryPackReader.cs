@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ApexPack;
 using ApexPack.Buffers;
+using MemoryPack.Internal;
 
 namespace MemoryPack;
 
@@ -171,20 +172,38 @@ public ref struct MemoryPackReader : IPackBufferReader, IDisposable
 
     // ---- 値の読み取り(ApexPack 形式) ----
 
+    /// <summary>
+    /// 任意の型の値を読む。循環参照の型を含む型は、<see cref="MemoryPackSerializer"/> のルートと同じく、参照を追跡して読む。
+    /// </summary>
     public T? ReadValue<T>()
     {
-        var tracker = new NullReferenceTracker();
         var guard = new TrustedSecurityGuard();
+        if (RootReferences<T>.IsPreserved) return FormatterCache<T>.Instance.ReadRoot(ref this, ref guard);
+        var tracker = new NullReferenceTracker();
         return CachedFormatter<T>.Read(ref this, ref tracker, ref guard);
     }
 
     /// <summary>
-    /// 値を読む。<paramref name="value"/> に既存のインスタンスがある参照型は、MemoryPack では上書きするが ApexPack は対象外。
+    /// 値を読む。<paramref name="value"/> に値が入っているときは、MemoryPack と同じ規則で、使い回せるインスタンスに中身を入れる。
     /// </summary>
     public void ReadValue<T>(scoped ref T? value)
     {
-        if (!typeof(T).IsValueType && value is not null) ApexCompatThrow.Overwrite();
-        value = ReadValue<T>();
+        var guard = new TrustedSecurityGuard();
+        if (RootReferences<T>.IsPreserved)
+        {
+            var active = new ActiveReferenceTracker();
+            try
+            {
+                value = Overwrite.Read<MemoryPackReader, ActiveReferenceTracker, TrustedSecurityGuard, T, CachedFormatter<T>>(ref this, value!, ref active, ref guard);
+            }
+            finally
+            {
+                active.Dispose();
+            }
+            return;
+        }
+        var tracker = new NullReferenceTracker();
+        value = Overwrite.Read<MemoryPackReader, NullReferenceTracker, TrustedSecurityGuard, T, CachedFormatter<T>>(ref this, value!, ref tracker, ref guard);
     }
 
     public T1 ReadUnmanaged<T1>()
