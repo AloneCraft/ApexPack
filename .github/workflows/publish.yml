@@ -1,0 +1,58 @@
+name: Publish to nuget.org
+
+# 版を指定して手で起動する(例: gh workflow run publish.yml -f version=1.0.4)。
+# nuget.org 側の Trusted Publishing の許可は、このファイル名を指定している。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 公開する版 (MAJOR.MINOR.PATCH)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # nuget.org の Trusted Publishing で使う
+    env:
+      PACKAGE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Check version
+        shell: bash
+        run: |
+          [[ "$PACKAGE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+      - name: Build and test ApexPack
+        run: >-
+          dotnet test tests/ApexPack.Tests/ApexPack.Tests.csproj
+          --configuration Release
+          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Pack and test a consumer
+        shell: pwsh
+        run: ./tools/Test-NuGetPackages.ps1 -Version $env:PACKAGE_VERSION -OutputDirectory artifacts/publish
+      - name: Log in to nuget.org
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push packages
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "artifacts/publish/*.nupkg" --api-key "$NUGET_API_KEY" --skip-duplicate \
+            --source https://api.nuget.org/v3/index.json
